@@ -1,0 +1,54 @@
+export type Character = {
+  id: string
+  name: string
+  color: string
+  image_url: string | null
+  hp: number
+  hp_max: number
+  mp: number
+  mp_max: number
+  sort: number
+  created_at: string
+}
+
+export type Scene = {
+  id: string
+  name: string
+  map_url: string | null
+  grid_size: number
+  grid_offset_x: number
+  grid_offset_y: number
+  grid_color: string
+  grid_opacity: number
+  grid_visible: boolean
+  is_active: boolean
+  created_at: string
+}
+
+export type Token = {
+  id: string
+  scene_id: string
+  character_id: string | null
+  label: string | null
+  color: string
+  image_url: string | null
+  x: number
+  y: number
+  size: number
+  created_at: string
+}
+
+export type Roll = {
+  id: string
+  created_at: string
+  author: string
+  character_id: string | null
+  expression: string
+  label: string | null
+  total: number
+  detail: string
+  nat: 'crit' | 'fumble' | null
+  is_hidden: boolean
+}
+
+export type Me = { role: 'gm' } | { role: 'player'; characterId: string }
