@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { rollExpression } from '../lib/dice'
+import { sinal, testesDaFicha } from '../lib/sheet'
 import type { Character, Roll } from '../lib/types'
 import { Section } from './Section'
 import { diceAnimEnabled, setDiceAnimEnabled } from './DiceOverlay'
@@ -15,7 +16,11 @@ type Props = {
 
 const QUICK_DICE = [4, 6, 8, 10, 12, 20, 100]
 
+type Mode = 'teste' | 'comum'
+const MODE_KEY = 'rpg.diceMode'
+
 export function DicePanel({ rolls, characters, isGm, author, characterId }: Props) {
+  const [mode, setModeState] = useState<Mode>(() => (localStorage.getItem(MODE_KEY) === 'comum' ? 'comum' : 'teste'))
   const [expr, setExpr] = useState('1d20+')
   const [label, setLabel] = useState('')
   const [mod, setMod] = useState(0)
@@ -23,10 +28,30 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
   const [error, setError] = useState<string | null>(null)
   const [anim, setAnim] = useState(diceAnimEnabled)
   const [view, setView] = useState<'todos' | 'minhas'>('todos')
+  // Teste de perícia/atributo
+  const [gmCharId, setGmCharId] = useState<string>('')
+  const [testKey, setTestKey] = useState('')
+  const [sitText, setSitText] = useState('')
 
   const colorById = new Map(characters.map((c) => [c.id, c.color]))
 
-  async function roll(expression: string) {
+  function setMode(m: Mode) {
+    setModeState(m)
+    localStorage.setItem(MODE_KEY, m)
+    setError(null)
+  }
+
+  // De quem é a ficha usada no teste: o jogador usa a própria; o mestre escolhe.
+  const sheetCharId = (isGm ? gmCharId || characters[0]?.id : characterId) ?? ''
+  const sheetChar = characters.find((c) => c.id === sheetCharId) ?? null
+  const testes = testesDaFicha(sheetChar?.sheet)
+  const teste = testes.find((t) => t.key === testKey) ?? testes[0] ?? null
+  const sitTrim = sitText.trim()
+  const sit = sitTrim === '' || sitTrim === '+' || sitTrim === '-' ? 0 : Number(sitTrim)
+  const sitValid = Number.isInteger(sit)
+  const testExpr = teste ? `1d20${sinal(teste.valor)}${sinal(sit)}` : ''
+
+  async function roll(expression: string, rollLabel: string | null = label.trim() || null) {
     setError(null)
     let result
     try {
@@ -39,7 +64,7 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
       author,
       character_id: characterId,
       expression: expression.replace(/\s+/g, ''),
-      label: label.trim() || null,
+      label: rollLabel,
       total: result.total,
       detail: result.detail,
       nat: result.nat,
@@ -53,6 +78,21 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
     roll(expr)
   }
 
+  function submitTest(e: FormEvent) {
+    e.preventDefault()
+    if (!teste || !sheetChar) return
+    if (!sitValid) {
+      setError('O modificador precisa ser um número inteiro, por exemplo 2 ou -1')
+      return
+    }
+    const parts = [teste.nome]
+    // O mestre rola como "Mestre"; o nome do personagem entra na descrição.
+    if (isGm) parts.push(sheetChar.name)
+    if (sit) parts.push(`mod ${sinal(sit)}`)
+    if (label.trim()) parts.push(label.trim())
+    roll(testExpr, parts.join(' · '))
+  }
+
   async function clearHistory() {
     if (!confirm('Apagar todo o histórico de rolagens?')) return
     const { error } = await supabase.from('rolls').delete().gte('created_at', '1970-01-01')
@@ -64,37 +104,107 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
       ? rolls
       : rolls.filter((r) => (isGm ? !r.character_id && r.author === author : r.character_id === characterId))
 
-  const modStr = mod === 0 ? '' : mod > 0 ? `+${mod}` : `${mod}`
+  const modStr = sinal(mod)
+  const grupos = ['Atributos', 'Perícias'] as const
 
   return (
     <Section id="dados" title="Dados" className="dice">
-      <form className="dice-form" onSubmit={submit}>
-        <input
-          className="expr"
-          value={expr}
-          onChange={(e) => setExpr(e.target.value)}
-          placeholder="1d20+5"
-          aria-label="Expressão"
-        />
-        <button className="primary">Rolar</button>
-      </form>
+      <nav className="tabs log-tabs mode-tabs">
+        <button type="button" className={mode === 'teste' ? 'active' : ''} onClick={() => setMode('teste')}>
+          Teste de perícia/atributo
+        </button>
+        <button type="button" className={mode === 'comum' ? 'active' : ''} onClick={() => setMode('comum')}>
+          Rolagem comum
+        </button>
+      </nav>
+
+      {mode === 'teste' ? (
+        <form className="test-form" onSubmit={submitTest}>
+          {isGm && (
+            <label className="field">
+              <span>Personagem</span>
+              <select value={sheetCharId} onChange={(e) => setGmCharId(e.target.value)}>
+                {characters.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {testes.length === 0 ? (
+            <p className="muted small-text">
+              {sheetChar
+                ? `A ficha de ${sheetChar.name} ainda não tem valores. O mestre preenche em Personagens → Ficha.`
+                : 'Nenhum personagem.'}
+            </p>
+          ) : (
+            <>
+              <div className="test-row">
+                <label className="field grow">
+                  <span>Teste</span>
+                  <select value={teste?.key ?? ''} onChange={(e) => setTestKey(e.target.value)}>
+                    {grupos.map((g) => (
+                      <optgroup key={g} label={g}>
+                        {testes
+                          .filter((t) => t.grupo === g)
+                          .map((t) => (
+                            <option key={t.key} value={t.key}>
+                              {t.nome} ({sinal(t.valor) || '+0'})
+                            </option>
+                          ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+                <label className="field sit">
+                  <span>Modificador</span>
+                  <input
+                    inputMode="numeric"
+                    value={sitText}
+                    onChange={(e) => setSitText(e.target.value)}
+                    placeholder="0"
+                    title="Bônus ou penalidade da situação (magias, condições…), ex.: 2 ou -1"
+                  />
+                </label>
+              </div>
+              <button className="primary test-btn">
+                Rolar {teste?.nome} <code>{sitValid ? testExpr : '…'}</code>
+              </button>
+            </>
+          )}
+        </form>
+      ) : (
+        <>
+          <form className="dice-form" onSubmit={submit}>
+            <input
+              className="expr"
+              value={expr}
+              onChange={(e) => setExpr(e.target.value)}
+              placeholder="1d20+5"
+              aria-label="Expressão"
+            />
+            <button className="primary">Rolar</button>
+          </form>
+          <div className="quick">
+            {QUICK_DICE.map((n) => (
+              <button key={n} type="button" onClick={() => roll(`1d${n}${modStr}`)}>
+                d{n}
+              </button>
+            ))}
+            <label className="mod">
+              mod
+              <input type="number" value={mod} onChange={(e) => setMod(Number(e.target.value) || 0)} />
+            </label>
+          </div>
+        </>
+      )}
       <input
         className="label-input"
         value={label}
         onChange={(e) => setLabel(e.target.value)}
-        placeholder="Descrição (opcional): Ataque, Furtividade…"
+        placeholder={mode === 'teste' ? 'Observação (opcional): Bênção, contra veneno…' : 'Descrição (opcional): Ataque, Dano…'}
       />
-      <div className="quick">
-        {QUICK_DICE.map((n) => (
-          <button key={n} type="button" onClick={() => roll(`1d${n}${modStr}`)}>
-            d{n}
-          </button>
-        ))}
-        <label className="mod">
-          mod
-          <input type="number" value={mod} onChange={(e) => setMod(Number(e.target.value) || 0)} />
-        </label>
-      </div>
       <label className="check small-text">
         <input
           type="checkbox"

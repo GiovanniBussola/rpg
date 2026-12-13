@@ -6,17 +6,18 @@ O objetivo é facilitar ajustes futuros. Para instalar e rodar, veja o [README](
 ## 1. Visão geral
 
 Mesa virtual para jogar Tormenta20 online com **1 mestre e até 4 jogadores**, cada um no seu computador.
-As fichas continuam físicas: o sistema **não** controla atributos, PV, PM nem inventário.
+As fichas continuam físicas: o sistema **não** controla PV, PM nem inventário e **não calcula** nada pelas regras.
+Cada personagem tem só uma **ficha mínima para rolagens**: os valores totais de atributos e perícias, informados pelo mestre.
 O foco é rolar dados à vista de todos e mover tokens num mapa com grid.
 
 | Parte | O que faz |
 | --- | --- |
-| Dados | Rolagem por expressão, histórico ao vivo, animação 3D, rolagens escondidas do mestre |
+| Dados | Testes de perícia/atributo pela ficha, rolagem por expressão, histórico ao vivo, animação 3D, rolagens escondidas do mestre |
 | Mapa | Imagem da cena, grid ajustável, tokens arrastáveis, zoom e pan |
 | Áreas de efeito | Esfera, cone, linha e quadrado no grid, seguindo os modelos do livro |
 | Sessões | Grupos de cenas preparadas com antecedência |
 | NPCs | Biblioteca de NPCs reutilizáveis (nome, tamanho, foto, cor) |
-| Personagens | Os personagens dos jogadores (nome, cor, foto) |
+| Personagens | Os personagens dos jogadores (nome, cor, foto) e a ficha mínima para testes |
 
 ### Arquitetura
 
@@ -42,7 +43,7 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 - Único usuário com conta no Supabase Auth (e-mail e senha).
 - **Toda conta logada é tratada como mestre** (`to authenticated` nas policies).
   Por isso os cadastros novos ficam desligados no painel do Supabase.
-- Pode tudo: criar e apagar personagens, NPCs, sessões, cenas e tokens; mover qualquer token; ajustar o grid;
+- Pode tudo: criar e apagar personagens, preencher as fichas, NPCs, sessões, cenas e tokens; mover qualquer token; ajustar o grid;
   escolher a cena que os jogadores veem; fazer rolagens escondidas; limpar o histórico.
 
 ### Jogador
@@ -55,7 +56,7 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 
 | Tabela | Ler | Criar | Alterar | Apagar |
 | --- | --- | --- | --- | --- |
-| characters | tudo | não | só `hp` e `mp` (colunas legadas, sem uso na tela) | não |
+| characters | tudo (inclui `sheet`) | não | só `hp` e `mp` (colunas legadas, sem uso na tela); `sheet` não | não |
 | scenes | tudo | não | não | não |
 | tokens | tudo | não | só `x` e `y`, e só de tokens com `character_id` | não |
 | rolls | só `is_hidden = false` | só com `is_hidden = false` | não | não |
@@ -71,6 +72,23 @@ próprio token é feita na interface (`MapView`), porque jogadores não têm ide
 ## 3. Regras de negócio
 
 ### 3.1 Dados
+
+A seção Dados tem dois modos, escolhidos nas abas do topo (a escolha fica salva no navegador, `rpg.diceMode`):
+
+**Teste de perícia/atributo** (padrão)
+- O seletor lista só o que foi preenchido na ficha do personagem (ver 3.4): atributos primeiro, depois as perícias
+  em ordem alfabética, com os ofícios no meio delas (ex.: "Ofício (Ferreiro)"). Cada opção mostra o valor da ficha.
+- **Modificador**: campo livre para bônus ou penalidade da situação (magias, condições). Aceita inteiro positivo ou
+  negativo; vazio vale 0. Não é zerado depois de rolar, porque esses efeitos costumam durar vários testes.
+- A rolagem é `1d20 + valor da ficha + modificador`, gravada como expressão comum (ex.: `1d20+15+2`), então o
+  histórico, o 20/1 natural e a animação funcionam igual.
+- A descrição é montada sozinha: nome do teste, `mod +2` quando houver modificador e a observação opcional
+  (ex.: "Fortitude · mod +2 · contra veneno").
+- O jogador usa a ficha do próprio personagem. O mestre escolhe o personagem num seletor; a rolagem sai como "Mestre"
+  e o nome do personagem entra na descrição (ex.: "Percepção · Tuk"). A opção de rolagem escondida vale também aqui.
+- Se a ficha estiver vazia, aparece um aviso pedindo que o mestre a preencha.
+
+**Rolagem comum:** o campo de expressão e os botões rápidos descritos abaixo, como antes.
 
 **Expressões aceitas** (`src/lib/dice.ts`, função `rollExpression`):
 
@@ -169,10 +187,23 @@ Arquivo: `src/components/MapView.tsx`.
 ### 3.4 Personagens
 
 Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
-- Campos usados: nome, cor e imagem. A ordem segue a coluna `sort` (ordem de criação).
+- Campos usados: nome, cor, imagem e ficha. A ordem segue a coluna `sort` (ordem de criação).
 - Cores padrão de novos personagens alternam entre 6 cores.
 - Apagar um personagem apaga os tokens dele em todas as cenas; as rolagens antigas ficam, sem vínculo.
 - As colunas `hp`, `hp_max`, `mp` e `mp_max` existem no banco mas **não são usadas**: PV e PM ficam na ficha física.
+
+**Ficha para testes** (botão "Ficha" em cada personagem; listas em `src/lib/sheet.ts`)
+- Só o mestre preenche. Os valores são os **totais** que já estão na ficha física (ex.: SAB 6, Fortitude 15);
+  o sistema não soma atributo, nível nem treinamento.
+- Atributos: Força, Destreza, Constituição, Inteligência, Sabedoria e Carisma (como em Tormenta20 Edição Jogo do Ano,
+  onde o atributo já é o valor somado ao teste).
+- Perícias: as 28 do livro (Acrobacia a Vontade) mais **Ofício**, que pode ter várias entradas com nome livre
+  ("+ Ofício": Ferreiro, Alquimista…).
+- Campo vazio = não informado; o teste não aparece no seletor do jogador. Cada campo grava ao sair dele.
+- Guardado na coluna `characters.sheet` (jsonb), no formato
+  `{"atributos":{"sab":6},"pericias":{"fortitude":15},"oficios":[{"nome":"Ferreiro","valor":8}]}`.
+  As chaves de atributo e perícia são os `id` de `ATRIBUTOS` e `PERICIAS` em `src/lib/sheet.ts`;
+  mudar um `id` lá apaga o valor das fichas já preenchidas.
 
 ### 3.5 NPCs (biblioteca)
 
@@ -262,15 +293,16 @@ Interpretações escolhidas onde o livro não é explícito:
 
 ## 4. Banco de dados
 
-Migrações em `supabase/migrations/`, aplicadas manualmente no SQL Editor do Supabase, **em ordem**:
+Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo SQL Editor ou pela Management API):
 
 | Arquivo | Conteúdo |
 | --- | --- |
 | `0001_init.sql` | characters, scenes, tokens, rolls, RLS, função `set_active_scene`, bucket `assets`, Realtime |
 | `0002_sessions_npcs.sql` | sessions, npcs, `scenes.session_id`, `scenes.sort`, `tokens.npc_id`, RLS, Realtime |
 | `0003_areas.sql` | areas (áreas de efeito), RLS, Realtime |
+| `0004_fichas.sql` | `characters.sheet` (ficha mínima para testes) |
 
-Para mudar o banco, **crie um arquivo novo** (`0003_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0005_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 
@@ -300,6 +332,7 @@ src/
     dice.ts .............. interpretador e sorteio das expressões de dados
     diceAnim.ts .......... converte o detalhe da rolagem em notação para a animação
     areas.ts ............. regras de área de efeito: casas de esfera, cone, linha e quadrado
+    sheet.ts ............. ficha para testes: listas de atributos e perícias, testes preenchidos
   hooks/
     useTable.ts .......... lê uma tabela e relê a cada mudança vinda do Realtime
     useSession.ts ........ sessão de login do mestre
@@ -308,9 +341,9 @@ src/
     Table.tsx ............ tela da mesa: estado geral, abas, cena ativa x em edição, gravação do grid
     MapView.tsx .......... mapa, grid, tokens, áreas, zoom e pan (react-konva)
     AreaToolbar.tsx ...... barra de ferramentas de áreas (forma, tamanho, unidade)
-    DicePanel.tsx ........ campo de rolagem, botões rápidos, histórico Minhas/Todos
+    DicePanel.tsx ........ modos teste/comum, campo de rolagem, botões rápidos, histórico Minhas/Todos
     DiceOverlay.tsx ...... animação 3D sobre o mapa
-    GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab
+    GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab (com SheetEditor)
     Section.tsx .......... seção recolhível do painel
     Avatar.tsx ........... miniatura de personagem/NPC
 supabase/migrations/ ..... SQL do banco
@@ -331,6 +364,7 @@ e desfaz relendo o banco se der erro.
 | `rpg.gmScene` | cena que o mestre está editando |
 | `rpg.sections` | seções recolhidas |
 | `rpg.diceAnim` | animação 3D ligada/desligada |
+| `rpg.diceMode` | modo da seção Dados: teste de perícia/atributo ou rolagem comum |
 | `rpg.areaTool` | tamanho de cada forma de área, unidade (metros/quadrados) e cor escolhida |
 
 ## 6. Configuração e ambiente

@@ -102,6 +102,14 @@ input[type='number'] { width: 70px; }
 .quick button { padding: 4px 8px; font-weight: 600; }
 .mod { display: flex; align-items: center; gap: 4px; margin-left: auto; color: var(--muted); font-size: 0.85rem; }
 .mod input { width: 56px; padding: 4px 6px; }
+.mode-tabs button { font-size: 0.8rem; }
+.test-form { display: flex; flex-direction: column; gap: 6px; }
+.test-row { display: flex; gap: 6px; align-items: flex-end; }
+.field { display: flex; flex-direction: column; gap: 2px; font-size: 0.75rem; color: var(--muted); min-width: 0; }
+.field select, .field input { color: var(--text); font-size: 0.9rem; }
+.field.sit input { width: 84px; }
+.test-btn { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 1rem; }
+.test-btn code { background: rgba(0, 0, 0, 0.25); font-weight: 400; font-size: 0.85rem; }
 .log { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .roll { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
 .roll.crit { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2) inset; }
@@ -133,6 +141,15 @@ input[type='number'] { width: 70px; }
 .char-edit { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .char-edit li { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: var(--panel-2); }
 .char-edit input { background: var(--panel); }
+button.small.active { border-color: var(--accent-2); color: var(--accent-2); }
+.sheet-edit { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.sheet-edit h4 { margin: 4px 0 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.sheet-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 10px; }
+.sheet-grid.attrs { grid-template-columns: repeat(3, 1fr); }
+.sheet-field { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.85rem; }
+.sheet-field input { width: 56px; padding: 3px 6px; }
+.oficio-row { gap: 4px; flex-wrap: nowrap; }
+.oficio-row input[type='number'] { width: 56px; padding: 3px 6px; }
 .mini { display: flex; align-items: center; gap: 4px; font-size: 0.8rem; color: var(--muted); }
 .mini input { width: 60px; padding: 3px 6px; }
 

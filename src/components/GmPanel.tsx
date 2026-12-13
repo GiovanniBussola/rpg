@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase, uploadImage } from '../lib/supabase'
 import type { Character, Npc, Scene, Session, Token } from '../lib/types'
+import { ATRIBUTOS, PERICIAS, type Oficio, type Sheet } from '../lib/sheet'
 import { Avatar } from './Avatar'
 import { Section } from './Section'
 
@@ -563,6 +564,7 @@ export function CharactersTab({ characters, onUpdate }: { characters: Character[
 
 function CharacterRow({ character: c, onUpdate }: { character: Character; onUpdate: (id: string, p: Partial<Character>) => void }) {
   const [name, setName] = useState(c.name)
+  const [showSheet, setShowSheet] = useState(false)
 
   async function setImage(f: File) {
     try {
@@ -589,11 +591,109 @@ function CharacterRow({ character: c, onUpdate }: { character: Character; onUpda
             Remover imagem
           </button>
         )}
+        <button className={`small ${showSheet ? 'active' : ''}`} onClick={() => setShowSheet((v) => !v)}>
+          Ficha
+        </button>
         <span className="grow" />
         <button className="small danger" onClick={() => confirm(`Apagar ${c.name}?`) && run(supabase.from('characters').delete().eq('id', c.id))}>
           Apagar
         </button>
       </div>
+      {showSheet && <SheetEditor sheet={c.sheet ?? {}} onSave={(sheet) => onUpdate(c.id, { sheet })} />}
     </li>
+  )
+}
+
+const toText = (v: number | undefined) => (v === undefined ? '' : String(v))
+
+/** Número da ficha: vazio = não informado. Grava ao sair do campo. */
+function SheetNumber({ label, value, onSave }: { label: string; value: number | undefined; onSave: (v: number | undefined) => void }) {
+  const [text, setText] = useState(toText(value))
+  function commit() {
+    const t = text.trim()
+    const v = t === '' ? undefined : Number(t)
+    if (v !== undefined && !Number.isInteger(v)) {
+      setText(toText(value))
+      return
+    }
+    if (v !== value) onSave(v)
+  }
+  return (
+    <label className="sheet-field">
+      <span>{label}</span>
+      <input type="number" step={1} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} />
+    </label>
+  )
+}
+
+function SheetEditor({ sheet, onSave }: { sheet: Sheet; onSave: (s: Sheet) => void }) {
+  const oficios = sheet.oficios ?? []
+
+  function setValue(kind: 'atributos' | 'pericias', id: string, v: number | undefined) {
+    const group: Record<string, number> = { ...(sheet[kind] ?? {}) }
+    if (v === undefined) delete group[id]
+    else group[id] = v
+    onSave({ ...sheet, [kind]: group })
+  }
+
+  function setOficios(list: Oficio[]) {
+    onSave({ ...sheet, oficios: list })
+  }
+
+  return (
+    <div className="sheet-edit">
+      <p className="muted small-text">Valores totais, como na ficha física. Deixe vazio o que não for usar.</p>
+      <h4>Atributos</h4>
+      <div className="sheet-grid attrs">
+        {ATRIBUTOS.map((a) => (
+          <SheetNumber key={`${a.id}:${sheet.atributos?.[a.id]}`} label={a.sigla} value={sheet.atributos?.[a.id]} onSave={(v) => setValue('atributos', a.id, v)} />
+        ))}
+      </div>
+      <h4>Perícias</h4>
+      <div className="sheet-grid">
+        {PERICIAS.map((p) => (
+          <SheetNumber key={`${p.id}:${sheet.pericias?.[p.id]}`} label={p.nome} value={sheet.pericias?.[p.id]} onSave={(v) => setValue('pericias', p.id, v)} />
+        ))}
+      </div>
+      <h4>Ofícios</h4>
+      {oficios.map((o, i) => (
+        <OficioRow
+          key={`${i}-${o.nome}-${o.valor}`}
+          oficio={o}
+          onSave={(n) => setOficios(oficios.map((x, j) => (j === i ? n : x)))}
+          onRemove={() => setOficios(oficios.filter((_, j) => j !== i))}
+        />
+      ))}
+      {oficios.length === 0 && <p className="muted small-text">Nenhum ofício.</p>}
+      <button className="small" onClick={() => setOficios([...oficios, { nome: 'Novo', valor: 0 }])}>
+        + Ofício
+      </button>
+    </div>
+  )
+}
+
+function OficioRow({ oficio, onSave, onRemove }: { oficio: Oficio; onSave: (o: Oficio) => void; onRemove: () => void }) {
+  const [nome, setNome] = useState(oficio.nome)
+  const [valor, setValor] = useState(String(oficio.valor))
+  function commit() {
+    const n = nome.trim()
+    const v = Number(valor)
+    if (!n || valor.trim() === '' || !Number.isInteger(v)) {
+      setNome(oficio.nome)
+      setValor(String(oficio.valor))
+      return
+    }
+    if (n !== oficio.nome || v !== oficio.valor) onSave({ nome: n, valor: v })
+  }
+  return (
+    <div className="row oficio-row">
+      <span className="muted">Ofício (</span>
+      <input className="grow" value={nome} onChange={(e) => setNome(e.target.value)} onBlur={commit} placeholder="Ferreiro" aria-label="Tipo de ofício" />
+      <span className="muted">)</span>
+      <input type="number" step={1} value={valor} onChange={(e) => setValor(e.target.value)} onBlur={commit} aria-label="Valor do ofício" />
+      <button className="small ghost" onClick={onRemove} title="Remover ofício">
+        ✕
+      </button>
+    </div>
   )
 }

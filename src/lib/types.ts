@@ -1,3 +1,5 @@
+import type { Sheet } from './sheet'
+
 export type Character = {
   id: string
   name: string
@@ -7,6 +9,8 @@ export type Character = {
   hp_max: number
   mp: number
   mp_max: number
+  /** Ficha mínima para testes (valores totais informados pelo mestre). */
+  sheet: Sheet
   sort: number
   created_at: string
 }
