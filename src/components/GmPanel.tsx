@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase, uploadImage } from '../lib/supabase'
 import type { Character, Scene, Token } from '../lib/types'
 import { Avatar } from './Avatar'
+import { Section } from './Section'
 
 type Props = {
   scenes: Scene[]
@@ -75,8 +76,7 @@ function ScenesSection({ scenes }: { scenes: Scene[] }) {
   }
 
   return (
-    <section className="panel">
-      <h3>Cenas</h3>
+    <Section id="cenas" title="Cenas">
       <ul className="list">
         {scenes.map((s) => (
           <li key={s.id} className={s.is_active ? 'active' : ''}>
@@ -108,7 +108,7 @@ function ScenesSection({ scenes }: { scenes: Scene[] }) {
           {busy ? 'Enviando…' : 'Criar e mostrar cena'}
         </button>
       </div>
-    </section>
+    </Section>
   )
 }
 
@@ -117,8 +117,7 @@ function ScenesSection({ scenes }: { scenes: Scene[] }) {
 function GridSection({ scene, onChange }: { scene: Scene; onChange: (p: Partial<Scene>) => void }) {
   const size = scene.grid_size
   return (
-    <section className="panel">
-      <h3>Grid</h3>
+    <Section id="grid" title="Grid">
       <p className="muted small-text">
         Primeiro ajuste o tamanho até as linhas terem o mesmo espaçamento do desenho, depois use o deslocamento para alinhar.
       </p>
@@ -150,7 +149,7 @@ function GridSection({ scene, onChange }: { scene: Scene; onChange: (p: Partial<
           <input type="color" value={scene.grid_color} onChange={(e) => onChange({ grid_color: e.target.value })} />
         </label>
       </div>
-    </section>
+    </Section>
   )
 }
 
@@ -225,8 +224,7 @@ function TokensSection(props: {
   const missing = characters.filter((c) => !onMap.has(c.id))
 
   return (
-    <section className="panel">
-      <h3>Tokens nesta cena</h3>
+    <Section id="tokens" title="Tokens nesta cena">
       {missing.length > 0 && (
         <div className="chips">
           {missing.map((c) => (
@@ -282,7 +280,7 @@ function TokensSection(props: {
         <input type="file" accept="image/*" onChange={(e) => setNpcFile(e.target.files?.[0] ?? null)} />
         <button onClick={addNpc}>Adicionar NPC</button>
       </div>
-    </section>
+    </Section>
   )
 }
 
@@ -300,15 +298,14 @@ function CharactersSection({ characters, onUpdate }: { characters: Character[]; 
   }
 
   return (
-    <section className="panel">
-      <h3>Personagens</h3>
+    <Section id="personagens" title="Personagens">
       <ul className="char-edit">
         {characters.map((c) => (
           <CharacterRow key={c.id} character={c} onUpdate={onUpdate} />
         ))}
       </ul>
       <button onClick={add}>+ Novo personagem</button>
-    </section>
+    </Section>
   )
 }
 
@@ -336,19 +333,6 @@ function CharacterRow({ character: c, onUpdate }: { character: Character; onUpda
         <input type="color" value={c.color} onChange={(e) => onUpdate(c.id, { color: e.target.value })} />
       </div>
       <div className="row">
-        <label className="mini">
-          PV máx
-          <NumberField value={c.hp_max} onCommit={(hp_max) => onUpdate(c.id, { hp_max })} />
-        </label>
-        <label className="mini">
-          PM máx
-          <NumberField value={c.mp_max} onCommit={(mp_max) => onUpdate(c.id, { mp_max })} />
-        </label>
-        <button className="small" title="PV e PM ao máximo" onClick={() => onUpdate(c.id, { hp: c.hp_max, mp: c.mp_max })}>
-          Restaurar
-        </button>
-      </div>
-      <div className="row">
         <label className="small file-btn">
           Imagem
           <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && setImage(e.target.files[0])} />
@@ -367,25 +351,5 @@ function CharacterRow({ character: c, onUpdate }: { character: Character; onUpda
         </button>
       </div>
     </li>
-  )
-}
-
-function NumberField({ value, onCommit }: { value: number; onCommit: (v: number) => void }) {
-  const [text, setText] = useState(String(value))
-  const [prev, setPrev] = useState(value)
-  if (prev !== value) {
-    setPrev(value)
-    setText(String(value))
-  }
-  return (
-    <input
-      type="number"
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => {
-        const n = Number(text)
-        if (text !== '' && !Number.isNaN(n) && n !== value) onCommit(n)
-      }}
-    />
   )
 }

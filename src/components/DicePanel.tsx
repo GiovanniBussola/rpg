@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { rollExpression } from '../lib/dice'
 import type { Character, Roll } from '../lib/types'
+import { Section } from './Section'
 
 type Props = {
   rolls: Roll[]
@@ -58,8 +59,7 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
   const modStr = mod === 0 ? '' : mod > 0 ? `+${mod}` : `${mod}`
 
   return (
-    <section className="panel dice">
-      <h3>Dados</h3>
+    <Section id="dados" title="Dados" className="dice">
       <form className="dice-form" onSubmit={submit}>
         <input
           className="expr"
@@ -121,6 +121,6 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
         ))}
         {rolls.length === 0 && <li className="muted">Nenhuma rolagem ainda.</li>}
       </ol>
-    </section>
+    </Section>
   )
 }

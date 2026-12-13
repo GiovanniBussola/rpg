@@ -95,8 +95,7 @@ input[type='number'] { width: 70px; }
 .bar-input { background: rgba(0, 0, 0, 0.6); border-radius: 0; }
 
 /* Dados */
-.dice { flex: 1; display: flex; flex-direction: column; gap: 8px; }
-.dice h3 { margin: 0; }
+
 .dice-form { display: flex; gap: 6px; }
 .dice-form .expr { flex: 1; font-size: 1.05rem; font-family: ui-monospace, Consolas, monospace; }
 .quick { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
@@ -141,3 +140,16 @@ input[type='number'] { width: 70px; }
   .table { grid-template-columns: 1fr; grid-template-rows: 55vh 1fr; height: auto; min-height: 100vh; }
   .map-area { min-height: 55vh; }
 }
+
+/* Avatares com imagem: sem borda nem fundo, a arte já tem moldura */
+.avatar.has-image { border: none; border-radius: 0; }
+
+/* Seções recolhíveis */
+.section-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 0; border: none; background: transparent; text-align: left; }
+.section-head h3 { margin: 0; }
+.section-head:hover h3, .section-head:hover .chevron { color: var(--text); }
+.chevron { width: 12px; color: var(--muted); font-size: 0.8rem; }
+.panel.collapsed { padding-top: 10px; padding-bottom: 10px; }
+.section-body { margin-top: 10px; }
+.dice.open { flex: 1; }
+.dice .section-body { display: flex; flex-direction: column; gap: 8px; }

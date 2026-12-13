@@ -161,12 +161,15 @@ function TokenNode({ token, character, cell, offX, offY, draggable, selected, on
   const color = character?.color ?? token.color
   const name = character?.name ?? token.label ?? ''
 
-  const crop = img
+  // Cabe a imagem inteira no espaço do token, mantendo a proporção.
+  const fit = img
     ? (() => {
-        const side = Math.min(img.width, img.height)
-        return { x: (img.width - side) / 2, y: (img.height - side) / 2, width: side, height: side }
+        const s = Math.min(d / img.width, d / img.height)
+        const w = img.width * s
+        const h = img.height * s
+        return { x: (d - w) / 2, y: (d - h) / 2, w, h }
       })()
-    : undefined
+    : null
 
   return (
     <Group
@@ -191,26 +194,34 @@ function TokenNode({ token, character, cell, offX, offY, draggable, selected, on
         onMove(token.id, nx, ny)
       }}
     >
-      <Circle
-        x={r}
-        y={r}
-        radius={r * 0.92}
-        fill={color}
-        stroke={selected ? '#ffd23f' : '#111'}
-        strokeWidth={Math.max(2, d * (selected ? 0.07 : 0.04))}
-        shadowColor="black"
-        shadowBlur={6}
-        shadowOpacity={0.6}
-      />
-      {img ? (
-        <Group
-          clipFunc={(ctx) => {
-            ctx.arc(r, r, r * 0.84, 0, Math.PI * 2)
-          }}
-        >
-          <KImage image={img} width={d} height={d} crop={crop} />
-        </Group>
+      {img && fit ? (
+        // Imagem desenhada como está, sem borda nem recorte (as artes já trazem a própria moldura).
+        <KImage image={img} x={fit.x} y={fit.y} width={fit.w} height={fit.h} />
       ) : (
+        <Circle
+          x={r}
+          y={r}
+          radius={r * 0.92}
+          fill={color}
+          stroke="#111"
+          strokeWidth={Math.max(2, d * 0.04)}
+          shadowColor="black"
+          shadowBlur={6}
+          shadowOpacity={0.6}
+        />
+      )}
+      {selected && (
+        <Rect
+          width={d}
+          height={d}
+          stroke="#ffd23f"
+          strokeWidth={Math.max(2, d * 0.03)}
+          dash={[d * 0.1, d * 0.06]}
+          cornerRadius={d * 0.08}
+          listening={false}
+        />
+      )}
+      {!img && (
         <Text
           text={initials(name)}
           width={d}

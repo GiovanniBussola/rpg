@@ -4,7 +4,6 @@ import type { Character, Me, Roll, Scene, Token } from '../lib/types'
 import { useTable } from '../hooks/useTable'
 import { MapView } from './MapView'
 import { DicePanel } from './DicePanel'
-import { CharactersPanel } from './CharactersPanel'
 import { GmPanel } from './GmPanel'
 
 type Props = { me: Me; onLeave: () => void }
@@ -118,7 +117,6 @@ export function Table({ me, onLeave }: Props) {
 
         {tab === 'mesa' || !isGm ? (
           <>
-            <CharactersPanel characters={characters.rows} myCharacterId={myCharacterId} onUpdate={updateCharacter} />
             <DicePanel
               rolls={rolls.rows}
               characters={characters.rows}
