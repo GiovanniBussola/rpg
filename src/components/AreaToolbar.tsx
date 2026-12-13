@@ -16,14 +16,20 @@ type Props = {
   isGm: boolean
   onClearMine: () => void
   onClearAll: () => void
+  color: string
+  myColor: string
+  onColor: (color: string | null) => void
 }
+
+// Cores rápidas para as áreas (fogo, ácido, gelo, trevas, luz…).
+const SWATCHES = ['#c8102e', '#f07c1a', '#f2c230', '#3fae49', '#2f9fde', '#2f4fde', '#8e44ad', '#e8e6e3', '#222222']
 
 const TOOLS: AreaKind[] = ['esfera', 'cone', 'linha', 'quadrado']
 
 const HELP: Record<AreaKind, string> = {
   esfera: 'Centro na interseção de 4 quadrados. Clique para colocar.',
   cone: '1º clique: sua casa. 2º clique: a direção (8 direções).',
-  linha: '1º clique: sua casa. 2º clique: a direção.',
+  linha: '1º clique: sua casa. 2º clique: a direção (reta ou 45°).',
   quadrado: 'Clique para colocar.',
 }
 
@@ -65,7 +71,22 @@ function Icon({ kind }: { kind: AreaKind | 'mover' }) {
 }
 
 /** Barra de ferramentas de áreas de efeito, no estilo da caixa de ferramentas do Paint. */
-export function AreaToolbar({ tool, onTool, size, onSize, unit, onUnit, hasMine, hasAny, isGm, onClearMine, onClearAll }: Props) {
+export function AreaToolbar({
+  tool,
+  onTool,
+  size,
+  onSize,
+  unit,
+  onUnit,
+  hasMine,
+  hasAny,
+  isGm,
+  onClearMine,
+  onClearAll,
+  color,
+  myColor,
+  onColor,
+}: Props) {
   const shown = unit === 'm' ? size * SQUARE_M : size
   const shownText = String(shown).replace('.', ',')
   // Enquanto a pessoa digita, o campo mostra o texto dela; fora disso, o tamanho atual.
@@ -129,6 +150,27 @@ export function AreaToolbar({ tool, onTool, size, onSize, unit, onUnit, hasMine,
             {unit === 'm'
               ? `${inexact ? '≈ ' : '= '}${size} ${size === 1 ? 'quadrado' : 'quadrados'}`
               : `= ${formatMeters(size * SQUARE_M)}`}
+          </div>
+          <label className="muted">Cor</label>
+          <div className="area-colors">
+            <button
+              className={`swatch mine ${color === myColor ? 'active' : ''}`}
+              style={{ background: myColor }}
+              title="Minha cor"
+              onClick={() => onColor(null)}
+            />
+            {SWATCHES.filter((c) => c.toLowerCase() !== myColor.toLowerCase()).map((c) => (
+              <button
+                key={c}
+                className={`swatch ${color.toLowerCase() === c ? 'active' : ''}`}
+                style={{ background: c }}
+                title={c}
+                onClick={() => onColor(c)}
+              />
+            ))}
+            <label className="swatch custom" title="Outra cor">
+              <input type="color" value={color} onChange={(e) => onColor(e.target.value)} />
+            </label>
           </div>
           <div className="muted area-help">{HELP[tool]} Esc cancela.</div>
         </div>

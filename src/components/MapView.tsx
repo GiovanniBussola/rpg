@@ -22,7 +22,7 @@ type Props = {
   onMove: (id: string, x: number, y: number) => void
   areas: Area[]
   myColor: string
-  onPlaceArea: (shape: AreaShape) => void
+  onPlaceArea: (shape: AreaShape, color: string) => void
   onDeleteAreas: (ids: string[]) => void
 }
 
@@ -30,12 +30,15 @@ type Props = {
 const DEFAULT_SIZES: Record<AreaKind, number> = { esfera: 4, cone: 6, linha: 20, quadrado: 2 }
 const TOOL_KEY = 'rpg.areaTool'
 
-function loadToolPrefs(): { sizes: Record<AreaKind, number>; unit: AreaUnit } {
+type ToolPrefs = { sizes: Record<AreaKind, number>; unit: AreaUnit; color: string | null }
+
+function loadToolPrefs(): ToolPrefs {
   try {
     const raw = JSON.parse(localStorage.getItem(TOOL_KEY) ?? '{}')
-    return { sizes: { ...DEFAULT_SIZES, ...(raw.sizes ?? {}) }, unit: raw.unit === 'q' ? 'q' : 'm' }
+    const color = typeof raw.color === 'string' && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : null
+    return { sizes: { ...DEFAULT_SIZES, ...(raw.sizes ?? {}) }, unit: raw.unit === 'q' ? 'q' : 'm', color }
   } catch {
-    return { sizes: DEFAULT_SIZES, unit: 'm' }
+    return { sizes: DEFAULT_SIZES, unit: 'm', color: null }
   }
 }
 
@@ -130,6 +133,8 @@ export function MapView({
   const offY = scene.grid_offset_y
   const charById = new Map(characters.map((c) => [c.id, c]))
 
+  // Cor escolhida na barra; sem escolha, a cor do personagem (ou o vermelho do mestre).
+  const areaColor = prefs.color ?? myColor
   const canDelete = (a: Area) => isGm || (myCharacterId !== null && a.character_id === myCharacterId)
   const mine = areas.filter((a) => (isGm ? a.character_id === null : a.character_id === myCharacterId))
 
@@ -150,7 +155,7 @@ export function MapView({
       originOnly = [Math.floor(g.c), Math.floor(g.r)]
     } else {
       const angle = Math.atan2(g.r - (anchor[1] + 0.5), g.c - (anchor[0] + 0.5))
-      preview = { kind: tool, size, gx: anchor[0], gy: anchor[1], dir: tool === 'cone' ? snapDir8(angle) : angle }
+      preview = { kind: tool, size, gx: anchor[0], gy: anchor[1], dir: snapDir8(angle) }
     }
   }
 
@@ -163,14 +168,14 @@ export function MapView({
     const g = toGrid(p)
     const size = prefs.sizes[tool]
     if (tool === 'esfera') {
-      onPlaceArea({ kind: tool, size, gx: Math.round(g.c), gy: Math.round(g.r), dir: 0 })
+      onPlaceArea({ kind: tool, size, gx: Math.round(g.c), gy: Math.round(g.r), dir: 0 }, areaColor)
     } else if (tool === 'quadrado') {
-      onPlaceArea({ kind: tool, size, gx: Math.round(g.c - size / 2), gy: Math.round(g.r - size / 2), dir: 0 })
+      onPlaceArea({ kind: tool, size, gx: Math.round(g.c - size / 2), gy: Math.round(g.r - size / 2), dir: 0 }, areaColor)
     } else if (!anchor) {
       setAnchor([Math.floor(g.c), Math.floor(g.r)])
     } else {
       const angle = Math.atan2(g.r - (anchor[1] + 0.5), g.c - (anchor[0] + 0.5))
-      onPlaceArea({ kind: tool, size, gx: anchor[0], gy: anchor[1], dir: tool === 'cone' ? snapDir8(angle) : angle })
+      onPlaceArea({ kind: tool, size, gx: anchor[0], gy: anchor[1], dir: snapDir8(angle) }, areaColor)
       setAnchor(null)
     }
   }
@@ -273,7 +278,7 @@ export function MapView({
                 y={offY + originOnly[1] * cell}
                 width={cell}
                 height={cell}
-                stroke={myColor}
+                stroke={areaColor}
                 strokeWidth={2 / view.scale}
                 dash={[6 / view.scale, 4 / view.scale]}
               />
@@ -281,7 +286,7 @@ export function MapView({
             {preview && (
               <AreaNode
                 shape={preview}
-                color={myColor}
+                color={areaColor}
                 cell={cell}
                 offX={offX}
                 offY={offY}
@@ -300,6 +305,9 @@ export function MapView({
         onSize={(n) => tool && setPrefs((p) => ({ ...p, sizes: { ...p.sizes, [tool]: n } }))}
         unit={prefs.unit}
         onUnit={(unit) => setPrefs((p) => ({ ...p, unit }))}
+        color={areaColor}
+        myColor={myColor}
+        onColor={(c) => setPrefs((p) => ({ ...p, color: c }))}
         hasMine={mine.length > 0}
         hasAny={areas.length > 0}
         isGm={isGm}

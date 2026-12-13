@@ -8,7 +8,8 @@
 //   2·⌊d/2⌋ + 1 (1, 3, 3, 5, 5, 7…). Na diagonal, é o triângulo i + j <= comprimento + 1.
 //   Só existem essas 8 direções no livro; a direção escolhida é arredondada para a mais próxima.
 // - Linha: nasce adjacente a quem usa, 1,5 m de largura, afeta os quadrados que atravessa.
-//   O livro só ilustra a linha reta; em ângulo usamos o comprimento real (Euclidiano).
+//   Só na horizontal, na vertical ou a 45 graus. Na diagonal cada casa conta 3 m (2 quadrados),
+//   como no movimento ("mover-se na diagonal custa o dobro") e nos moldes diagonais do livro.
 // - Quadrado (ou cubo): ocupa N×N quadrados escolhidos.
 
 import type { AreaKind } from './types'
@@ -106,25 +107,10 @@ export function areaCells(a: AreaShape): Cell[] {
     return out
   }
 
-  // Linha: segmento a partir do centro da casa de origem, com n quadrados além dela.
-  const seen = new Set<string>()
-  const len = n + 0.5 - 1e-3
-  const cx = a.gx + 0.5
-  const cy = a.gy + 0.5
-  const ux = Math.cos(a.dir)
-  const uy = Math.sin(a.dir)
-  const steps = Math.ceil(len * 20)
-  for (let s = 0; s <= steps; s++) {
-    const t = (s / steps) * len
-    // Pequeno desvio para não cair exatamente em cima de uma quina.
-    const col = Math.floor(cx + ux * t + 1e-6)
-    const row = Math.floor(cy + uy * t + 1e-6)
-    if (col === a.gx && row === a.gy) continue
-    const key = `${col},${row}`
-    if (!seen.has(key)) {
-      seen.add(key)
-      out.push([col, row])
-    }
-  }
+  // Linha: reta em uma das 8 direções, a partir da casa ao lado de quem usa.
+  const [ux, uy] = DIRS[((Math.round(a.dir) % 8) + 8) % 8]
+  const diagonal = ux !== 0 && uy !== 0
+  const count = diagonal ? Math.max(1, Math.floor(n / 2)) : n
+  for (let k = 1; k <= count; k++) out.push([a.gx + k * ux, a.gy + k * uy])
   return out
 }

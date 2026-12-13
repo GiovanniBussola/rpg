@@ -216,14 +216,14 @@ Arquivos: `src/lib/areas.ts` (regras e cálculo das casas), `src/components/Area
 | --- | --- | --- | --- |
 | Esfera | interseção de 4 quadrados | raio | a casa a (i, j) casas do centro (contando de 1) entra se i + j ≤ raio + 1. Raio 1,5 m = 2×2; 3 m = cruz de 12; 6 m = losango de 8 de largura (40 casas) |
 | Cone | adjacente a quem usa | comprimento | reto: a coluna d tem largura 1, 3, 3, 5, 5, 7… (2·⌊d/2⌋+1). Diagonal: triângulo com i + j ≤ comprimento + 1 (cone de 6 m = 4+3+2+1 casas) |
-| Linha | adjacente a quem usa | comprimento | 1,5 m de largura, as casas que a linha atravessa |
+| Linha | adjacente a quem usa | comprimento | 1,5 m de largura, uma casa por quadrado de comprimento. Só reta ou a 45°; na diagonal cada casa conta 3 m (linha de 30 m = 20 casas retas ou 10 na diagonal) |
 | Quadrado / cubo | casas escolhidas | lado | N×N casas |
 
 Interpretações escolhidas onde o livro não é explícito:
 - **Cone só em 8 direções** (retas e diagonais), porque são os únicos modelos do livro. A direção do mouse
   é arredondada para a mais próxima.
-- **Linha em qualquer ângulo**, medida em linha reta (Euclidiana) a partir do centro da casa de origem.
-  O livro só ilustra a linha reta. Na diagonal exata, uma linha de 9 m (6 quadrados) passa por 5 casas.
+- **Linha só na horizontal, na vertical ou a 45°** (pedido do Giovanni). Na diagonal cada casa conta como
+  3 m, seguindo a regra de movimento ("mover-se na diagonal custa o dobro") e os moldes diagonais do livro.
 - **Diagonal em áreas**: a esfera do livro mostra que a diagonal "custa mais" (um losango, não um quadrado),
   coerente com a regra de movimento de que a diagonal conta em dobro. O cálculo da esfera segue isso.
 - **Origem de cone e linha é uma casa**. Para criaturas maiores que 1 quadrado, escolha a casa da borda
@@ -242,7 +242,9 @@ Interpretações escolhidas onde o livro não é explícito:
   e aparece para todos pelo Realtime.
 - Com uma ferramenta ativa, tokens e áreas não recebem cliques (arrastar o fundo continua movendo o mapa).
 - As áreas ficam gravadas em coordenadas do grid (`gx`, `gy`), então acompanham ajustes do grid.
-- Cor: a do personagem; as do mestre são vermelhas. Passar o mouse mostra forma, tamanho e autor.
+- Cor: cada pessoa escolhe na barra (bolinha = a própria cor, 9 cores rápidas ou qualquer cor pelo seletor).
+  Sem escolha, usa a cor do personagem; a do mestre é vermelha. A cor escolhida fica salva no navegador
+  (`rpg.areaTool`) e é gravada junto com a área. Passar o mouse mostra forma, tamanho e autor.
 - Apagar: botão direito sobre a área, ou "Apagar minhas". O jogador só apaga as próprias (pela interface);
   o mestre apaga qualquer uma e tem "Apagar todas". Apagar a cena apaga as áreas dela.
 
@@ -323,7 +325,7 @@ e desfaz relendo o banco se der erro.
 | `rpg.gmScene` | cena que o mestre está editando |
 | `rpg.sections` | seções recolhidas |
 | `rpg.diceAnim` | animação 3D ligada/desligada |
-| `rpg.areaTool` | tamanho de cada forma de área e unidade (metros/quadrados) |
+| `rpg.areaTool` | tamanho de cada forma de área, unidade (metros/quadrados) e cor escolhida |
 
 ## 6. Configuração e ambiente
 

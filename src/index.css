@@ -215,3 +215,15 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
 .area-eq { font-size: 0.75rem; }
 .area-help { font-size: 0.7rem; line-height: 1.3; }
 .area-clear { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--border); padding-top: 6px; }
+.area-colors { display: flex; flex-wrap: wrap; gap: 4px; }
+.area-colors .swatch {
+  width: 18px; height: 18px; padding: 0; border-radius: 4px; border: 1px solid #000;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); cursor: pointer;
+}
+.area-colors .swatch.active { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+.area-colors .swatch.mine { border-radius: 50%; }
+.area-colors .swatch.custom {
+  position: relative; overflow: hidden;
+  background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+}
+.area-colors .swatch.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }

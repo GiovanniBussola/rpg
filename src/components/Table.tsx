@@ -91,12 +91,12 @@ export function Table({ me, onLeave }: Props) {
   const myColor = isGm ? '#c8102e' : (myCharacter?.color ?? '#e8b04a')
 
   // A área só vai para o banco no clique que a coloca; antes disso existe apenas na tela de quem posiciona.
-  async function placeArea(shape: AreaShape) {
+  async function placeArea(shape: AreaShape, color: string) {
     if (!baseScene) return
     const row = {
       ...shape,
       scene_id: baseScene.id,
-      color: myColor,
+      color,
       author: isGm ? 'Mestre' : (myCharacter?.name ?? 'Jogador'),
       character_id: myCharacterId,
     }
