@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Circle, Group, Image as KImage, Layer, Rect, Shape, Stage, Text } from 'react-konva'
+import { Arrow, Circle, Group, Image as KImage, Layer, Rect, Shape, Stage, Text } from 'react-konva'
 import type Konva from 'konva'
 import useImage from 'use-image'
 import type { Area, AreaKind, Character, Scene, Token } from '../lib/types'
-import { KIND_LABEL, areaCells, sizeLabel, snapDir8, type AreaShape, type Cell } from '../lib/areas'
+import { KIND_LABEL, areaCells, formatMeters, SQUARE_M, sizeLabel, snapDir8, type AreaShape, type Cell } from '../lib/areas'
 import { initials } from './Avatar'
 import { AreaToolbar, type AreaUnit } from './AreaToolbar'
 
@@ -70,6 +70,8 @@ export function MapView({
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
   const [anchor, setAnchor] = useState<Cell | null>(null) // casa de origem do cone/linha
   const [hoverArea, setHoverArea] = useState<string | null>(null)
+  // Régua do arraste de token: só na tela de quem arrasta.
+  const [drag, setDrag] = useState<{ from: { x: number; y: number }; to: { x: number; y: number }; d: number; color: string } | null>(null)
 
   useEffect(() => {
     localStorage.setItem(TOOL_KEY, JSON.stringify(prefs))
@@ -266,12 +268,19 @@ export function MapView({
                   draggable={isGm || (myCharacterId !== null && t.character_id === myCharacterId)}
                   selected={t.id === selectedId}
                   onSelect={onSelect}
-                  onMove={onMove}
+                  onMove={(id, x, y) => {
+                    setDrag(null)
+                    onMove(id, x, y)
+                  }}
+                  onDragging={(from, to) =>
+                    setDrag({ from, to, d: cell * t.size, color: character?.color ?? t.color })
+                  }
                 />
               )
             })}
           </Layer>
           <Layer listening={false}>
+            {drag && <MoveRuler {...drag} cell={cell} scale={view.scale} />}
             {originOnly && (
               <Rect
                 x={offX + originOnly[0] * cell}
@@ -339,9 +348,10 @@ type TokenProps = {
   selected: boolean
   onSelect: (id: string) => void
   onMove: (id: string, x: number, y: number) => void
+  onDragging: (from: { x: number; y: number }, to: { x: number; y: number }) => void
 }
 
-function TokenNode({ token, character, cell, offX, offY, draggable, selected, onSelect, onMove }: TokenProps) {
+function TokenNode({ token, character, cell, offX, offY, draggable, selected, onSelect, onMove, onDragging }: TokenProps) {
   const url = token.image_url ?? character?.image_url ?? ''
   const [img] = useImage(url, 'anonymous')
   const d = cell * token.size
@@ -373,6 +383,12 @@ function TokenNode({ token, character, cell, offX, offY, draggable, selected, on
       onMouseLeave={(e) => {
         const c = e.target.getStage()?.container()
         if (c) c.style.cursor = ''
+      }}
+      onDragMove={(e) => {
+        const node = e.target
+        const nx = offX + Math.round((node.x() - offX) / cell) * cell
+        const ny = offY + Math.round((node.y() - offY) / cell) * cell
+        onDragging({ x: token.x, y: token.y }, { x: nx, y: ny })
       }}
       onDragEnd={(e) => {
         const node = e.target
@@ -543,6 +559,76 @@ function AreaNode({ shape, color, cell, offX, offY, scale, label, dashed, onHove
           shadowOpacity={1}
         />
       )}
+    </Group>
+  )
+}
+
+type RulerProps = {
+  from: { x: number; y: number }
+  to: { x: number; y: number }
+  d: number // lado do token em pixels
+  color: string
+  cell: number
+  scale: number
+}
+
+/**
+ * Seta do movimento enquanto o token é arrastado.
+ * Mesma regra da linha de área: só reto ou a 45°, e cada passo na diagonal custa o dobro
+ * ("mover-se na diagonal custa o dobro"). Por isso a distância é |dx| + |dy| quadrados, e o
+ * caminho desenhado é a diagonal primeiro e depois a reta.
+ */
+function MoveRuler({ from, to, d, color, cell, scale }: RulerProps) {
+  const dx = Math.round((to.x - from.x) / cell)
+  const dy = Math.round((to.y - from.y) / cell)
+  if (dx === 0 && dy === 0) return null
+  const diag = Math.min(Math.abs(dx), Math.abs(dy))
+  const sx = from.x + d / 2
+  const sy = from.y + d / 2
+  const mx = sx + Math.sign(dx) * diag * cell
+  const my = sy + Math.sign(dy) * diag * cell
+  const ex = to.x + d / 2
+  const ey = to.y + d / 2
+  const points = diag > 0 && (mx !== ex || my !== ey) ? [sx, sy, mx, my, ex, ey] : [sx, sy, ex, ey]
+  const squares = Math.abs(dx) + Math.abs(dy)
+  const label = `${squares} ${squares === 1 ? 'quadrado' : 'quadrados'} · ${formatMeters(squares * SQUARE_M)}`
+  const w = 3 / scale
+  return (
+    <Group>
+      <Arrow
+        points={points}
+        stroke="#000"
+        fill="#000"
+        strokeWidth={w + 3 / scale}
+        pointerLength={14 / scale}
+        pointerWidth={14 / scale}
+        lineJoin="round"
+        lineCap="round"
+        opacity={0.6}
+      />
+      <Arrow
+        points={points}
+        stroke={color}
+        fill={color}
+        strokeWidth={w}
+        pointerLength={12 / scale}
+        pointerWidth={12 / scale}
+        lineJoin="round"
+        lineCap="round"
+      />
+      <Circle x={sx} y={sy} radius={5 / scale} fill={color} stroke="#000" strokeWidth={1.5 / scale} />
+      <Text
+        text={label}
+        x={ex + 14 / scale}
+        y={ey - 26 / scale}
+        fontSize={15 / scale}
+        fontStyle="bold"
+        fill="#fff"
+        padding={4 / scale}
+        shadowColor="black"
+        shadowBlur={6}
+        shadowOpacity={1}
+      />
     </Group>
   )
 }

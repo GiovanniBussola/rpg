@@ -157,6 +157,12 @@ Arquivo: `src/components/MapView.tsx`.
 - Visual: com imagem, a imagem é desenhada **inteira, sem borda nem recorte**, mantendo a proporção
   (as artes já têm moldura). Sem imagem, um círculo na cor com as iniciais. O nome aparece abaixo.
 - Token selecionado pelo mestre ganha um contorno amarelo tracejado.
+- **Régua de movimento:** enquanto o token é arrastado, uma seta na cor do token vai da casa de origem até a
+  casa onde ele vai encaixar, com a distância em quadrados e metros. Segue a regra da linha de área: o caminho
+  é desenhado só reto ou a 45° (diagonal primeiro, depois reto) e cada passo na diagonal custa o dobro
+  ("mover-se na diagonal custa o dobro"). Por isso a distância é |colunas| + |linhas|: 3 casas na diagonal
+  = 6 quadrados = 9 m. A seta só aparece para quem arrasta e some ao soltar. Terreno difícil e obstáculos
+  não são considerados.
 - Ao mover, a tela de quem moveu atualiza na hora e o banco é gravado; os outros recebem pelo Realtime.
   O movimento é transmitido só ao soltar, não durante o arraste.
 
