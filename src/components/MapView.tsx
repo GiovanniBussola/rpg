@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Arrow, Circle, Group, Image as KImage, Layer, Rect, Shape, Stage, Text } from 'react-konva'
-import type Konva from 'konva'
+import Konva from 'konva'
 import useImage from 'use-image'
 import type { Area, AreaKind, Character, Scene, Token } from '../lib/types'
 import { KIND_LABEL, areaCells, formatMeters, SQUARE_M, sizeLabel, snapDir8, type AreaShape, type Cell } from '../lib/areas'
@@ -359,6 +359,51 @@ function TokenNode({ token, character, cell, offX, offY, draggable, selected, on
   const color = character?.color ?? token.color
   const name = character?.name ?? token.label ?? ''
 
+  // Posição controlada aqui (e não pela prop x/y) para animar quando o token muda de lugar em outra tela.
+  const groupRef = useRef<Konva.Group>(null)
+  const placed = useRef(false)
+  useLayoutEffect(() => {
+    const node = groupRef.current
+    if (!node) return
+    const to = { x: token.x, y: token.y }
+    if (!placed.current) {
+      placed.current = true
+      node.position(to)
+      return
+    }
+    // Quem arrastou já está no lugar certo; quem está arrastando agora não é interrompido.
+    if (node.isDragging()) return
+    const from = node.position()
+    const dx = Math.round((to.x - from.x) / cell)
+    const dy = Math.round((to.y - from.y) / cell)
+    const steps = Math.abs(dx) + Math.abs(dy)
+    if (steps === 0) {
+      node.position(to)
+      return
+    }
+    // Mesmo caminho da régua: diagonal primeiro, depois reto. ~0,12 s por quadrado, entre 0,3 s e 1,5 s.
+    const total = Math.min(1.5, Math.max(0.3, steps * 0.12))
+    const diag = Math.min(Math.abs(dx), Math.abs(dy))
+    const mid = { x: from.x + Math.sign(dx) * diag * cell, y: from.y + Math.sign(dy) * diag * cell }
+    const leg1 = (2 * diag) / steps
+    let tween: Konva.Tween | null = null
+    const second = () => {
+      tween = new Konva.Tween({ node, ...to, duration: total * (1 - leg1), easing: Konva.Easings.EaseOut })
+      tween.play()
+    }
+    if (diag > 0 && (mid.x !== to.x || mid.y !== to.y)) {
+      tween = new Konva.Tween({ node, ...mid, duration: total * leg1, easing: Konva.Easings.EaseIn, onFinish: second })
+      tween.play()
+    } else {
+      tween = new Konva.Tween({ node, ...to, duration: total, easing: Konva.Easings.EaseInOut })
+      tween.play()
+    }
+    return () => {
+      tween?.destroy()
+      node.position(to)
+    }
+  }, [token.x, token.y, cell])
+
   // Cabe a imagem inteira no espaço do token, mantendo a proporção.
   const fit = img
     ? (() => {
@@ -371,8 +416,7 @@ function TokenNode({ token, character, cell, offX, offY, draggable, selected, on
 
   return (
     <Group
-      x={token.x}
-      y={token.y}
+      ref={groupRef}
       draggable={draggable}
       onMouseDown={() => onSelect(token.id)}
       onTap={() => onSelect(token.id)}

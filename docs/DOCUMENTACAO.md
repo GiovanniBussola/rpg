@@ -183,6 +183,10 @@ Arquivo: `src/components/MapView.tsx`.
   não são considerados.
 - Ao mover, a tela de quem moveu atualiza na hora e o banco é gravado; os outros recebem pelo Realtime.
   O movimento é transmitido só ao soltar, não durante o arraste.
+- **Animação nas outras telas:** quando chega a nova posição de um token, ele desliza do ponto antigo ao novo
+  em vez de "teleportar", pelo mesmo caminho da régua (diagonal primeiro, depois reto). A duração é de
+  ~0,12 s por quadrado, entre 0,3 s e 1,5 s. Quem arrastou não vê animação (o token já está no lugar), e um
+  token que a pessoa está arrastando não é interrompido. Ao abrir uma cena, os tokens aparecem já no lugar.
 
 ### 3.4 Personagens
 
