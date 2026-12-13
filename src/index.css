@@ -153,3 +153,21 @@ input[type='number'] { width: 70px; }
 .section-body { margin-top: 10px; }
 .dice.open { flex: 1; }
 .dice .section-body { display: flex; flex-direction: column; gap: 8px; }
+
+/* Dados 3D */
+.dice-overlay { position: fixed; inset: 0; z-index: 50; pointer-events: none; opacity: 0; transition: opacity 0.35s; }
+.dice-overlay.show { opacity: 1; }
+#dice-overlay { position: absolute; inset: 0; }
+#dice-overlay canvas { width: 100% !important; height: 100% !important; }
+.dice-banner {
+  position: absolute; left: 50%; top: 14%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 10px 28px; border-radius: 12px; background: rgba(10, 10, 14, 0.82); border: 1px solid var(--border);
+  animation: pop 0.25s ease-out;
+}
+.dice-banner span { color: var(--muted); font-size: 0.9rem; }
+.dice-banner strong { font-size: 3rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.dice-banner.crit { border-color: var(--accent-2); }
+.dice-banner.crit strong { color: var(--accent-2); }
+.dice-banner.fumble strong { color: #ff6b6b; }
+@keyframes pop { from { transform: translateX(-50%) scale(0.8); opacity: 0; } }

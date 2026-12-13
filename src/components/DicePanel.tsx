@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { rollExpression } from '../lib/dice'
 import type { Character, Roll } from '../lib/types'
 import { Section } from './Section'
+import { diceAnimEnabled, setDiceAnimEnabled } from './DiceOverlay'
 
 type Props = {
   rolls: Roll[]
@@ -20,6 +21,7 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
   const [mod, setMod] = useState(0)
   const [hidden, setHidden] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [anim, setAnim] = useState(diceAnimEnabled)
 
   const colorById = new Map(characters.map((c) => [c.id, c.color]))
 
@@ -87,6 +89,17 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
           <input type="number" value={mod} onChange={(e) => setMod(Number(e.target.value) || 0)} />
         </label>
       </div>
+      <label className="check small-text">
+        <input
+          type="checkbox"
+          checked={anim}
+          onChange={(e) => {
+            setAnim(e.target.checked)
+            setDiceAnimEnabled(e.target.checked)
+          }}
+        />
+        Animação 3D dos dados
+      </label>
       {isGm && (
         <div className="row between">
           <label className="check">

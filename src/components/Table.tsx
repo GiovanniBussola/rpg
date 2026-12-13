@@ -5,6 +5,7 @@ import { useTable } from '../hooks/useTable'
 import { MapView } from './MapView'
 import { DicePanel } from './DicePanel'
 import { GmPanel } from './GmPanel'
+import { DiceOverlay } from './DiceOverlay'
 
 type Props = { me: Me; onLeave: () => void }
 
@@ -74,6 +75,7 @@ export function Table({ me, onLeave }: Props) {
 
   return (
     <div className="table">
+      <DiceOverlay rolls={rolls.rows} characters={characters.rows} loaded={!rolls.loading} />
       <main className="map-area">
         {scene ? (
           <MapView
