@@ -155,7 +155,7 @@ input[type='number'] { width: 70px; }
 .dice .section-body { display: flex; flex-direction: column; gap: 8px; }
 
 /* Dados 3D */
-.dice-overlay { position: fixed; inset: 0; z-index: 50; pointer-events: none; opacity: 0; transition: opacity 0.35s; }
+.dice-overlay { position: absolute; inset: 0; z-index: 50; pointer-events: none; opacity: 0; transition: opacity 0.35s; }
 .dice-overlay.show { opacity: 1; }
 #dice-overlay { position: absolute; inset: 0; }
 #dice-overlay canvas { width: 100% !important; height: 100% !important; }

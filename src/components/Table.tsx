@@ -75,8 +75,8 @@ export function Table({ me, onLeave }: Props) {
 
   return (
     <div className="table">
-      <DiceOverlay rolls={rolls.rows} characters={characters.rows} loaded={!rolls.loading} />
       <main className="map-area">
+        <DiceOverlay rolls={rolls.rows} characters={characters.rows} loaded={!rolls.loading} />
         {scene ? (
           <MapView
             scene={scene}
