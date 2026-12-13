@@ -7,6 +7,8 @@ Mesa virtual simples para jogar Tormenta20 online: 1 mestre e até 4 jogadores, 
 - Mapa com tokens arrastáveis, zoom e pan, e um grid desenhado por cima da imagem que o mestre ajusta (tamanho, deslocamento, cor, opacidade).
 - Jogadores não fazem login: abrem o link e escolhem o personagem. Só o mestre tem conta.
 
+Regras de negócio, arquitetura e mapa do código: [docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md).
+
 Stack: React + Vite + TypeScript, react-konva para o mapa e Supabase (Postgres com RLS, Realtime, Storage e Auth).
 
 ## Configuração (uma vez)

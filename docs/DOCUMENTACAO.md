@@ -1,0 +1,293 @@
+# Mesa de Tormenta20: documentação
+
+Este documento descreve o que o sistema faz, as regras de negócio e onde cada coisa está no código.
+O objetivo é facilitar ajustes futuros. Para instalar e rodar, veja o [README](../README.md).
+
+## 1. Visão geral
+
+Mesa virtual para jogar Tormenta20 online com **1 mestre e até 4 jogadores**, cada um no seu computador.
+As fichas continuam físicas: o sistema **não** controla atributos, PV, PM nem inventário.
+O foco é rolar dados à vista de todos e mover tokens num mapa com grid.
+
+| Parte | O que faz |
+| --- | --- |
+| Dados | Rolagem por expressão, histórico ao vivo, animação 3D, rolagens escondidas do mestre |
+| Mapa | Imagem da cena, grid ajustável, tokens arrastáveis, zoom e pan |
+| Sessões | Grupos de cenas preparadas com antecedência |
+| NPCs | Biblioteca de NPCs reutilizáveis (nome, tamanho, foto, cor) |
+| Personagens | Os personagens dos jogadores (nome, cor, foto) |
+
+### Arquitetura
+
+É um **monolito de front-end**: um único app React, sem servidor próprio. O "backend" é o Supabase.
+
+```
+Navegador (React + Vite + TS)
+  ├─ react-konva ............ desenho do mapa, grid e tokens
+  ├─ dice-box-threejs ....... animação 3D dos dados (carregada sob demanda)
+  └─ supabase-js
+        ├─ Postgres + RLS ... dados e permissões
+        ├─ Realtime ......... mudanças chegam ao vivo para todos
+        ├─ Storage .......... imagens de mapas e tokens (bucket "assets")
+        └─ Auth ............. login apenas do mestre
+```
+
+As permissões são garantidas **no banco** (RLS e GRANTs), não só na interface.
+Esconder um botão no front não basta: se uma regra de acesso mudar, mude a migração.
+
+## 2. Papéis e acesso
+
+### Mestre
+- Único usuário com conta no Supabase Auth (e-mail e senha).
+- **Toda conta logada é tratada como mestre** (`to authenticated` nas policies).
+  Por isso os cadastros novos ficam desligados no painel do Supabase.
+- Pode tudo: criar e apagar personagens, NPCs, sessões, cenas e tokens; mover qualquer token; ajustar o grid;
+  escolher a cena que os jogadores veem; fazer rolagens escondidas; limpar o histórico.
+
+### Jogador
+- Não faz login. Abre o site, escolhe um personagem na tela inicial e entra.
+- A escolha fica no `localStorage` do navegador (`rpg.me`). "Sair" apaga a escolha.
+- Não há trava contra dois jogadores escolherem o mesmo personagem. Entre amigos isso foi considerado aceitável.
+- Se o personagem escolhido for apagado pelo mestre, o jogador volta para a tela de escolha.
+
+### O que o banco permite para jogadores (papel `anon`)
+
+| Tabela | Ler | Criar | Alterar | Apagar |
+| --- | --- | --- | --- | --- |
+| characters | tudo | não | só `hp` e `mp` (colunas legadas, sem uso na tela) | não |
+| scenes | tudo | não | não | não |
+| tokens | tudo | não | só `x` e `y`, e só de tokens com `character_id` | não |
+| rolls | só `is_hidden = false` | só com `is_hidden = false` | não | não |
+| sessions | não | não | não | não |
+| npcs | não | não | não | não |
+| função `set_active_scene` | não executa | | | |
+| storage `assets` | leitura pública por URL | não | não | não |
+
+Observação: o banco deixa um jogador mover o token de **qualquer** personagem. A restrição de mover só o
+próprio token é feita na interface (`MapView`), porque jogadores não têm identidade no banco.
+
+## 3. Regras de negócio
+
+### 3.1 Dados
+
+**Expressões aceitas** (`src/lib/dice.ts`, função `rollExpression`):
+
+| Exemplo | Significado |
+| --- | --- |
+| `1d20+5` | um d20 mais 5 |
+| `2d6+1d4-1` | vários grupos e modificadores somados ou subtraídos |
+| `d20` | quantidade omitida vale 1 |
+| `d%` | d100 |
+| `2d20kh1` | rola 2d20 e fica com o maior (`kh` = keep highest; `k` sozinho também) |
+| `2d20kl1` | rola 2d20 e fica com o menor |
+
+- Espaços são ignorados e maiúsculas viram minúsculas.
+- Limites: de 1 a 100 dados por grupo, de 2 a 1000 lados.
+- Erros aparecem em português abaixo do campo (ex.: `Não entendi "abc"`).
+- O sorteio usa `crypto.getRandomValues` com rejeição para não ter viés.
+- **A rolagem é calculada no navegador de quem rola** e o resultado pronto é gravado no banco.
+  Entre amigos isso basta; se um dia for preciso impedir trapaça, mova o sorteio para uma Edge Function.
+
+**Detalhe gravado** (coluna `detail`): texto como `2d20kh1 [17, (4)] + 1d6 [3] + 5`.
+Valores entre parênteses foram descartados por `kh`/`kl`. Esse texto também alimenta a animação 3D,
+então se o formato mudar, ajuste `src/lib/diceAnim.ts`.
+
+**20 e 1 naturais** (coluna `nat`): marcados só quando a expressão tem **exatamente um** grupo de d20 e
+esse grupo mantém **um** dado. Ex.: `1d20+5` e `2d20kh1` marcam; `3d20` não marca.
+Tormenta20 tem margens de ameaça diferentes por arma; o sistema destaca apenas o 20 e o 1 naturais.
+
+**Botões rápidos:** d4, d6, d8, d10, d12, d20 e d100 rolam `1dN` somando o valor do campo "mod".
+
+**Descrição:** texto opcional (ex.: "Ataque") gravado na coluna `label`.
+
+**Autor:** jogadores rolam com o nome do personagem e o `character_id`. O mestre rola como "Mestre" e sem `character_id`.
+
+**Rolagem escondida:** só o mestre tem a opção. Fica gravada com `is_hidden = true` e o banco não a entrega
+para jogadores, nem na leitura nem pelo Realtime. Na tela do mestre aparece tracejada com o selo "escondida".
+
+**Histórico:** mostra as 150 rolagens mais recentes, da mais nova para a mais antiga, com duas abas:
+- **Todos:** todas as rolagens que a pessoa pode ver.
+- **Minhas:** para jogadores, as rolagens do seu personagem; para o mestre, as rolagens feitas como "Mestre".
+
+**Limpar histórico:** botão só do mestre; apaga todas as rolagens.
+
+### 3.2 Animação 3D dos dados
+
+Arquivos: `src/components/DiceOverlay.tsx` e `src/lib/diceAnim.ts`. Biblioteca: `@3d-dice/dice-box-threejs`.
+
+- Toda rolagem **nova** que chega ao histórico é animada em todas as telas que a recebem.
+  As rolagens que já existiam quando a página abriu não são animadas.
+- Os dados param **nos valores reais** da rolagem (notação predeterminada `2d20+1d6@17,4,3`).
+  Todos veem o mesmo resultado; a animação não sorteia nada.
+- Só são animados d4, d6, d8, d10, d12, d20 e d100, até 20 dados por rolagem. Outros dados (ex.: d3) e
+  rolagens maiores aparecem só no histórico.
+- Os dados saem na cor do personagem que rolou; as rolagens do mestre usam vermelho.
+- Os dados aparecem **apenas sobre a área do mapa** (incluindo as faixas pretas laterais), nunca sobre o painel.
+- Ao parar, aparece um destaque com quem rolou, a descrição e o total; tudo some depois de cerca de 2,2 s.
+- Se chegar uma rolagem nova durante uma animação, a anterior é interrompida.
+- Cada pessoa pode desligar a animação na seção Dados ("Animação 3D dos dados"), salvo no navegador (`rpg.diceAnim`).
+- A biblioteca (~140 KB comprimidos) só é baixada na primeira animação.
+
+### 3.3 Mapa, grid e tokens
+
+Arquivo: `src/components/MapView.tsx`.
+
+**Mapa**
+- A imagem da cena é desenhada no tamanho original; as coordenadas de tudo são em **pixels da imagem**.
+- Cena sem imagem usa uma área cinza de 2100 × 1400.
+- Ao abrir uma cena, o mapa é enquadrado inteiro na tela.
+- Roda do mouse dá zoom (de 5% a 800%) em torno do cursor; arrastar o fundo move o mapa.
+  Zoom e posição são de cada pessoa e não são sincronizados.
+
+**Grid** (configurado por cena)
+- `grid_size`: tamanho da célula em pixels da imagem (10 a 300, passo 0,5).
+- `grid_offset_x` / `grid_offset_y`: deslocamento para alinhar as linhas ao desenho (0 até o tamanho da célula).
+- `grid_color`, `grid_opacity` e `grid_visible`.
+- As linhas têm sempre 1 pixel na tela, independente do zoom.
+- Fluxo recomendado: ajustar primeiro o tamanho, depois o deslocamento.
+- Os ajustes aparecem na hora para o mestre e são gravados após 300 ms sem mexer (`Table.tsx`, `updateGrid`).
+
+**Tokens**
+- Posição `x`, `y` = canto superior esquerdo do token, em pixels da imagem.
+- Tamanho em quadrados: 0,5, 1, 2, 3 ou 4 (ex.: 2 = ocupa 2×2).
+- Ao soltar um token, ele **encaixa no grid** (arredonda para a célula mais próxima).
+- Quem pode arrastar: o mestre arrasta todos; o jogador só o token do próprio personagem.
+- Visual: com imagem, a imagem é desenhada **inteira, sem borda nem recorte**, mantendo a proporção
+  (as artes já têm moldura). Sem imagem, um círculo na cor com as iniciais. O nome aparece abaixo.
+- Token selecionado pelo mestre ganha um contorno amarelo tracejado.
+- Ao mover, a tela de quem moveu atualiza na hora e o banco é gravado; os outros recebem pelo Realtime.
+  O movimento é transmitido só ao soltar, não durante o arraste.
+
+### 3.4 Personagens
+
+Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
+- Campos usados: nome, cor e imagem. A ordem segue a coluna `sort` (ordem de criação).
+- Cores padrão de novos personagens alternam entre 6 cores.
+- Apagar um personagem apaga os tokens dele em todas as cenas; as rolagens antigas ficam, sem vínculo.
+- As colunas `hp`, `hp_max`, `mp` e `mp_max` existem no banco mas **não são usadas**: PV e PM ficam na ficha física.
+
+### 3.5 NPCs (biblioteca)
+
+Aba **NPCs** (`NpcsTab`). Tabela `npcs`.
+- Cada NPC salvo tem nome, tamanho, foto (opcional) e cor (usada quando não há foto).
+- Colocar um NPC numa cena **copia** nome, tamanho, foto e cor para o token, que guarda o vínculo em `npc_id`.
+  **Mudar o NPC depois não altera os tokens já colocados.**
+- Apagar um NPC da biblioteca não apaga os tokens já colocados (`npc_id` vira nulo).
+- Só o mestre vê a biblioteca.
+
+### 3.6 Sessões e cenas
+
+Aba **Sessões** (`SessionsTab`). Tabelas `sessions` e `scenes`.
+- Uma **sessão** agrupa várias **cenas** preparadas antes do jogo. Só o mestre vê as sessões.
+- Cada cena guarda: mapa, grid e os seus tokens com posições. Trocar de cena não perde nada.
+- Cenas sem sessão (ou de uma sessão apagada) aparecem em "Cenas sem sessão". Uma cena pode mudar de sessão pelo seletor.
+- Apagar uma sessão apaga também as cenas dela (e os tokens). Apagar uma cena apaga os seus tokens.
+
+**Cena ativa x cena em edição**
+- **Cena ativa** (`scenes.is_active`): a que os jogadores veem. Só existe uma; a troca é feita pela função
+  `set_active_scene`, que desliga as outras numa única operação.
+- **Cena em edição**: a que o mestre está vendo no mapa. Clicar no nome de uma cena abre ela para preparar
+  **sem mostrar aos jogadores**. Fica salva no navegador do mestre (`rpg.gmScene`).
+- Quando a cena em edição não é a ativa, um aviso no topo do mapa mostra o que os jogadores estão vendo,
+  com os botões "Mostrar aos jogadores" e "Voltar à cena da mesa".
+- O botão "Mostrar" torna a cena ativa e já a abre para o mestre.
+
+**Colocar tokens** (aba **Cena**, `SceneTab`)
+- Botões "+ Nome" colocam os personagens que ainda não estão na cena (cada personagem uma vez por cena).
+- Para NPCs: escolher o NPC, a quantidade (1 a 30) e clicar em "Colocar".
+- Numeração: se houver mais de um token do mesmo NPC na cena, eles recebem números em sequência
+  (Capanga 1, Capanga 2…), continuando a partir dos que já existem.
+- Posição inicial: as próximas casas livres do grid, da esquerda para a direita (12 colunas), de cima para baixo,
+  começando na coluna 1, linha 1. NPCs maiores pulam casas conforme o tamanho.
+- ⧉ duplica um token de NPC (segue a numeração); ✕ tira o token da cena; "Tirar todos os NPCs" remove todos os
+  tokens que não são de personagens.
+
+### 3.7 Interface
+
+- Painel lateral à direita com 380 px; em telas com menos de 900 px o painel vai para baixo do mapa.
+- Abas do mestre: **Mesa** (dados), **Sessões**, **Cena**, **NPCs**, **Personagens**. Jogadores veem só os dados.
+- Seções com título podem ser recolhidas; o estado fica salvo no navegador (`rpg.sections`).
+
+## 4. Banco de dados
+
+Migrações em `supabase/migrations/`, aplicadas manualmente no SQL Editor do Supabase, **em ordem**:
+
+| Arquivo | Conteúdo |
+| --- | --- |
+| `0001_init.sql` | characters, scenes, tokens, rolls, RLS, função `set_active_scene`, bucket `assets`, Realtime |
+| `0002_sessions_npcs.sql` | sessions, npcs, `scenes.session_id`, `scenes.sort`, `tokens.npc_id`, RLS, Realtime |
+
+Para mudar o banco, **crie um arquivo novo** (`0003_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
+à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
+
+Relações principais:
+- `tokens.scene_id` → `scenes` (apagar cena apaga tokens)
+- `tokens.character_id` → `characters` (apagar personagem apaga tokens)
+- `tokens.npc_id` → `npcs` (apagar NPC deixa nulo)
+- `scenes.session_id` → `sessions` (apagar sessão deixa nulo; a interface apaga as cenas antes)
+- `rolls.character_id` → `characters` (apagar personagem deixa nulo)
+
+Storage: bucket público `assets`, com pastas `maps/` (mapas) e `tokens/` (personagens e NPCs).
+Só o mestre envia arquivos. Imagens substituídas não são apagadas do bucket.
+
+## 5. Mapa do código
+
+```
+src/
+  App.tsx ................ escolhe entre tela inicial e mesa; guarda o papel em localStorage
+  main.tsx ............... ponto de entrada
+  index.css .............. todo o estilo (tema escuro)
+  vendor.d.ts ............ tipos da biblioteca de dados 3D
+  lib/
+    supabase.ts .......... cliente Supabase e upload de imagens
+    types.ts ............. tipos das tabelas
+    dice.ts .............. interpretador e sorteio das expressões de dados
+    diceAnim.ts .......... converte o detalhe da rolagem em notação para a animação
+  hooks/
+    useTable.ts .......... lê uma tabela e relê a cada mudança vinda do Realtime
+    useSession.ts ........ sessão de login do mestre
+  components/
+    Home.tsx ............. escolha de personagem e login do mestre
+    Table.tsx ............ tela da mesa: estado geral, abas, cena ativa x em edição, gravação do grid
+    MapView.tsx .......... mapa, grid, tokens, zoom e pan (react-konva)
+    DicePanel.tsx ........ campo de rolagem, botões rápidos, histórico Minhas/Todos
+    DiceOverlay.tsx ...... animação 3D sobre o mapa
+    GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab
+    Section.tsx .......... seção recolhível do painel
+    Avatar.tsx ........... miniatura de personagem/NPC
+supabase/migrations/ ..... SQL do banco
+```
+
+### Como os dados ficam ao vivo
+
+`useTable` faz a leitura inicial e assina o Realtime da tabela. A cada mudança, **relê a tabela inteira**
+(com 60 ms de espera para juntar mudanças seguidas). É simples e barato para 5 pessoas.
+Para mudanças feitas pela própria pessoa (mover token, editar personagem), a tela atualiza antes (otimista)
+e desfaz relendo o banco se der erro.
+
+### Chaves do localStorage
+
+| Chave | Uso |
+| --- | --- |
+| `rpg.me` | papel escolhido (mestre ou personagem do jogador) |
+| `rpg.gmScene` | cena que o mestre está editando |
+| `rpg.sections` | seções recolhidas |
+| `rpg.diceAnim` | animação 3D ligada/desligada |
+
+## 6. Configuração e ambiente
+
+- `.env.local` (fora do git): `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (aceita a chave *publishable*).
+  Nunca coloque a chave secreta/service_role no front.
+- Plano gratuito do Supabase: o projeto pausa após 7 dias sem uso; reative pelo painel.
+- Comandos: `npm run dev` (desenvolvimento), `npm run build` (checa tipos e gera `dist/`), `npm run lint`.
+
+## 7. Limitações conhecidas e ideias
+
+- Sem deploy ainda: só funciona em `localhost`. Próximo passo: Vercel ou Cloudflare Pages.
+- Rolagens calculadas no cliente (ver 3.1).
+- Movimento de token não é transmitido durante o arraste, só ao soltar.
+- Não há tokens escondidos (névoa ou monstros ocultos): tudo que está na cena ativa é visto pelos jogadores.
+  Prepare os NPCs numa cena em edição e mostre quando quiser.
+- Editar um NPC da biblioteca não atualiza tokens já colocados.
+- O bundle principal tem ~800 KB (react-konva e Supabase); dá para dividir se o carregamento ficar lento.
