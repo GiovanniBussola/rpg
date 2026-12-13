@@ -1,13 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import type { Character, Me, Roll, Scene, Token } from '../lib/types'
+import type { Character, Me, Npc, Roll, Scene, Session, Token } from '../lib/types'
 import { useTable } from '../hooks/useTable'
 import { MapView } from './MapView'
 import { DicePanel } from './DicePanel'
-import { GmPanel } from './GmPanel'
+import { CharactersTab, NpcsTab, SceneTab, SessionsTab } from './GmPanel'
 import { DiceOverlay } from './DiceOverlay'
 
 type Props = { me: Me; onLeave: () => void }
+type Tab = 'mesa' | 'sessoes' | 'cena' | 'npcs' | 'personagens'
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'mesa', label: 'Mesa' },
+  { id: 'sessoes', label: 'Sessões' },
+  { id: 'cena', label: 'Cena' },
+  { id: 'npcs', label: 'NPCs' },
+  { id: 'personagens', label: 'Personagens' },
+]
+
+const GM_SCENE_KEY = 'rpg.gmScene'
 
 export function Table({ me, onLeave }: Props) {
   const isGm = me.role === 'gm'
@@ -15,22 +26,35 @@ export function Table({ me, onLeave }: Props) {
 
   const characters = useTable<Character>('characters', { order: ['sort', true] })
   const scenes = useTable<Scene>('scenes', { order: ['created_at', true] })
-  const activeScene = scenes.rows.find((s) => s.is_active) ?? null
-  const tokens = useTable<Token>('tokens', { eq: ['scene_id', activeScene?.id ?? ''], enabled: Boolean(activeScene) })
+  const sessions = useTable<Session>('sessions', { order: ['sort', true], enabled: isGm })
+  const npcs = useTable<Npc>('npcs', { order: ['name', true], enabled: isGm })
   const rolls = useTable<Roll>('rolls', { order: ['created_at', false], limit: 150 })
 
-  const [tab, setTab] = useState<'mesa' | 'mestre'>('mesa')
+  const activeScene = scenes.rows.find((s) => s.is_active) ?? null
+
+  // O mestre pode abrir uma cena para preparar sem mostrá-la aos jogadores.
+  const [gmSceneId, setGmSceneId] = useState<string | null>(() => (isGm ? localStorage.getItem(GM_SCENE_KEY) : null))
+  function editScene(id: string) {
+    setGmSceneId(id)
+    localStorage.setItem(GM_SCENE_KEY, id)
+    setSelectedTokenId(null)
+  }
+  const baseScene = (isGm && scenes.rows.find((s) => s.id === gmSceneId)) || activeScene
+
+  const tokens = useTable<Token>('tokens', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
+
+  const [tab, setTab] = useState<Tab>('mesa')
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null)
 
   // Ajustes de grid aparecem na hora para o mestre e são gravados com um pequeno atraso.
   const [gridDraft, setGridDraft] = useState<{ sceneId: string; patch: Partial<Scene> } | null>(null)
   const pending = useRef<{ sceneId: string; patch: Partial<Scene>; timer?: number } | null>(null)
   const scene: Scene | null =
-    activeScene && gridDraft?.sceneId === activeScene.id ? { ...activeScene, ...gridDraft.patch } : activeScene
+    baseScene && gridDraft?.sceneId === baseScene.id ? { ...baseScene, ...gridDraft.patch } : baseScene
 
   function updateGrid(patch: Partial<Scene>) {
-    if (!activeScene) return
-    const sceneId = activeScene.id
+    if (!baseScene) return
+    const sceneId = baseScene.id
     setGridDraft((d) => ({ sceneId, patch: { ...(d?.sceneId === sceneId ? d.patch : {}), ...patch } }))
     const p = pending.current?.sceneId === sceneId ? pending.current : { sceneId, patch: {} }
     window.clearTimeout(p.timer)
@@ -73,10 +97,25 @@ export function Table({ me, onLeave }: Props) {
     onLeave()
   }
 
+  const previewing = isGm && scene && !scene.is_active
+
   return (
     <div className="table">
       <main className="map-area">
         <DiceOverlay rolls={rolls.rows} characters={characters.rows} loaded={!rolls.loading} />
+        {previewing && (
+          <div className="preview-banner">
+            Preparando <strong>{scene.name}</strong> · os jogadores veem {activeScene ? <strong>{activeScene.name}</strong> : 'nenhuma cena'}
+            <button className="small primary" onClick={() => supabase.rpc('set_active_scene', { scene: scene.id })}>
+              Mostrar aos jogadores
+            </button>
+            {activeScene && (
+              <button className="small" onClick={() => editScene(activeScene.id)}>
+                Voltar à cena da mesa
+              </button>
+            )}
+          </div>
+        )}
         {scene ? (
           <MapView
             scene={scene}
@@ -90,7 +129,7 @@ export function Table({ me, onLeave }: Props) {
           />
         ) : (
           <div className="center muted">
-            {isGm ? 'Crie uma cena na aba Mestre para mostrar um mapa.' : 'Aguardando o mestre abrir uma cena…'}
+            {isGm ? 'Crie uma sessão e uma cena na aba Sessões.' : 'Aguardando o mestre abrir uma cena…'}
           </div>
         )}
       </main>
@@ -108,37 +147,47 @@ export function Table({ me, onLeave }: Props) {
 
         {isGm && (
           <nav className="tabs">
-            <button className={tab === 'mesa' ? 'active' : ''} onClick={() => setTab('mesa')}>
-              Mesa
-            </button>
-            <button className={tab === 'mestre' ? 'active' : ''} onClick={() => setTab('mestre')}>
-              Mestre
-            </button>
+            {TABS.map((t) => (
+              <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>
+                {t.label}
+              </button>
+            ))}
           </nav>
         )}
 
-        {tab === 'mesa' || !isGm ? (
-          <>
-            <DicePanel
-              rolls={rolls.rows}
-              characters={characters.rows}
-              isGm={isGm}
-              author={isGm ? 'Mestre' : (myCharacter?.name ?? 'Jogador')}
-              characterId={myCharacterId}
-            />
-          </>
-        ) : (
-          <GmPanel
+        {(!isGm || tab === 'mesa') && (
+          <DicePanel
+            rolls={rolls.rows}
+            characters={characters.rows}
+            isGm={isGm}
+            author={isGm ? 'Mestre' : (myCharacter?.name ?? 'Jogador')}
+            characterId={myCharacterId}
+          />
+        )}
+        {isGm && tab === 'sessoes' && (
+          <SessionsTab
+            sessions={sessions.rows}
             scenes={scenes.rows}
+            editingId={scene?.id ?? null}
+            onEdit={(id) => {
+              editScene(id)
+              setTab('cena')
+            }}
+          />
+        )}
+        {isGm && tab === 'cena' && (
+          <SceneTab
             scene={scene}
             tokens={tokens.rows}
             characters={characters.rows}
-            selectedTokenId={selectedTokenId}
-            onSelectToken={setSelectedTokenId}
+            npcs={npcs.rows}
+            selectedId={selectedTokenId}
+            onSelect={setSelectedTokenId}
             onGridChange={updateGrid}
-            onUpdateCharacter={updateCharacter}
           />
         )}
+        {isGm && tab === 'npcs' && <NpcsTab npcs={npcs.rows} />}
+        {isGm && tab === 'personagens' && <CharactersTab characters={characters.rows} onUpdate={updateCharacter} />}
       </aside>
     </div>
   )

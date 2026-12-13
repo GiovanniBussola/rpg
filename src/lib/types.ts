@@ -22,6 +22,8 @@ export type Scene = {
   grid_opacity: number
   grid_visible: boolean
   is_active: boolean
+  session_id: string | null
+  sort: number
   created_at: string
 }
 
@@ -29,6 +31,7 @@ export type Token = {
   id: string
   scene_id: string
   character_id: string | null
+  npc_id: string | null
   label: string | null
   color: string
   image_url: string | null
@@ -49,6 +52,22 @@ export type Roll = {
   detail: string
   nat: 'crit' | 'fumble' | null
   is_hidden: boolean
+}
+
+export type Session = {
+  id: string
+  name: string
+  sort: number
+  created_at: string
+}
+
+export type Npc = {
+  id: string
+  name: string
+  image_url: string | null
+  color: string
+  size: number
+  created_at: string
 }
 
 export type Me = { role: 'gm' } | { role: 'player'; characterId: string }

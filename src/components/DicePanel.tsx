@@ -22,6 +22,7 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
   const [hidden, setHidden] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [anim, setAnim] = useState(diceAnimEnabled)
+  const [view, setView] = useState<'todos' | 'minhas'>('todos')
 
   const colorById = new Map(characters.map((c) => [c.id, c.color]))
 
@@ -57,6 +58,11 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
     const { error } = await supabase.from('rolls').delete().gte('created_at', '1970-01-01')
     if (error) alert(error.message)
   }
+
+  const shown =
+    view === 'todos'
+      ? rolls
+      : rolls.filter((r) => (isGm ? !r.character_id && r.author === author : r.character_id === characterId))
 
   const modStr = mod === 0 ? '' : mod > 0 ? `+${mod}` : `${mod}`
 
@@ -113,8 +119,16 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
       )}
       {error && <p className="error">{error}</p>}
 
+      <nav className="tabs log-tabs">
+        <button className={view === 'minhas' ? 'active' : ''} onClick={() => setView('minhas')}>
+          Minhas
+        </button>
+        <button className={view === 'todos' ? 'active' : ''} onClick={() => setView('todos')}>
+          Todos
+        </button>
+      </nav>
       <ol className="log">
-        {rolls.map((r) => (
+        {shown.map((r) => (
           <li key={r.id} className={`roll ${r.nat ?? ''} ${r.is_hidden ? 'hidden-roll' : ''}`}>
             <div className="roll-head">
               <span className="who" style={{ color: r.character_id ? colorById.get(r.character_id) : undefined }}>
@@ -132,7 +146,7 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
             {r.nat === 'fumble' && <div className="nat">1 natural</div>}
           </li>
         ))}
-        {rolls.length === 0 && <li className="muted">Nenhuma rolagem ainda.</li>}
+        {shown.length === 0 && <li className="muted">Nenhuma rolagem ainda.</li>}
       </ol>
     </Section>
   )

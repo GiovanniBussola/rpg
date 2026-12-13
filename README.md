@@ -12,7 +12,8 @@ Stack: React + Vite + TypeScript, react-konva para o mapa e Supabase (Postgres c
 ## Configuração (uma vez)
 
 1. **Banco:** no painel do Supabase, abra **SQL Editor**, cole o conteúdo de
-   [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) e clique em **Run**.
+   [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) e clique em **Run**. Depois faça o mesmo com
+   [`0002_sessions_npcs.sql`](supabase/migrations/0002_sessions_npcs.sql).
 2. **Conta do mestre:** em **Authentication > Users > Add user > Create new user**, crie seu usuário com e-mail e senha
    (marque "Auto Confirm User").
 3. **Fechar cadastros:** em **Authentication > Sign In / Providers**, desligue **Allow new users to sign up**.
@@ -31,11 +32,11 @@ Abra http://localhost:5173. Para outras pessoas entrarem é preciso publicar o s
 
 ## Preparando a sessão (mestre)
 
-1. Entre como mestre e abra a aba **Mestre**.
-2. Em **Personagens**, crie os personagens do grupo (nome, cor, PV/PM máximos e uma imagem opcional para o token).
-3. Em **Cenas**, crie uma cena enviando a imagem do mapa. Ela já aparece para todos.
-4. Em **Grid**, ajuste o tamanho da célula até bater com o desenho e depois o deslocamento X/Y.
-5. Em **Tokens nesta cena**, coloque os personagens no mapa e adicione NPCs e monstros.
+1. **Personagens:** crie os personagens do grupo (nome, cor e imagem do token).
+2. **NPCs:** monte a biblioteca de NPCs (nome, tamanho e imagem) para reaproveitar em qualquer cena.
+3. **Sessões:** crie uma sessão e adicione as cenas dela, cada uma com o seu mapa. Clicar no nome de uma cena abre ela para você preparar sem que os jogadores vejam.
+4. **Cena:** ajuste o grid e coloque os tokens. Escolha um NPC e a quantidade para colocar vários de uma vez (ex.: 5 capangas). As posições ficam salvas na cena.
+5. Na hora de jogar, clique em **Mostrar** na cena.
 
 Cada jogador só arrasta o próprio token. O mestre arrasta todos.
 
