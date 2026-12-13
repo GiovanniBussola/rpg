@@ -29,7 +29,7 @@ export function useTable<T>(table: string, options: Options = {}) {
     if (o.eq) q = q.eq(o.eq[0], o.eq[1])
     const [col, asc] = o.order ?? ['created_at', true]
     const { data, error } = await q.order(col, { ascending: asc }).limit(o.limit ?? 1000)
-    if (error) console.error(`[${table}]`, error.message)
+    if (error) console.error(`[${table}]`, error.message, '(rodou a migração em supabase/migrations?)')
     else setRows(data as T[])
     setLoading(false)
   }, [table, key])
