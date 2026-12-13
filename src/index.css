@@ -244,3 +244,4 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
   background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
 }
 .area-colors .swatch.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.sheet-actions { position: sticky; bottom: 0; background: var(--panel-2); padding: 6px 0 2px; border-top: 1px solid var(--border); }

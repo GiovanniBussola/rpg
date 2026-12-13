@@ -199,7 +199,10 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
   onde o atributo já é o valor somado ao teste).
 - Perícias: as 28 do livro (Acrobacia a Vontade) mais **Ofício**, que pode ter várias entradas com nome livre
   ("+ Ofício": Ferreiro, Alquimista…).
-- Campo vazio = não informado; o teste não aparece no seletor do jogador. Cada campo grava ao sair dele.
+- Campo vazio = não informado; o teste não aparece no seletor do jogador.
+- As edições ficam num rascunho na tela e só vão ao banco no botão **Salvar ficha** (uma única gravação).
+  "Descartar" volta ao que está salvo; "Fechar" pede confirmação se houver alterações não salvas.
+  Ofício sem nome e sem valor é ignorado; valores que não são inteiros impedem o salvamento com uma mensagem.
 - Guardado na coluna `characters.sheet` (jsonb), no formato
   `{"atributos":{"sab":6},"pericias":{"fortitude":15},"oficios":[{"nome":"Ferreiro","valor":8}]}`.
   As chaves de atributo e perícia são os `id` de `ATRIBUTOS` e `PERICIAS` em `src/lib/sheet.ts`;

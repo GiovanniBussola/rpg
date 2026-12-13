@@ -591,7 +591,7 @@ function CharacterRow({ character: c, onUpdate }: { character: Character; onUpda
             Remover imagem
           </button>
         )}
-        <button className={`small ${showSheet ? 'active' : ''}`} onClick={() => setShowSheet((v) => !v)}>
+        <button className={`small ${showSheet ? 'active' : ''}`} onClick={() => setShowSheet(true)}>
           Ficha
         </button>
         <span className="grow" />
@@ -599,101 +599,131 @@ function CharacterRow({ character: c, onUpdate }: { character: Character; onUpda
           Apagar
         </button>
       </div>
-      {showSheet && <SheetEditor sheet={c.sheet ?? {}} onSave={(sheet) => onUpdate(c.id, { sheet })} />}
+      {showSheet && <SheetEditor sheet={c.sheet ?? {}} onSave={(sheet) => onUpdate(c.id, { sheet })} onClose={() => setShowSheet(false)} />}
     </li>
   )
 }
 
-const toText = (v: number | undefined) => (v === undefined ? '' : String(v))
-
-/** Número da ficha: vazio = não informado. Grava ao sair do campo. */
-function SheetNumber({ label, value, onSave }: { label: string; value: number | undefined; onSave: (v: number | undefined) => void }) {
-  const [text, setText] = useState(toText(value))
-  function commit() {
-    const t = text.trim()
-    const v = t === '' ? undefined : Number(t)
-    if (v !== undefined && !Number.isInteger(v)) {
-      setText(toText(value))
-      return
-    }
-    if (v !== value) onSave(v)
-  }
-  return (
-    <label className="sheet-field">
-      <span>{label}</span>
-      <input type="number" step={1} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} />
-    </label>
-  )
+type Draft = {
+  atributos: Record<string, string>
+  pericias: Record<string, string>
+  oficios: { nome: string; valor: string }[]
 }
 
-function SheetEditor({ sheet, onSave }: { sheet: Sheet; onSave: (s: Sheet) => void }) {
-  const oficios = sheet.oficios ?? []
+function toDraft(s: Sheet): Draft {
+  const map = (g: Record<string, number | undefined> | undefined) =>
+    Object.fromEntries(Object.entries(g ?? {}).map(([k, v]) => [k, v === undefined ? '' : String(v)]))
+  return {
+    atributos: map(s.atributos),
+    pericias: map(s.pericias),
+    oficios: (s.oficios ?? []).map((o) => ({ nome: o.nome, valor: String(o.valor) })),
+  }
+}
 
-  function setValue(kind: 'atributos' | 'pericias', id: string, v: number | undefined) {
-    const group: Record<string, number> = { ...(sheet[kind] ?? {}) }
-    if (v === undefined) delete group[id]
-    else group[id] = v
-    onSave({ ...sheet, [kind]: group })
+/** Converte o rascunho em ficha; devolve uma mensagem de erro se algum valor não for inteiro. */
+function fromDraft(d: Draft): Sheet | string {
+  const nums = (g: Record<string, string>, nomes: Map<string, string>) => {
+    const out: Record<string, number> = {}
+    for (const [k, t] of Object.entries(g)) {
+      if (t.trim() === '') continue
+      const v = Number(t)
+      if (!Number.isInteger(v)) return `${nomes.get(k) ?? k}: use um número inteiro`
+      out[k] = v
+    }
+    return out
+  }
+  const atributos = nums(d.atributos, new Map(ATRIBUTOS.map((a) => [a.id, a.nome])))
+  if (typeof atributos === 'string') return atributos
+  const pericias = nums(d.pericias, new Map(PERICIAS.map((p) => [p.id, p.nome])))
+  if (typeof pericias === 'string') return pericias
+  const oficios: Oficio[] = []
+  for (const o of d.oficios) {
+    const nome = o.nome.trim()
+    if (!nome && o.valor.trim() === '') continue
+    if (!nome) return 'Dê um nome a cada ofício (ex.: Ferreiro)'
+    const v = Number(o.valor)
+    if (o.valor.trim() === '' || !Number.isInteger(v)) return `Ofício (${nome}): use um número inteiro`
+    oficios.push({ nome, valor: v })
+  }
+  return { atributos, pericias, oficios }
+}
+
+/** Edita a ficha num rascunho local; só grava no banco ao clicar em Salvar. */
+function SheetEditor({ sheet, onSave, onClose }: { sheet: Sheet; onSave: (s: Sheet) => void; onClose: () => void }) {
+  const saved = JSON.stringify(toDraft(sheet))
+  const [draft, setDraft] = useState<Draft>(() => toDraft(sheet))
+  const [error, setError] = useState<string | null>(null)
+  const dirty = JSON.stringify(draft) !== saved
+
+  function setValue(kind: 'atributos' | 'pericias', id: string, text: string) {
+    setDraft((d) => ({ ...d, [kind]: { ...d[kind], [id]: text } }))
   }
 
-  function setOficios(list: Oficio[]) {
-    onSave({ ...sheet, oficios: list })
+  function setOficio(i: number, patch: Partial<Draft['oficios'][number]>) {
+    setDraft((d) => ({ ...d, oficios: d.oficios.map((o, j) => (j === i ? { ...o, ...patch } : o)) }))
   }
+
+  function save() {
+    const result = fromDraft(draft)
+    if (typeof result === 'string') {
+      setError(result)
+      return
+    }
+    setError(null)
+    onSave(result)
+    setDraft(toDraft(result))
+  }
+
+  function close() {
+    if (dirty && !confirm('Fechar a ficha sem salvar as alterações?')) return
+    onClose()
+  }
+
+  const field = (kind: 'atributos' | 'pericias', id: string, label: string) => (
+    <label key={id} className="sheet-field">
+      <span>{label}</span>
+      <input type="number" step={1} value={draft[kind][id] ?? ''} onChange={(e) => setValue(kind, id, e.target.value)} />
+    </label>
+  )
 
   return (
     <div className="sheet-edit">
       <p className="muted small-text">Valores totais, como na ficha física. Deixe vazio o que não for usar.</p>
       <h4>Atributos</h4>
-      <div className="sheet-grid attrs">
-        {ATRIBUTOS.map((a) => (
-          <SheetNumber key={`${a.id}:${sheet.atributos?.[a.id]}`} label={a.sigla} value={sheet.atributos?.[a.id]} onSave={(v) => setValue('atributos', a.id, v)} />
-        ))}
-      </div>
+      <div className="sheet-grid attrs">{ATRIBUTOS.map((a) => field('atributos', a.id, a.sigla))}</div>
       <h4>Perícias</h4>
-      <div className="sheet-grid">
-        {PERICIAS.map((p) => (
-          <SheetNumber key={`${p.id}:${sheet.pericias?.[p.id]}`} label={p.nome} value={sheet.pericias?.[p.id]} onSave={(v) => setValue('pericias', p.id, v)} />
-        ))}
-      </div>
+      <div className="sheet-grid">{PERICIAS.map((p) => field('pericias', p.id, p.nome))}</div>
       <h4>Ofícios</h4>
-      {oficios.map((o, i) => (
-        <OficioRow
-          key={`${i}-${o.nome}-${o.valor}`}
-          oficio={o}
-          onSave={(n) => setOficios(oficios.map((x, j) => (j === i ? n : x)))}
-          onRemove={() => setOficios(oficios.filter((_, j) => j !== i))}
-        />
+      {draft.oficios.map((o, i) => (
+        <div key={i} className="row oficio-row">
+          <span className="muted">Ofício (</span>
+          <input className="grow" value={o.nome} onChange={(e) => setOficio(i, { nome: e.target.value })} placeholder="Ferreiro" aria-label="Tipo de ofício" />
+          <span className="muted">)</span>
+          <input type="number" step={1} value={o.valor} onChange={(e) => setOficio(i, { valor: e.target.value })} aria-label="Valor do ofício" />
+          <button className="small ghost" onClick={() => setDraft((d) => ({ ...d, oficios: d.oficios.filter((_, j) => j !== i) }))} title="Remover ofício">
+            ✕
+          </button>
+        </div>
       ))}
-      {oficios.length === 0 && <p className="muted small-text">Nenhum ofício.</p>}
-      <button className="small" onClick={() => setOficios([...oficios, { nome: 'Novo', valor: 0 }])}>
-        + Ofício
-      </button>
-    </div>
-  )
-}
-
-function OficioRow({ oficio, onSave, onRemove }: { oficio: Oficio; onSave: (o: Oficio) => void; onRemove: () => void }) {
-  const [nome, setNome] = useState(oficio.nome)
-  const [valor, setValor] = useState(String(oficio.valor))
-  function commit() {
-    const n = nome.trim()
-    const v = Number(valor)
-    if (!n || valor.trim() === '' || !Number.isInteger(v)) {
-      setNome(oficio.nome)
-      setValor(String(oficio.valor))
-      return
-    }
-    if (n !== oficio.nome || v !== oficio.valor) onSave({ nome: n, valor: v })
-  }
-  return (
-    <div className="row oficio-row">
-      <span className="muted">Ofício (</span>
-      <input className="grow" value={nome} onChange={(e) => setNome(e.target.value)} onBlur={commit} placeholder="Ferreiro" aria-label="Tipo de ofício" />
-      <span className="muted">)</span>
-      <input type="number" step={1} value={valor} onChange={(e) => setValor(e.target.value)} onBlur={commit} aria-label="Valor do ofício" />
-      <button className="small ghost" onClick={onRemove} title="Remover ofício">
-        ✕
-      </button>
+      {draft.oficios.length === 0 && <p className="muted small-text">Nenhum ofício.</p>}
+      <div>
+        <button className="small" onClick={() => setDraft((d) => ({ ...d, oficios: [...d.oficios, { nome: '', valor: '' }] }))}>
+          + Ofício
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+      <div className="row sheet-actions">
+        <button className="primary small" disabled={!dirty} onClick={save}>
+          Salvar ficha
+        </button>
+        <button className="small" disabled={!dirty} onClick={() => { setDraft(toDraft(sheet)); setError(null) }}>
+          Descartar
+        </button>
+        <span className="grow muted small-text">{dirty ? 'Alterações não salvas' : ''}</span>
+        <button className="small ghost" onClick={close}>
+          Fechar
+        </button>
+      </div>
     </div>
   )
 }
