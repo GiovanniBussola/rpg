@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import type { Character, Me, Npc, Roll, Scene, Session, Token } from '../lib/types'
+import type { Area, Character, Me, Npc, Roll, Scene, Session, Token } from '../lib/types'
+import type { AreaShape } from '../lib/areas'
 import { useTable } from '../hooks/useTable'
 import { MapView } from './MapView'
 import { DicePanel } from './DicePanel'
@@ -42,6 +43,7 @@ export function Table({ me, onLeave }: Props) {
   const baseScene = (isGm && scenes.rows.find((s) => s.id === gmSceneId)) || activeScene
 
   const tokens = useTable<Token>('tokens', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
+  const areas = useTable<Area>('areas', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
 
   const [tab, setTab] = useState<Tab>('mesa')
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null)
@@ -86,6 +88,35 @@ export function Table({ me, onLeave }: Props) {
   }
 
   const myCharacter = characters.rows.find((c) => c.id === myCharacterId) ?? null
+  const myColor = isGm ? '#c8102e' : (myCharacter?.color ?? '#e8b04a')
+
+  // A área só vai para o banco no clique que a coloca; antes disso existe apenas na tela de quem posiciona.
+  async function placeArea(shape: AreaShape) {
+    if (!baseScene) return
+    const row = {
+      ...shape,
+      scene_id: baseScene.id,
+      color: myColor,
+      author: isGm ? 'Mestre' : (myCharacter?.name ?? 'Jogador'),
+      character_id: myCharacterId,
+    }
+    const { data, error } = await supabase.from('areas').insert(row).select().single()
+    if (error) {
+      alert(`Não foi possível colocar a área: ${error.message}`)
+      return
+    }
+    areas.setRows((rs) => (rs.some((a) => a.id === data.id) ? rs : [...rs, data as Area]))
+  }
+
+  async function deleteAreas(ids: string[]) {
+    if (!ids.length) return
+    areas.setRows((rs) => rs.filter((a) => !ids.includes(a.id)))
+    const { error } = await supabase.from('areas').delete().in('id', ids)
+    if (error) {
+      alert(`Não foi possível apagar: ${error.message}`)
+      areas.reload()
+    }
+  }
 
   // Se o personagem do jogador foi apagado, volta para a escolha.
   useEffect(() => {
@@ -126,6 +157,10 @@ export function Table({ me, onLeave }: Props) {
             selectedId={selectedTokenId}
             onSelect={setSelectedTokenId}
             onMove={moveToken}
+            areas={areas.rows}
+            myColor={myColor}
+            onPlaceArea={placeArea}
+            onDeleteAreas={deleteAreas}
           />
         ) : (
           <div className="center muted">

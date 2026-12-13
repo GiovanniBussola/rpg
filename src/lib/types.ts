@@ -71,3 +71,19 @@ export type Npc = {
 }
 
 export type Me = { role: 'gm' } | { role: 'player'; characterId: string }
+
+export type AreaKind = 'esfera' | 'cone' | 'linha' | 'quadrado'
+
+export type Area = {
+  id: string
+  scene_id: string
+  kind: AreaKind
+  size: number
+  gx: number
+  gy: number
+  dir: number
+  color: string
+  author: string
+  character_id: string | null
+  created_at: string
+}

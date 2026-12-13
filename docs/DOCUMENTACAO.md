@@ -13,6 +13,7 @@ O foco é rolar dados à vista de todos e mover tokens num mapa com grid.
 | --- | --- |
 | Dados | Rolagem por expressão, histórico ao vivo, animação 3D, rolagens escondidas do mestre |
 | Mapa | Imagem da cena, grid ajustável, tokens arrastáveis, zoom e pan |
+| Áreas de efeito | Esfera, cone, linha e quadrado no grid, seguindo os modelos do livro |
 | Sessões | Grupos de cenas preparadas com antecedência |
 | NPCs | Biblioteca de NPCs reutilizáveis (nome, tamanho, foto, cor) |
 | Personagens | Os personagens dos jogadores (nome, cor, foto) |
@@ -58,12 +59,13 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 | scenes | tudo | não | não | não |
 | tokens | tudo | não | só `x` e `y`, e só de tokens com `character_id` | não |
 | rolls | só `is_hidden = false` | só com `is_hidden = false` | não | não |
+| areas | tudo | sim | não | sim (qualquer uma; a interface limita às próprias) |
 | sessions | não | não | não | não |
 | npcs | não | não | não | não |
 | função `set_active_scene` | não executa | | | |
 | storage `assets` | leitura pública por URL | não | não | não |
 
-Observação: o banco deixa um jogador mover o token de **qualquer** personagem. A restrição de mover só o
+Observação: o banco deixa um jogador mover o token de **qualquer** personagem (e apagar qualquer área). A restrição de mover só o
 próprio token é feita na interface (`MapView`), porque jogadores não têm identidade no banco.
 
 ## 3. Regras de negócio
@@ -202,7 +204,49 @@ Aba **Sessões** (`SessionsTab`). Tabelas `sessions` e `scenes`.
 - ⧉ duplica um token de NPC (segue a numeração); ✕ tira o token da cena; "Tirar todos os NPCs" remove todos os
   tokens que não são de personagens.
 
-### 3.7 Interface
+### 3.7 Áreas de efeito
+
+Arquivos: `src/lib/areas.ts` (regras e cálculo das casas), `src/components/AreaToolbar.tsx` (barra) e
+`MapView.tsx` (pré-visualização e desenho). Tabela `areas`.
+
+**Regras do livro** (Tormenta20 Edição Jogo do Ano, "Alvos & Áreas" e a ilustração "Áreas de Efeitos";
+1 quadrado = 1,5 m). O sistema reproduz os modelos da ilustração casa por casa:
+
+| Forma | Origem | Tamanho | Casas afetadas |
+| --- | --- | --- | --- |
+| Esfera | interseção de 4 quadrados | raio | a casa a (i, j) casas do centro (contando de 1) entra se i + j ≤ raio + 1. Raio 1,5 m = 2×2; 3 m = cruz de 12; 6 m = losango de 8 de largura (40 casas) |
+| Cone | adjacente a quem usa | comprimento | reto: a coluna d tem largura 1, 3, 3, 5, 5, 7… (2·⌊d/2⌋+1). Diagonal: triângulo com i + j ≤ comprimento + 1 (cone de 6 m = 4+3+2+1 casas) |
+| Linha | adjacente a quem usa | comprimento | 1,5 m de largura, as casas que a linha atravessa |
+| Quadrado / cubo | casas escolhidas | lado | N×N casas |
+
+Interpretações escolhidas onde o livro não é explícito:
+- **Cone só em 8 direções** (retas e diagonais), porque são os únicos modelos do livro. A direção do mouse
+  é arredondada para a mais próxima.
+- **Linha em qualquer ângulo**, medida em linha reta (Euclidiana) a partir do centro da casa de origem.
+  O livro só ilustra a linha reta. Na diagonal exata, uma linha de 9 m (6 quadrados) passa por 5 casas.
+- **Diagonal em áreas**: a esfera do livro mostra que a diagonal "custa mais" (um losango, não um quadrado),
+  coerente com a regra de movimento de que a diagonal conta em dobro. O cálculo da esfera segue isso.
+- **Origem de cone e linha é uma casa**. Para criaturas maiores que 1 quadrado, escolha a casa da borda
+  voltada para a direção desejada.
+- Barreiras e linha de efeito **não** são verificadas: o sistema mostra o modelo, o mestre decide.
+
+**Uso**
+- A barra fica no canto superior esquerdo do mapa: seta (sem área), esfera, cone, linha e quadrado.
+- Tamanho em **metros** ou **quadrados** (botões − e + mudam 1 quadrado). Metros são arredondados para o
+  múltiplo de 1,5 m mais próximo, com "≈" quando não é exato. Tamanho e unidade ficam salvos no navegador
+  (`rpg.areaTool`). Limite: 1 a 100 quadrados.
+- Esfera e quadrado: a pré-visualização segue o mouse (esfera encaixa na interseção mais próxima); um clique coloca.
+- Cone e linha: 1º clique escolhe a casa de quem usa; o 2º clique, na direção desejada, coloca.
+- Esc cancela a casa escolhida; um segundo Esc sai da ferramenta. Botão direito também cancela a casa.
+- **A pré-visualização é só local.** Nada vai ao banco antes do clique que coloca a área; aí ela é gravada
+  e aparece para todos pelo Realtime.
+- Com uma ferramenta ativa, tokens e áreas não recebem cliques (arrastar o fundo continua movendo o mapa).
+- As áreas ficam gravadas em coordenadas do grid (`gx`, `gy`), então acompanham ajustes do grid.
+- Cor: a do personagem; as do mestre são vermelhas. Passar o mouse mostra forma, tamanho e autor.
+- Apagar: botão direito sobre a área, ou "Apagar minhas". O jogador só apaga as próprias (pela interface);
+  o mestre apaga qualquer uma e tem "Apagar todas". Apagar a cena apaga as áreas dela.
+
+### 3.8 Interface
 
 - Painel lateral à direita com 380 px; em telas com menos de 900 px o painel vai para baixo do mapa.
 - Abas do mestre: **Mesa** (dados), **Sessões**, **Cena**, **NPCs**, **Personagens**. Jogadores veem só os dados.
@@ -216,6 +260,7 @@ Migrações em `supabase/migrations/`, aplicadas manualmente no SQL Editor do Su
 | --- | --- |
 | `0001_init.sql` | characters, scenes, tokens, rolls, RLS, função `set_active_scene`, bucket `assets`, Realtime |
 | `0002_sessions_npcs.sql` | sessions, npcs, `scenes.session_id`, `scenes.sort`, `tokens.npc_id`, RLS, Realtime |
+| `0003_areas.sql` | areas (áreas de efeito), RLS, Realtime |
 
 Para mudar o banco, **crie um arquivo novo** (`0003_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
@@ -227,6 +272,8 @@ Relações principais:
 - `tokens.npc_id` → `npcs` (apagar NPC deixa nulo)
 - `scenes.session_id` → `sessions` (apagar sessão deixa nulo; a interface apaga as cenas antes)
 - `rolls.character_id` → `characters` (apagar personagem deixa nulo)
+- `areas.scene_id` → `scenes` (apagar cena apaga áreas)
+- `areas.character_id` → `characters` (apagar personagem deixa nulo)
 
 Storage: bucket público `assets`, com pastas `maps/` (mapas) e `tokens/` (personagens e NPCs).
 Só o mestre envia arquivos. Imagens substituídas não são apagadas do bucket.
@@ -244,13 +291,15 @@ src/
     types.ts ............. tipos das tabelas
     dice.ts .............. interpretador e sorteio das expressões de dados
     diceAnim.ts .......... converte o detalhe da rolagem em notação para a animação
+    areas.ts ............. regras de área de efeito: casas de esfera, cone, linha e quadrado
   hooks/
     useTable.ts .......... lê uma tabela e relê a cada mudança vinda do Realtime
     useSession.ts ........ sessão de login do mestre
   components/
     Home.tsx ............. escolha de personagem e login do mestre
     Table.tsx ............ tela da mesa: estado geral, abas, cena ativa x em edição, gravação do grid
-    MapView.tsx .......... mapa, grid, tokens, zoom e pan (react-konva)
+    MapView.tsx .......... mapa, grid, tokens, áreas, zoom e pan (react-konva)
+    AreaToolbar.tsx ...... barra de ferramentas de áreas (forma, tamanho, unidade)
     DicePanel.tsx ........ campo de rolagem, botões rápidos, histórico Minhas/Todos
     DiceOverlay.tsx ...... animação 3D sobre o mapa
     GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab
@@ -274,6 +323,7 @@ e desfaz relendo o banco se der erro.
 | `rpg.gmScene` | cena que o mestre está editando |
 | `rpg.sections` | seções recolhidas |
 | `rpg.diceAnim` | animação 3D ligada/desligada |
+| `rpg.areaTool` | tamanho de cada forma de área e unidade (metros/quadrados) |
 
 ## 6. Configuração e ambiente
 

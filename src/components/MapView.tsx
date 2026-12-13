@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Circle, Group, Image as KImage, Layer, Rect, Shape, Stage, Text } from 'react-konva'
 import type Konva from 'konva'
 import useImage from 'use-image'
-import type { Character, Scene, Token } from '../lib/types'
+import type { Area, AreaKind, Character, Scene, Token } from '../lib/types'
+import { KIND_LABEL, areaCells, sizeLabel, snapDir8, type AreaShape, type Cell } from '../lib/areas'
 import { initials } from './Avatar'
+import { AreaToolbar, type AreaUnit } from './AreaToolbar'
 
 // Área usada quando a cena não tem imagem de mapa.
 const BLANK_W = 2100
@@ -18,9 +20,39 @@ type Props = {
   selectedId: string | null
   onSelect: (id: string | null) => void
   onMove: (id: string, x: number, y: number) => void
+  areas: Area[]
+  myColor: string
+  onPlaceArea: (shape: AreaShape) => void
+  onDeleteAreas: (ids: string[]) => void
 }
 
-export function MapView({ scene, tokens, characters, isGm, myCharacterId, selectedId, onSelect, onMove }: Props) {
+// Tamanho inicial de cada forma, em quadrados (exemplos comuns do livro).
+const DEFAULT_SIZES: Record<AreaKind, number> = { esfera: 4, cone: 6, linha: 20, quadrado: 2 }
+const TOOL_KEY = 'rpg.areaTool'
+
+function loadToolPrefs(): { sizes: Record<AreaKind, number>; unit: AreaUnit } {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TOOL_KEY) ?? '{}')
+    return { sizes: { ...DEFAULT_SIZES, ...(raw.sizes ?? {}) }, unit: raw.unit === 'q' ? 'q' : 'm' }
+  } catch {
+    return { sizes: DEFAULT_SIZES, unit: 'm' }
+  }
+}
+
+export function MapView({
+  scene,
+  tokens,
+  characters,
+  isGm,
+  myCharacterId,
+  selectedId,
+  onSelect,
+  onMove,
+  areas,
+  myColor,
+  onPlaceArea,
+  onDeleteAreas,
+}: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [mapImg] = useImage(scene.map_url ?? '', 'anonymous')
@@ -28,6 +60,33 @@ export function MapView({ scene, tokens, characters, isGm, myCharacterId, select
   const mapH = scene.map_url ? (mapImg?.height ?? 0) : BLANK_H
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 })
   const fittedKey = useRef('')
+
+  // Ferramenta de área: tudo aqui é local até o clique que coloca a área.
+  const [tool, setTool] = useState<AreaKind | null>(null)
+  const [prefs, setPrefs] = useState(loadToolPrefs)
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
+  const [anchor, setAnchor] = useState<Cell | null>(null) // casa de origem do cone/linha
+  const [hoverArea, setHoverArea] = useState<string | null>(null)
+
+  useEffect(() => {
+    localStorage.setItem(TOOL_KEY, JSON.stringify(prefs))
+  }, [prefs])
+
+  function chooseTool(t: AreaKind | null) {
+    setTool(t)
+    setAnchor(null)
+  }
+
+  useEffect(() => {
+    if (!tool) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (anchor) setAnchor(null)
+      else setTool(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [tool, anchor])
 
   useEffect(() => {
     const el = wrapRef.current
@@ -71,6 +130,51 @@ export function MapView({ scene, tokens, characters, isGm, myCharacterId, select
   const offY = scene.grid_offset_y
   const charById = new Map(characters.map((c) => [c.id, c]))
 
+  const canDelete = (a: Area) => isGm || (myCharacterId !== null && a.character_id === myCharacterId)
+  const mine = areas.filter((a) => (isGm ? a.character_id === null : a.character_id === myCharacterId))
+
+  // Coordenadas do grid a partir de um ponto do mapa (pixels da imagem).
+  const toGrid = (p: { x: number; y: number }) => ({ c: (p.x - offX) / cell, r: (p.y - offY) / cell })
+
+  // Área que está sendo posicionada (só nesta tela).
+  let preview: AreaShape | null = null
+  let originOnly: Cell | null = null
+  if (tool && pointer) {
+    const size = prefs.sizes[tool]
+    const g = toGrid(pointer)
+    if (tool === 'esfera') {
+      preview = { kind: tool, size, gx: Math.round(g.c), gy: Math.round(g.r), dir: 0 }
+    } else if (tool === 'quadrado') {
+      preview = { kind: tool, size, gx: Math.round(g.c - size / 2), gy: Math.round(g.r - size / 2), dir: 0 }
+    } else if (!anchor) {
+      originOnly = [Math.floor(g.c), Math.floor(g.r)]
+    } else {
+      const angle = Math.atan2(g.r - (anchor[1] + 0.5), g.c - (anchor[0] + 0.5))
+      preview = { kind: tool, size, gx: anchor[0], gy: anchor[1], dir: tool === 'cone' ? snapDir8(angle) : angle }
+    }
+  }
+
+  function handleMapClick(e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) {
+    if (!tool) return
+    if ('button' in e.evt && e.evt.button !== 0) return
+    const stage = e.target.getStage()
+    const p = stage?.getRelativePointerPosition()
+    if (!p) return
+    const g = toGrid(p)
+    const size = prefs.sizes[tool]
+    if (tool === 'esfera') {
+      onPlaceArea({ kind: tool, size, gx: Math.round(g.c), gy: Math.round(g.r), dir: 0 })
+    } else if (tool === 'quadrado') {
+      onPlaceArea({ kind: tool, size, gx: Math.round(g.c - size / 2), gy: Math.round(g.r - size / 2), dir: 0 })
+    } else if (!anchor) {
+      setAnchor([Math.floor(g.c), Math.floor(g.r)])
+    } else {
+      const angle = Math.atan2(g.r - (anchor[1] + 0.5), g.c - (anchor[0] + 0.5))
+      onPlaceArea({ kind: tool, size, gx: anchor[0], gy: anchor[1], dir: tool === 'cone' ? snapDir8(angle) : angle })
+      setAnchor(null)
+    }
+  }
+
   return (
     <div ref={wrapRef} className="map-wrap">
       {size.w > 0 && (
@@ -86,6 +190,18 @@ export function MapView({ scene, tokens, characters, isGm, myCharacterId, select
           onDragEnd={onStageDragEnd}
           onMouseDown={(e) => {
             if (e.target === e.target.getStage()) onSelect(null)
+          }}
+          onMouseMove={(e) => {
+            if (!tool) return
+            const p = e.target.getStage()?.getRelativePointerPosition()
+            if (p) setPointer({ x: p.x, y: p.y })
+          }}
+          onMouseLeave={() => setPointer(null)}
+          onClick={handleMapClick}
+          onTap={handleMapClick}
+          onContextMenu={(e) => {
+            e.evt.preventDefault()
+            if (anchor) setAnchor(null)
           }}
         >
           <Layer>
@@ -115,7 +231,23 @@ export function MapView({ scene, tokens, characters, isGm, myCharacterId, select
               />
             )}
           </Layer>
-          <Layer>
+          <Layer listening={!tool}>
+            {areas.map((a) => (
+              <AreaNode
+                key={a.id}
+                shape={a}
+                color={a.color}
+                cell={cell}
+                offX={offX}
+                offY={offY}
+                scale={view.scale}
+                label={hoverArea === a.id ? `${KIND_LABEL[a.kind]} ${sizeLabel(a.kind, a.size)} · ${a.author}` : null}
+                onHover={(on) => setHoverArea(on ? a.id : null)}
+                onDelete={canDelete(a) ? () => onDeleteAreas([a.id]) : undefined}
+              />
+            ))}
+          </Layer>
+          <Layer listening={!tool}>
             {tokens.map((t) => {
               const character = t.character_id ? (charById.get(t.character_id) ?? null) : null
               return (
@@ -134,9 +266,57 @@ export function MapView({ scene, tokens, characters, isGm, myCharacterId, select
               )
             })}
           </Layer>
+          <Layer listening={false}>
+            {originOnly && (
+              <Rect
+                x={offX + originOnly[0] * cell}
+                y={offY + originOnly[1] * cell}
+                width={cell}
+                height={cell}
+                stroke={myColor}
+                strokeWidth={2 / view.scale}
+                dash={[6 / view.scale, 4 / view.scale]}
+              />
+            )}
+            {preview && (
+              <AreaNode
+                shape={preview}
+                color={myColor}
+                cell={cell}
+                offX={offX}
+                offY={offY}
+                scale={view.scale}
+                label={`${KIND_LABEL[preview.kind]} ${sizeLabel(preview.kind, preview.size)}`}
+                dashed
+              />
+            )}
+          </Layer>
         </Stage>
       )}
-      <div className="map-hint">Roda do mouse: zoom · Arraste o fundo: mover o mapa</div>
+      <AreaToolbar
+        tool={tool}
+        onTool={chooseTool}
+        size={tool ? prefs.sizes[tool] : 1}
+        onSize={(n) => tool && setPrefs((p) => ({ ...p, sizes: { ...p.sizes, [tool]: n } }))}
+        unit={prefs.unit}
+        onUnit={(unit) => setPrefs((p) => ({ ...p, unit }))}
+        hasMine={mine.length > 0}
+        hasAny={areas.length > 0}
+        isGm={isGm}
+        onClearMine={() => onDeleteAreas(mine.map((a) => a.id))}
+        onClearAll={() => {
+          if (confirm('Apagar todas as áreas desta cena?')) onDeleteAreas(areas.map((a) => a.id))
+        }}
+      />
+      <div className="map-hint">
+        {tool
+          ? anchor
+            ? 'Clique para escolher a direção e colocar · Esc ou botão direito: escolher outra casa'
+            : tool === 'cone' || tool === 'linha'
+              ? 'Clique na casa de quem usa a habilidade · Esc: sair da ferramenta'
+              : 'Clique para colocar · Esc: sair da ferramenta · Arraste o fundo: mover o mapa'
+          : 'Roda do mouse: zoom · Arraste o fundo: mover o mapa'}
+      </div>
     </div>
   )
 }
@@ -247,6 +427,114 @@ function TokenNode({ token, character, cell, offX, offY, draggable, selected, on
         shadowOpacity={1}
         listening={false}
       />
+    </Group>
+  )
+}
+
+type AreaNodeProps = {
+  shape: AreaShape
+  color: string
+  cell: number
+  offX: number
+  offY: number
+  scale: number
+  label: string | null
+  dashed?: boolean
+  onHover?: (on: boolean) => void
+  onDelete?: () => void
+}
+
+/** Desenha os quadrados afetados por uma área, com contorno só na borda externa. */
+function AreaNode({ shape, color, cell, offX, offY, scale, label, dashed, onHover, onDelete }: AreaNodeProps) {
+  const cells = areaCells(shape)
+  const set = new Set(cells.map(([c, r]) => `${c},${r}`))
+  const has = (c: number, r: number) => set.has(`${c},${r}`)
+  const X = (c: number) => offX + c * cell
+  const Y = (r: number) => offY + r * cell
+
+  // Ponto de origem: interseção (esfera) ou centro da casa de quem usa (cone e linha).
+  const origin =
+    shape.kind === 'esfera'
+      ? { x: X(shape.gx), y: Y(shape.gy) }
+      : shape.kind === 'quadrado'
+        ? null
+        : { x: X(shape.gx + 0.5), y: Y(shape.gy + 0.5) }
+
+  const top = cells.reduce((m, [, r]) => Math.min(m, r), Infinity)
+  const left = cells.reduce((m, [c]) => Math.min(m, c), Infinity)
+  const right = cells.reduce((m, [c]) => Math.max(m, c), -Infinity)
+
+  return (
+    <Group>
+      <Shape
+        fill={color}
+        opacity={dashed ? 0.3 : 0.35}
+        sceneFunc={(ctx, s) => {
+          ctx.beginPath()
+          for (const [c, r] of cells) ctx.rect(X(c), Y(r), cell, cell)
+          ctx.fillStrokeShape(s)
+        }}
+        onMouseEnter={(e) => {
+          onHover?.(true)
+          const c = e.target.getStage()?.container()
+          if (c && onDelete) c.style.cursor = 'context-menu'
+        }}
+        onMouseLeave={(e) => {
+          onHover?.(false)
+          const c = e.target.getStage()?.container()
+          if (c) c.style.cursor = ''
+        }}
+        onContextMenu={(e) => {
+          e.evt.preventDefault()
+          e.cancelBubble = true
+          onDelete?.()
+        }}
+        listening={Boolean(onHover || onDelete)}
+      />
+      <Shape
+        listening={false}
+        stroke={color}
+        strokeWidth={2 / scale}
+        dash={dashed ? [8 / scale, 5 / scale] : undefined}
+        sceneFunc={(ctx, s) => {
+          ctx.beginPath()
+          for (const [c, r] of cells) {
+            if (!has(c, r - 1)) {
+              ctx.moveTo(X(c), Y(r))
+              ctx.lineTo(X(c + 1), Y(r))
+            }
+            if (!has(c, r + 1)) {
+              ctx.moveTo(X(c), Y(r + 1))
+              ctx.lineTo(X(c + 1), Y(r + 1))
+            }
+            if (!has(c - 1, r)) {
+              ctx.moveTo(X(c), Y(r))
+              ctx.lineTo(X(c), Y(r + 1))
+            }
+            if (!has(c + 1, r)) {
+              ctx.moveTo(X(c + 1), Y(r))
+              ctx.lineTo(X(c + 1), Y(r + 1))
+            }
+          }
+          ctx.strokeShape(s)
+        }}
+      />
+      {origin && <Circle listening={false} x={origin.x} y={origin.y} radius={5 / scale} fill={color} stroke="#fff" strokeWidth={1.5 / scale} />}
+      {label && cells.length > 0 && (
+        <Text
+          listening={false}
+          text={label}
+          x={X(left)}
+          y={Y(top) - 22 / scale}
+          width={Math.max(X(right + 1) - X(left), 260 / scale)}
+          fontSize={13 / scale}
+          fontStyle="bold"
+          fill="#fff"
+          shadowColor="black"
+          shadowBlur={4}
+          shadowOpacity={1}
+        />
+      )}
     </Group>
   )
 }
