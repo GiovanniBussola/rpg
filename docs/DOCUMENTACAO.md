@@ -292,10 +292,42 @@ Interpretações escolhidas onde o livro não é explícito:
 - Apagar: botão direito sobre a área, ou "Apagar minhas". O jogador só apaga as próprias (pela interface);
   o mestre apaga qualquer uma e tem "Apagar todas". Apagar a cena apaga as áreas dela.
 
-### 3.8 Interface
+### 3.8 Magias
+
+Arquivos: `src/lib/spells.ts` (lista de magias, fixa no código), `src/lib/sprites.ts` (folhas de sprite),
+`src/components/SpellsPanel.tsx` (aba), `src/components/SpellEffectNode.tsx` (animação) e
+`src/hooks/useSpellEffects.ts` (envio a todos).
+
+- Aba **Magias** no painel lateral, para jogadores e mestre. Por enquanto só existe **Bola de Fogo**
+  (esfera de 6 m de raio). O sistema não calcula dano nem gasta PM (fichas são físicas).
+- Quem lança: o jogador usa o token do próprio personagem na cena; o mestre usa o token selecionado no mapa.
+  Sem token, o botão "Lançar" fica desabilitado.
+- "Lançar" ativa a mira: a esfera aparece tracejada seguindo o mouse (mesma regra da esfera de área, centro na
+  interseção) **só na tela de quem lança**. Esc ou "Cancelar" desiste. Escolher uma ferramenta de área também cancela.
+- No clique, o projétil sai do centro do token de quem lança e voa até o centro da esfera, usando o quadro do
+  sprite que aponta para o sentido do movimento (8 direções). Ao chegar, se desfaz e a área brilha e some.
+- A animação aparece para todos na mesma cena pelo **Broadcast** do Supabase Realtime (canal `efeitos:<cena>`).
+  É só visual: nada é gravado no banco e não fica área no mapa (para marcar a área, use a ferramenta de áreas).
+
+**Padrão das folhas de sprite direcionais** (todas as próximas devem seguir o mesmo da Bola de Fogo):
+- PNG com fundo transparente, uma linha com **9 quadros quadrados**; o lado do quadro é a altura da imagem
+  (288×32 = 9 quadros de 32×32).
+- Os 9 quadros são uma grade 3×3 lida da esquerda para a direita e de cima para baixo, com o **meio vazio**:
+
+  | Índice | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Sentido | ↖ NO | ↑ N | ↗ NE | ← O | (vazio) | → L | ↙ SO | ↓ S | ↘ SE |
+
+  O sentido é para onde o projétil vai (a cabeça; o rastro fica do lado oposto).
+- Para adicionar: salve em `public/sprites/projeteis/<nome>.png`, registre em `SPRITES` (`src/lib/sprites.ts`)
+  com `frame` = altura da imagem, e use o id no campo `projectile` da magia em `SPELLS`. Se uma folha vier em
+  outra ordem, ajuste só o `frames` dela.
+- Desenhado sem suavização (pixel art), com cerca de 1,2 quadrado de lado.
+
+### 3.9 Interface
 
 - Painel lateral à direita com 380 px; em telas com menos de 900 px o painel vai para baixo do mapa.
-- Abas do mestre: **Mesa** (dados), **Sessões**, **Cena**, **NPCs**, **Personagens**. Jogadores veem só os dados.
+- Abas do mestre: **Mesa** (dados), **Magias**, **Sessões**, **Cena**, **NPCs**, **Personagens**. Jogadores veem **Mesa** e **Magias**.
 - Seções com título podem ser recolhidas; o estado fica salvo no navegador (`rpg.sections`).
 
 ## 4. Banco de dados
@@ -340,14 +372,19 @@ src/
     diceAnim.ts .......... converte o detalhe da rolagem em notação para a animação
     areas.ts ............. regras de área de efeito: casas de esfera, cone, linha e quadrado
     sheet.ts ............. ficha para testes: listas de atributos e perícias, testes preenchidos
+    spells.ts ............ magias pré-definidas (Bola de Fogo)
+    sprites.ts ........... folhas de sprite direcionais e o padrão dos 9 quadros
   hooks/
     useTable.ts .......... lê uma tabela e relê a cada mudança vinda do Realtime
     useSession.ts ........ sessão de login do mestre
+    useSpellEffects.ts ... magias em andamento, enviadas a todos pelo Broadcast do Realtime
   components/
     Home.tsx ............. escolha de personagem e login do mestre
     Table.tsx ............ tela da mesa: estado geral, abas, cena ativa x em edição, gravação do grid
     MapView.tsx .......... mapa, grid, tokens, áreas, zoom e pan (react-konva)
     AreaToolbar.tsx ...... barra de ferramentas de áreas (forma, tamanho, unidade)
+    SpellsPanel.tsx ...... aba Magias: lista e botão Lançar
+    SpellEffectNode.tsx .. animação do projétil e do brilho da área
     DicePanel.tsx ........ modos teste/comum, campo de rolagem, botões rápidos, histórico Minhas/Todos
     DiceOverlay.tsx ...... animação 3D sobre o mapa
     GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab (com SheetEditor)

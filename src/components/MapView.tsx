@@ -3,7 +3,10 @@ import { Arrow, Circle, Group, Image as KImage, Layer, Rect, Shape, Stage, Text 
 import Konva from 'konva'
 import useImage from 'use-image'
 import type { Area, AreaKind, Character, Scene, Token } from '../lib/types'
-import { KIND_LABEL, areaCells, formatMeters, SQUARE_M, sizeLabel, snapDir8, type AreaShape, type Cell } from '../lib/areas'
+import { KIND_LABEL, areaCells, formatMeters, metersToSquares, SQUARE_M, sizeLabel, snapDir8, type AreaShape, type Cell } from '../lib/areas'
+import type { Spell } from '../lib/spells'
+import { SpellEffectNode } from './SpellEffectNode'
+import type { SpellEffect } from '../hooks/useSpellEffects'
 import { initials } from './Avatar'
 import { AreaToolbar, type AreaUnit } from './AreaToolbar'
 
@@ -24,6 +27,12 @@ type Props = {
   myColor: string
   onPlaceArea: (shape: AreaShape, color: string) => void
   onDeleteAreas: (ids: string[]) => void
+  /** Magia escolhida na aba Magias: mira com a área já configurada, só nesta tela. */
+  spell: Spell | null
+  onCastSpell: (shape: AreaShape) => void
+  onCancelSpell: () => void
+  effects: SpellEffect[]
+  onEffectDone: (id: string) => void
 }
 
 // Tamanho inicial de cada forma, em quadrados (exemplos comuns do livro).
@@ -55,6 +64,11 @@ export function MapView({
   myColor,
   onPlaceArea,
   onDeleteAreas,
+  spell,
+  onCastSpell,
+  onCancelSpell,
+  effects,
+  onEffectDone,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
@@ -65,7 +79,10 @@ export function MapView({
   const fittedKey = useRef('')
 
   // Ferramenta de área: tudo aqui é local até o clique que coloca a área.
-  const [tool, setTool] = useState<AreaKind | null>(null)
+  const [toolState, setTool] = useState<AreaKind | null>(null)
+  // Com uma magia escolhida, a ferramenta de área fica de lado.
+  const tool = spell ? null : toolState
+  const aiming = tool !== null || spell !== null
   const [prefs, setPrefs] = useState(loadToolPrefs)
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
   const [anchor, setAnchor] = useState<Cell | null>(null) // casa de origem do cone/linha
@@ -80,7 +97,17 @@ export function MapView({
   function chooseTool(t: AreaKind | null) {
     setTool(t)
     setAnchor(null)
+    if (spell) onCancelSpell()
   }
+
+  useEffect(() => {
+    if (!spell) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancelSpell()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [spell, onCancelSpell])
 
   useEffect(() => {
     if (!tool) return
@@ -146,7 +173,11 @@ export function MapView({
   // Área que está sendo posicionada (só nesta tela).
   let preview: AreaShape | null = null
   let originOnly: Cell | null = null
-  if (tool && pointer) {
+  const spellShape = (g: { c: number; r: number }): AreaShape | null =>
+    spell ? { kind: spell.area.kind, size: metersToSquares(spell.area.meters), gx: Math.round(g.c), gy: Math.round(g.r), dir: 0 } : null
+  if (spell && pointer) {
+    preview = spellShape(toGrid(pointer))
+  } else if (tool && pointer) {
     const size = prefs.sizes[tool]
     const g = toGrid(pointer)
     if (tool === 'esfera') {
@@ -162,12 +193,18 @@ export function MapView({
   }
 
   function handleMapClick(e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) {
-    if (!tool) return
+    if (!tool && !spell) return
     if ('button' in e.evt && e.evt.button !== 0) return
     const stage = e.target.getStage()
     const p = stage?.getRelativePointerPosition()
     if (!p) return
     const g = toGrid(p)
+    const target = spellShape(g)
+    if (target) {
+      onCastSpell(target)
+      return
+    }
+    if (!tool) return
     const size = prefs.sizes[tool]
     if (tool === 'esfera') {
       onPlaceArea({ kind: tool, size, gx: Math.round(g.c), gy: Math.round(g.r), dir: 0 }, areaColor)
@@ -199,7 +236,7 @@ export function MapView({
             if (e.target === e.target.getStage()) onSelect(null)
           }}
           onMouseMove={(e) => {
-            if (!tool) return
+            if (!aiming) return
             const p = e.target.getStage()?.getRelativePointerPosition()
             if (p) setPointer({ x: p.x, y: p.y })
           }}
@@ -238,7 +275,7 @@ export function MapView({
               />
             )}
           </Layer>
-          <Layer listening={!tool}>
+          <Layer listening={!aiming}>
             {areas.map((a) => (
               <AreaNode
                 key={a.id}
@@ -254,7 +291,7 @@ export function MapView({
               />
             ))}
           </Layer>
-          <Layer listening={!tool}>
+          <Layer listening={!aiming}>
             {tokens.map((t) => {
               const character = t.character_id ? (charById.get(t.character_id) ?? null) : null
               return (
@@ -295,15 +332,25 @@ export function MapView({
             {preview && (
               <AreaNode
                 shape={preview}
-                color={areaColor}
+                color={spell ? spell.color : areaColor}
                 cell={cell}
                 offX={offX}
                 offY={offY}
                 scale={view.scale}
-                label={`${KIND_LABEL[preview.kind]} ${sizeLabel(preview.kind, preview.size)}`}
+                label={
+                  spell
+                    ? `${spell.name} · ${sizeLabel(preview.kind, preview.size)}`
+                    : `${KIND_LABEL[preview.kind]} ${sizeLabel(preview.kind, preview.size)}`
+                }
                 dashed
               />
             )}
+          </Layer>
+          {/* Sem suavização: os sprites são pixel art. */}
+          <Layer listening={false} imageSmoothingEnabled={false}>
+            {effects.map((fx) => (
+              <SpellEffectNode key={fx.id} effect={fx} cell={cell} offX={offX} offY={offY} onDone={onEffectDone} />
+            ))}
           </Layer>
         </Stage>
       )}
@@ -326,7 +373,9 @@ export function MapView({
         }}
       />
       <div className="map-hint">
-        {tool
+        {spell
+          ? `${spell.name}: clique para escolher o centro da área · Esc: cancelar · Arraste o fundo: mover o mapa`
+          : tool
           ? anchor
             ? 'Clique para escolher a direção e colocar · Esc ou botão direito: escolher outra casa'
             : tool === 'cone' || tool === 'linha'

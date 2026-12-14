@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Area, Character, Me, Npc, Roll, Scene, Session, Token } from '../lib/types'
 import type { AreaShape } from '../lib/areas'
@@ -7,17 +7,23 @@ import { MapView } from './MapView'
 import { DicePanel } from './DicePanel'
 import { CharactersTab, NpcsTab, SceneTab, SessionsTab } from './GmPanel'
 import { DiceOverlay } from './DiceOverlay'
+import { SpellsPanel } from './SpellsPanel'
+import { useSpellEffects } from '../hooks/useSpellEffects'
+import type { Spell } from '../lib/spells'
 
 type Props = { me: Me; onLeave: () => void }
-type Tab = 'mesa' | 'sessoes' | 'cena' | 'npcs' | 'personagens'
+type Tab = 'mesa' | 'magias' | 'sessoes' | 'cena' | 'npcs' | 'personagens'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'mesa', label: 'Mesa' },
+  { id: 'magias', label: 'Magias' },
   { id: 'sessoes', label: 'Sessões' },
   { id: 'cena', label: 'Cena' },
   { id: 'npcs', label: 'NPCs' },
   { id: 'personagens', label: 'Personagens' },
 ]
+
+const PLAYER_TABS = TABS.filter((t) => t.id === 'mesa' || t.id === 'magias')
 
 const GM_SCENE_KEY = 'rpg.gmScene'
 
@@ -88,6 +94,28 @@ export function Table({ me, onLeave }: Props) {
   }
 
   const myCharacter = characters.rows.find((c) => c.id === myCharacterId) ?? null
+
+  // Magias: quem lança é o token do personagem do jogador, ou o token selecionado pelo mestre.
+  const [spell, setSpell] = useState<Spell | null>(null)
+  const cancelSpell = useCallback(() => setSpell(null), [])
+  const spellEffects = useSpellEffects(baseScene?.id ?? null)
+  const casterToken = isGm
+    ? (tokens.rows.find((t) => t.id === selectedTokenId) ?? null)
+    : (tokens.rows.find((t) => t.character_id === myCharacterId) ?? null)
+  const casterCharacter = casterToken?.character_id ? characters.rows.find((c) => c.id === casterToken.character_id) : null
+  const casterName = casterToken ? (casterCharacter?.name ?? casterToken.label ?? 'Token') : null
+
+  function castSpell(shape: AreaShape) {
+    if (!spell || !casterToken || !scene) return
+    const half = (Math.max(4, scene.grid_size) * casterToken.size) / 2
+    spellEffects.cast({
+      spellId: spell.id,
+      from: { x: casterToken.x + half, y: casterToken.y + half },
+      shape,
+      color: spell.color,
+    })
+    setSpell(null)
+  }
   const myColor = isGm ? '#c8102e' : (myCharacter?.color ?? '#e8b04a')
 
   // A área só vai para o banco no clique que a coloca; antes disso existe apenas na tela de quem posiciona.
@@ -161,6 +189,11 @@ export function Table({ me, onLeave }: Props) {
             myColor={myColor}
             onPlaceArea={placeArea}
             onDeleteAreas={deleteAreas}
+            spell={casterToken ? spell : null}
+            onCastSpell={castSpell}
+            onCancelSpell={cancelSpell}
+            effects={spellEffects.effects}
+            onEffectDone={spellEffects.done}
           />
         ) : (
           <div className="center muted">
@@ -180,17 +213,20 @@ export function Table({ me, onLeave }: Props) {
           </button>
         </header>
 
-        {isGm && (
+        {
           <nav className="tabs">
-            {TABS.map((t) => (
+            {(isGm ? TABS : PLAYER_TABS).map((t) => (
               <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>
                 {t.label}
               </button>
             ))}
           </nav>
-        )}
+        }
 
-        {(!isGm || tab === 'mesa') && (
+        {tab === 'magias' && (
+          <SpellsPanel isGm={isGm} casterName={casterName} activeId={casterToken ? (spell?.id ?? null) : null} onChoose={setSpell} />
+        )}
+        {(tab === 'mesa' || (!isGm && tab !== 'magias')) && (
           <DicePanel
             rolls={rolls.rows}
             characters={characters.rows}
