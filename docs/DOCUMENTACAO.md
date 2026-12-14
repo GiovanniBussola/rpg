@@ -380,10 +380,13 @@ e desfaz relendo o banco se der erro.
   Nunca coloque a chave secreta/service_role no front.
 - Plano gratuito do Supabase: o projeto pausa após 7 dias sem uso; reative pelo painel.
 - Comandos: `npm run dev` (desenvolvimento), `npm run build` (checa tipos e gera `dist/`), `npm run lint`.
+- Publicação: Cloudflare Workers com assets estáticos (plano gratuito), Worker `mesa-tormenta20`, no ar em
+  https://mesa-tormenta20.giovanni-sbussola.workers.dev. Configuração em `wrangler.jsonc` (pasta `dist/`, fallback de SPA).
+  Para publicar de novo: `npm run build` e depois `npx wrangler@latest deploy` (as `VITE_` do `.env.local` entram no build).
+  O login do mestre é por e-mail e senha, então o Supabase Auth não precisa de Site URL nem Redirect URLs para o site.
 
 ## 7. Limitações conhecidas e ideias
 
-- Sem deploy ainda: só funciona em `localhost`. Próximo passo: Vercel ou Cloudflare Pages.
 - Rolagens calculadas no cliente (ver 3.1).
 - Movimento de token não é transmitido durante o arraste, só ao soltar.
 - Não há tokens escondidos (névoa ou monstros ocultos): tudo que está na cena ativa é visto pelos jogadores.

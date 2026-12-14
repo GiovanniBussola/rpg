@@ -30,7 +30,7 @@ npm install
 npm run dev
 ```
 
-Abra http://localhost:5173. Para outras pessoas entrarem é preciso publicar o site (Vercel ou Cloudflare Pages), que é o próximo passo.
+Abra http://localhost:5173. O site publicado fica em https://mesa-tormenta20.giovanni-sbussola.workers.dev (Cloudflare). Para publicar uma nova versão: `npm run build` e `npx wrangler@latest deploy`.
 
 ## Preparando a sessão (mestre)
 
