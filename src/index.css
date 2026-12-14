@@ -138,6 +138,8 @@ input[type='number'] { width: 70px; }
 .file-btn { display: inline-block; cursor: pointer; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-2); }
 .slider { display: grid; grid-template-columns: 110px 1fr 70px; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 0.85rem; }
 .slider input[type='number'] { width: 70px; padding: 3px 6px; }
+.col { display: flex; flex-direction: column; gap: 6px; }
+.file-btn.disabled { opacity: 0.6; cursor: default; }
 .char-edit { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .char-edit li { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: var(--panel-2); }
 .char-edit input { background: var(--panel); }

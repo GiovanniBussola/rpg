@@ -135,7 +135,9 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
           {testes.length === 0 ? (
             <p className="muted small-text">
               {sheetChar
-                ? `A ficha de ${sheetChar.name} ainda não tem valores. O mestre preenche em Personagens → Ficha.`
+                ? isGm
+                  ? `A ficha de ${sheetChar.name} ainda não tem valores. Preencha em Personagens → Ficha.`
+                  : 'Sua ficha ainda não tem valores. Preencha na aba Personagem.'
                 : 'Nenhum personagem.'}
             </p>
           ) : (

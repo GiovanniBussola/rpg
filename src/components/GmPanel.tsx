@@ -16,7 +16,7 @@ function fail(e: unknown) {
 
 const SIZES = [0.5, 1, 2, 3, 4]
 
-function SizeSelect({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+export function SizeSelect({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   return (
     <select value={value} onClick={(e) => e.stopPropagation()} onChange={(e) => onChange(Number(e.target.value))} title="Tamanho em quadrados">
       {SIZES.map((s) => (
@@ -329,8 +329,11 @@ function TokensSection(props: {
   const chosen = npcs.find((n) => n.id === npcId) ?? npcs[0]
 
   async function addCharacter(c: Character) {
-    const [spot] = freeSpots(scene, tokens, 1, 1)
-    await run(supabase.from('tokens').insert({ scene_id: scene.id, character_id: c.id, ...spot }))
+    // O tamanho segue o dos outros tokens do personagem (o jogador pode ter ajustado o dele).
+    const { data } = await supabase.from('tokens').select('size').eq('character_id', c.id).limit(1)
+    const size = data?.[0]?.size ?? 1
+    const [spot] = freeSpots(scene, tokens, 1, size)
+    await run(supabase.from('tokens').insert({ scene_id: scene.id, character_id: c.id, size, ...spot }))
   }
 
   async function placeNpc(npc: Npc, n: number) {
@@ -649,7 +652,7 @@ function fromDraft(d: Draft): Sheet | string {
 }
 
 /** Edita a ficha num rascunho local; só grava no banco ao clicar em Salvar. */
-function SheetEditor({ sheet, onSave, onClose }: { sheet: Sheet; onSave: (s: Sheet) => void; onClose: () => void }) {
+export function SheetEditor({ sheet, onSave, onClose }: { sheet: Sheet; onSave: (s: Sheet) => void; onClose?: () => void }) {
   const saved = JSON.stringify(toDraft(sheet))
   const [draft, setDraft] = useState<Draft>(() => toDraft(sheet))
   const [error, setError] = useState<string | null>(null)
@@ -676,7 +679,7 @@ function SheetEditor({ sheet, onSave, onClose }: { sheet: Sheet; onSave: (s: She
 
   function close() {
     if (dirty && !confirm('Fechar a ficha sem salvar as alterações?')) return
-    onClose()
+    onClose?.()
   }
 
   const field = (kind: 'atributos' | 'pericias', id: string, label: string) => (
@@ -720,9 +723,11 @@ function SheetEditor({ sheet, onSave, onClose }: { sheet: Sheet; onSave: (s: She
           Descartar
         </button>
         <span className="grow muted small-text">{dirty ? 'Alterações não salvas' : ''}</span>
-        <button className="small ghost" onClick={close}>
-          Fechar
-        </button>
+        {onClose && (
+          <button className="small ghost" onClick={close}>
+            Fechar
+          </button>
+        )}
       </div>
     </div>
   )

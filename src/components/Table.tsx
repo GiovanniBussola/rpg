@@ -8,11 +8,12 @@ import { DicePanel } from './DicePanel'
 import { CharactersTab, NpcsTab, SceneTab, SessionsTab } from './GmPanel'
 import { DiceOverlay } from './DiceOverlay'
 import { SpellsPanel } from './SpellsPanel'
+import { PlayerPanel } from './PlayerPanel'
 import { useSpellEffects } from '../hooks/useSpellEffects'
 import type { Spell } from '../lib/spells'
 
 type Props = { me: Me; onLeave: () => void }
-type Tab = 'mesa' | 'magias' | 'sessoes' | 'cena' | 'npcs' | 'personagens'
+type Tab = 'mesa' | 'magias' | 'personagem' | 'sessoes' | 'cena' | 'npcs' | 'personagens'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'mesa', label: 'Mesa' },
@@ -23,7 +24,11 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'personagens', label: 'Personagens' },
 ]
 
-const PLAYER_TABS = TABS.filter((t) => t.id === 'mesa' || t.id === 'magias')
+const PLAYER_TABS: { id: Tab; label: string }[] = [
+  { id: 'mesa', label: 'Mesa' },
+  { id: 'magias', label: 'Magias' },
+  { id: 'personagem', label: 'Personagem' },
+]
 
 const GM_SCENE_KEY = 'rpg.gmScene'
 
@@ -94,6 +99,18 @@ export function Table({ me, onLeave }: Props) {
   }
 
   const myCharacter = characters.rows.find((c) => c.id === myCharacterId) ?? null
+  const myToken = myCharacterId ? (tokens.rows.find((t) => t.character_id === myCharacterId) ?? null) : null
+
+  // O jogador muda o tamanho do próprio token em todas as cenas (a interface só mostra a dele).
+  async function setMyTokenSize(size: number) {
+    if (!myCharacterId) return
+    tokens.setRows((rs) => rs.map((t) => (t.character_id === myCharacterId ? { ...t, size } : t)))
+    const { error } = await supabase.from('tokens').update({ size }).eq('character_id', myCharacterId)
+    if (error) {
+      alert(`Não foi possível mudar o tamanho: ${error.message}`)
+      tokens.reload()
+    }
+  }
 
   // Magias: quem lança é o token do personagem do jogador, ou o token selecionado pelo mestre.
   const [spell, setSpell] = useState<Spell | null>(null)
@@ -231,7 +248,15 @@ export function Table({ me, onLeave }: Props) {
         {tab === 'magias' && (
           <SpellsPanel isGm={isGm} casterName={casterName} activeId={spell?.id ?? null} onChoose={setSpell} />
         )}
-        {(tab === 'mesa' || (!isGm && tab !== 'magias')) && (
+        {!isGm && tab === 'personagem' && myCharacter && (
+          <PlayerPanel
+            character={myCharacter}
+            token={myToken}
+            onUpdate={(patch) => updateCharacter(myCharacter.id, patch)}
+            onTokenSize={setMyTokenSize}
+          />
+        )}
+        {(tab === 'mesa' || (!isGm && tab !== 'magias' && tab !== 'personagem')) && (
           <DicePanel
             rolls={rolls.rows}
             characters={characters.rows}

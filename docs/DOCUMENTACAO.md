@@ -7,7 +7,7 @@ O objetivo é facilitar ajustes futuros. Para instalar e rodar, veja o [README](
 
 Mesa virtual para jogar Tormenta20 online com **1 mestre e até 4 jogadores**, cada um no seu computador.
 As fichas continuam físicas: o sistema **não** controla PV, PM nem inventário e **não calcula** nada pelas regras.
-Cada personagem tem só uma **ficha mínima para rolagens**: os valores totais de atributos e perícias, informados pelo mestre.
+Cada personagem tem só uma **ficha mínima para rolagens**: os valores totais de atributos e perícias, informados pelo mestre ou pelo próprio jogador.
 O foco é rolar dados à vista de todos e mover tokens num mapa com grid.
 
 | Parte | O que faz |
@@ -43,7 +43,7 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 - Único usuário com conta no Supabase Auth (e-mail e senha).
 - **Toda conta logada é tratada como mestre** (`to authenticated` nas policies).
   Por isso os cadastros novos ficam desligados no painel do Supabase.
-- Pode tudo: criar e apagar personagens, preencher as fichas, NPCs, sessões, cenas e tokens; mover qualquer token; ajustar o grid;
+- Pode tudo: criar e apagar personagens, preencher as fichas (os jogadores também podem, ver abaixo), NPCs, sessões, cenas e tokens; mover qualquer token; ajustar o grid;
   escolher a cena que os jogadores veem; fazer rolagens escondidas; limpar o histórico.
 
 ### Jogador
@@ -51,23 +51,33 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 - A escolha fica no `localStorage` do navegador (`rpg.me`). "Sair" apaga a escolha.
 - Não há trava contra dois jogadores escolherem o mesmo personagem. Entre amigos isso foi considerado aceitável.
 - Se o personagem escolhido for apagado pelo mestre, o jogador volta para a tela de escolha.
+- Na aba **Personagem** (`src/components/PlayerPanel.tsx`) o jogador edita o próprio personagem:
+  - **Imagem do token**: envia uma imagem (PNG, JPG, WebP ou GIF, até 5 MB) ou remove a atual. É a mesma imagem do
+    personagem que o mestre define em Personagens, usada pelos tokens dele em todas as cenas.
+  - **Tamanho do token**: 0,5 a 4 quadrados. Muda os tokens do personagem em **todas as cenas**; quando o mestre coloca o
+    personagem numa cena nova, o token já entra com esse tamanho. Só aparece quando o token está na cena atual.
+  - **Ficha para testes**: o mesmo editor do mestre (ver 3.4), sem o botão Fechar.
 
 ### O que o banco permite para jogadores (papel `anon`)
 
 | Tabela | Ler | Criar | Alterar | Apagar |
 | --- | --- | --- | --- | --- |
-| characters | tudo (inclui `sheet`) | não | só `hp` e `mp` (colunas legadas, sem uso na tela); `sheet` não | não |
+| characters | tudo (inclui `sheet`) | não | só `sheet`, `image_url`, `hp` e `mp` (`hp`/`mp` são legadas, sem uso na tela). A ficha precisa ser um objeto JSON de até 16 KB e a imagem um arquivo do Storage do projeto | não |
 | scenes | tudo | não | não | não |
-| tokens | tudo | não | só `x` e `y`, e só de tokens com `character_id` | não |
+| tokens | tudo | não | só `x`, `y` e `size` (0,5, 1, 2, 3 ou 4), e só de tokens com `character_id` | não |
 | rolls | só `is_hidden = false` | só com `is_hidden = false` | não | não |
 | areas | tudo | sim | não | sim (qualquer uma; a interface limita às próprias) |
 | sessions | não | não | não | não |
 | npcs | não | não | não | não |
 | função `set_active_scene` | não executa | | | |
 | storage `assets` | leitura pública por URL | não | não | não |
+| storage `jogadores` | leitura pública por URL | sim, só na pasta `tokens/`, só imagens até 5 MB | não | não |
 
-Observação: o banco deixa um jogador mover o token de **qualquer** personagem (e apagar qualquer área). A restrição de mover só o
-próprio token é feita na interface (`MapView`), porque jogadores não têm identidade no banco.
+Observação: o banco deixa um jogador mover e redimensionar o token de **qualquer** personagem, editar a ficha e a imagem de
+**qualquer** personagem e apagar qualquer área. A restrição ao próprio personagem é feita na interface (`MapView` e aba
+Personagem), porque jogadores não têm identidade no banco. Quem tiver o endereço do site consegue, com conhecimento técnico,
+alterar a ficha de outro personagem pela API. Entre amigos isso foi considerado aceitável; se deixar de ser, a saída é dar a cada
+personagem um código secreto e validar as alterações numa função do banco.
 
 ## 3. Regras de negócio
 
@@ -86,7 +96,7 @@ A seção Dados tem dois modos, escolhidos nas abas do topo (a escolha fica salv
   (ex.: "Fortitude · mod +2 · contra veneno").
 - O jogador usa a ficha do próprio personagem. O mestre escolhe o personagem num seletor; a rolagem sai como "Mestre"
   e o nome do personagem entra na descrição (ex.: "Percepção · Tuk"). A opção de rolagem escondida vale também aqui.
-- Se a ficha estiver vazia, aparece um aviso pedindo que o mestre a preencha.
+- Se a ficha estiver vazia, aparece um aviso: para o jogador, que preencha na aba Personagem; para o mestre, em Personagens → Ficha.
 
 **Rolagem comum:** o campo de expressão e os botões rápidos descritos abaixo, como antes.
 
@@ -169,7 +179,9 @@ Arquivo: `src/components/MapView.tsx`.
 
 **Tokens**
 - Posição `x`, `y` = canto superior esquerdo do token, em pixels da imagem.
-- Tamanho em quadrados: 0,5, 1, 2, 3 ou 4 (ex.: 2 = ocupa 2×2).
+- Tamanho em quadrados: 0,5, 1, 2, 3 ou 4 (ex.: 2 = ocupa 2×2). O mestre muda qualquer token na aba Cena; o jogador muda o do
+  próprio personagem na aba Personagem (em todas as cenas). Um personagem colocado numa cena nova entra com o tamanho dos
+  outros tokens dele.
 - Ao soltar um token, ele **encaixa no grid** (arredonda para a célula mais próxima).
 - Quem pode arrastar: o mestre arrasta todos; o jogador só o token do próprio personagem.
 - Visual: com imagem, a imagem é desenhada **inteira, sem borda nem recorte**, mantendo a proporção
@@ -197,7 +209,8 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
 - As colunas `hp`, `hp_max`, `mp` e `mp_max` existem no banco mas **não são usadas**: PV e PM ficam na ficha física.
 
 **Ficha para testes** (botão "Ficha" em cada personagem; listas em `src/lib/sheet.ts`)
-- Só o mestre preenche. Os valores são os **totais** que já estão na ficha física (ex.: SAB 6, Fortitude 15);
+- O mestre preenche aqui; o jogador preenche a do próprio personagem na aba **Personagem**. Os dois editam a mesma ficha
+  (quem salvar por último vale). Os valores são os **totais** que já estão na ficha física (ex.: SAB 6, Fortitude 15);
   o sistema não soma atributo, nível nem treinamento.
 - Atributos: Força, Destreza, Constituição, Inteligência, Sabedoria e Carisma (como em Tormenta20 Edição Jogo do Ano,
   onde o atributo já é o valor somado ao teste).
@@ -338,7 +351,7 @@ transparente.
 ### 3.9 Interface
 
 - Painel lateral à direita com 380 px; em telas com menos de 900 px o painel vai para baixo do mapa.
-- Abas do mestre: **Mesa** (dados), **Magias**, **Sessões**, **Cena**, **NPCs**, **Personagens**. Jogadores veem **Mesa** e **Magias**.
+- Abas do mestre: **Mesa** (dados), **Magias**, **Sessões**, **Cena**, **NPCs**, **Personagens**. Jogadores veem **Mesa**, **Magias** e **Personagem**.
 - Seções com título podem ser recolhidas; o estado fica salvo no navegador (`rpg.sections`).
 
 ## 4. Banco de dados
@@ -352,8 +365,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0003_areas.sql` | areas (áreas de efeito), RLS, Realtime |
 | `0004_fichas.sql` | `characters.sheet` (ficha mínima para testes) |
 | `0005_area_sprite.sql` | `areas.sprite` (imagem da área, ex.: fogo da Bola de Fogo) |
+| `0006_jogadores_editam.sql` | jogadores editam ficha, imagem e tamanho do token; bucket `jogadores` |
 
-Para mudar o banco, **crie um arquivo novo** (`0005_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0007_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 
@@ -366,8 +380,9 @@ Relações principais:
 - `areas.scene_id` → `scenes` (apagar cena apaga áreas)
 - `areas.character_id` → `characters` (apagar personagem deixa nulo)
 
-Storage: bucket público `assets`, com pastas `maps/` (mapas) e `tokens/` (personagens e NPCs).
-Só o mestre envia arquivos. Imagens substituídas não são apagadas do bucket.
+Storage: bucket público `assets`, com pastas `maps/` (mapas) e `tokens/` (personagens e NPCs), onde só o mestre envia.
+Bucket público `jogadores`, pasta `tokens/`, para as imagens que os jogadores enviam (só PNG, JPG, WebP e GIF, até 5 MB;
+jogadores não alteram nem apagam arquivos). Imagens substituídas não são apagadas de nenhum bucket.
 
 ## 5. Mapa do código
 
@@ -400,6 +415,7 @@ src/
     DicePanel.tsx ........ modos teste/comum, campo de rolagem, botões rápidos, histórico Minhas/Todos
     DiceOverlay.tsx ...... animação 3D sobre o mapa
     GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab (com SheetEditor)
+    PlayerPanel.tsx ...... aba Personagem do jogador: imagem e tamanho do token, ficha (reusa SheetEditor)
     Section.tsx .......... seção recolhível do painel
     Avatar.tsx ........... miniatura de personagem/NPC
 supabase/migrations/ ..... SQL do banco
