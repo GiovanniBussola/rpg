@@ -1,0 +1,13 @@
+// Publicação na Cloudflare (Workers com assets estáticos, plano gratuito).
+// Deploy: npm run build && npx wrangler@latest deploy
+// As variáveis VITE_ do Supabase entram no build a partir do .env.local.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mesa-tormenta20",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Fallback de SPA: qualquer caminho desconhecido devolve o index.html.
+    "not_found_handling": "single-page-application"
+  }
+}
