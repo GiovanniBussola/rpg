@@ -107,24 +107,26 @@ export function Table({ me, onLeave }: Props) {
 
   function castSpell(shape: AreaShape) {
     if (!spell || !casterToken || !scene) return
-    const half = (Math.max(4, scene.grid_size) * casterToken.size) / 2
-    spellEffects.cast({
-      spellId: spell.id,
-      from: { x: casterToken.x + half, y: casterToken.y + half },
-      shape,
-      color: spell.color,
-    })
+    const cell = Math.max(4, scene.grid_size)
+    const half = (cell * casterToken.size) / 2
+    const from = { x: casterToken.x + half, y: casterToken.y + half }
+    // A área vai ao banco já no lançamento, com id próprio; todas as telas a escondem até o projétil chegar.
+    const areaId = spell.areaSprite ? crypto.randomUUID() : null
+    spellEffects.cast({ spellId: spell.id, from, shape, color: spell.color, areaId })
+    if (areaId) placeArea(shape, spell.color, spell.areaSprite, areaId)
     setSpell(null)
   }
   const myColor = isGm ? '#c8102e' : (myCharacter?.color ?? '#e8b04a')
 
   // A área só vai para o banco no clique que a coloca; antes disso existe apenas na tela de quem posiciona.
-  async function placeArea(shape: AreaShape, color: string) {
+  async function placeArea(shape: AreaShape, color: string, sprite: string | null = null, id?: string) {
     if (!baseScene) return
     const row = {
+      ...(id ? { id } : {}),
       ...shape,
       scene_id: baseScene.id,
       color,
+      sprite,
       author: isGm ? 'Mestre' : (myCharacter?.name ?? 'Jogador'),
       character_id: myCharacterId,
     }
@@ -189,11 +191,14 @@ export function Table({ me, onLeave }: Props) {
             myColor={myColor}
             onPlaceArea={placeArea}
             onDeleteAreas={deleteAreas}
-            spell={casterToken ? spell : null}
+            spell={spell}
+            hasCaster={casterToken !== null}
             onCastSpell={castSpell}
             onCancelSpell={cancelSpell}
             effects={spellEffects.effects}
             onEffectDone={spellEffects.done}
+            onEffectLand={spellEffects.land}
+            hiddenAreaIds={spellEffects.pendingAreaIds}
           />
         ) : (
           <div className="center muted">
@@ -224,7 +229,7 @@ export function Table({ me, onLeave }: Props) {
         }
 
         {tab === 'magias' && (
-          <SpellsPanel isGm={isGm} casterName={casterName} activeId={casterToken ? (spell?.id ?? null) : null} onChoose={setSpell} />
+          <SpellsPanel isGm={isGm} casterName={casterName} activeId={spell?.id ?? null} onChoose={setSpell} />
         )}
         {(tab === 'mesa' || (!isGm && tab !== 'magias')) && (
           <DicePanel

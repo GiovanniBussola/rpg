@@ -5,6 +5,7 @@ import useImage from 'use-image'
 import type { Area, AreaKind, Character, Scene, Token } from '../lib/types'
 import { KIND_LABEL, areaCells, formatMeters, metersToSquares, SQUARE_M, sizeLabel, snapDir8, type AreaShape, type Cell } from '../lib/areas'
 import type { Spell } from '../lib/spells'
+import { AREA_SPRITES, type AreaSpriteId } from '../lib/sprites'
 import { SpellEffectNode } from './SpellEffectNode'
 import type { SpellEffect } from '../hooks/useSpellEffects'
 import { initials } from './Avatar'
@@ -29,10 +30,15 @@ type Props = {
   onDeleteAreas: (ids: string[]) => void
   /** Magia escolhida na aba Magias: mira com a área já configurada, só nesta tela. */
   spell: Spell | null
+  /** Há um token de quem lança (o do jogador, ou o selecionado pelo mestre). */
+  hasCaster: boolean
   onCastSpell: (shape: AreaShape) => void
   onCancelSpell: () => void
   effects: SpellEffect[]
   onEffectDone: (id: string) => void
+  onEffectLand: (id: string) => void
+  /** Áreas de magias cujo projétil ainda não chegou: já estão no banco, mas não aparecem. */
+  hiddenAreaIds: string[]
 }
 
 // Tamanho inicial de cada forma, em quadrados (exemplos comuns do livro).
@@ -65,10 +71,13 @@ export function MapView({
   onPlaceArea,
   onDeleteAreas,
   spell,
+  hasCaster,
   onCastSpell,
   onCancelSpell,
   effects,
   onEffectDone,
+  onEffectLand,
+  hiddenAreaIds,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
@@ -195,12 +204,14 @@ export function MapView({
   function handleMapClick(e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) {
     if (!tool && !spell) return
     if ('button' in e.evt && e.evt.button !== 0) return
+    if (spell && e.target !== e.target.getStage()) return // clique num token: só escolhe quem lança
     const stage = e.target.getStage()
     const p = stage?.getRelativePointerPosition()
     if (!p) return
     const g = toGrid(p)
     const target = spellShape(g)
     if (target) {
+      if (!hasCaster) return
       onCastSpell(target)
       return
     }
@@ -233,7 +244,7 @@ export function MapView({
           onWheel={onWheel}
           onDragEnd={onStageDragEnd}
           onMouseDown={(e) => {
-            if (e.target === e.target.getStage()) onSelect(null)
+            if (e.target === e.target.getStage() && !aiming) onSelect(null)
           }}
           onMouseMove={(e) => {
             if (!aiming) return
@@ -281,6 +292,8 @@ export function MapView({
                 key={a.id}
                 shape={a}
                 color={a.color}
+                sprite={a.sprite}
+                hidden={hiddenAreaIds.includes(a.id)}
                 cell={cell}
                 offX={offX}
                 offY={offY}
@@ -291,7 +304,7 @@ export function MapView({
               />
             ))}
           </Layer>
-          <Layer listening={!aiming}>
+          <Layer listening={!tool}>
             {tokens.map((t) => {
               const character = t.character_id ? (charById.get(t.character_id) ?? null) : null
               return (
@@ -349,7 +362,7 @@ export function MapView({
           {/* Sem suavização: os sprites são pixel art. */}
           <Layer listening={false} imageSmoothingEnabled={false}>
             {effects.map((fx) => (
-              <SpellEffectNode key={fx.id} effect={fx} cell={cell} offX={offX} offY={offY} onDone={onEffectDone} />
+              <SpellEffectNode key={fx.id} effect={fx} cell={cell} offX={offX} offY={offY} onDone={onEffectDone} onLand={onEffectLand} />
             ))}
           </Layer>
         </Stage>
@@ -374,7 +387,9 @@ export function MapView({
       />
       <div className="map-hint">
         {spell
-          ? `${spell.name}: clique para escolher o centro da área · Esc: cancelar · Arraste o fundo: mover o mapa`
+          ? hasCaster
+            ? `${spell.name}: clique no ponto do mapa para lançar · Esc: cancelar`
+            : `${spell.name}: clique no token de quem lança · Esc: cancelar`
           : tool
           ? anchor
             ? 'Clique para escolher a direção e colocar · Esc ou botão direito: escolher outra casa'
@@ -557,12 +572,27 @@ type AreaNodeProps = {
   scale: number
   label: string | null
   dashed?: boolean
+  /** Imagem repetida em cada casa (AREA_SPRITES), desenhada abaixo dos tokens. */
+  sprite?: string | null
+  /** Montada, mas invisível (a imagem já carrega antes de aparecer). */
+  hidden?: boolean
   onHover?: (on: boolean) => void
   onDelete?: () => void
 }
 
 /** Desenha os quadrados afetados por uma área, com contorno só na borda externa. */
-function AreaNode({ shape, color, cell, offX, offY, scale, label, dashed, onHover, onDelete }: AreaNodeProps) {
+function AreaNode({ shape, color, cell, offX, offY, scale, label, dashed, sprite, hidden, onHover, onDelete }: AreaNodeProps) {
+  const sheet = sprite && sprite in AREA_SPRITES ? AREA_SPRITES[sprite as AreaSpriteId] : null
+  const [spriteImg] = useImage(sheet?.url ?? '', 'anonymous')
+  const spriteRef = useRef<Konva.Shape>(null)
+  const frames = sheet?.frames ?? 1
+  const frameMs = sheet?.frameMs ?? 100
+  // Folha animada: o quadro vem do relógio (todas as áreas iguais ficam em sincronia); o intervalo só redesenha.
+  useEffect(() => {
+    if (!spriteImg || frames <= 1) return
+    const id = window.setInterval(() => spriteRef.current?.getLayer()?.batchDraw(), frameMs)
+    return () => window.clearInterval(id)
+  }, [spriteImg, frames, frameMs])
   const cells = areaCells(shape)
   const set = new Set(cells.map(([c, r]) => `${c},${r}`))
   const has = (c: number, r: number) => set.has(`${c},${r}`)
@@ -582,10 +612,10 @@ function AreaNode({ shape, color, cell, offX, offY, scale, label, dashed, onHove
   const right = cells.reduce((m, [c]) => Math.max(m, c), -Infinity)
 
   return (
-    <Group>
+    <Group visible={!hidden}>
       <Shape
         fill={color}
-        opacity={dashed ? 0.3 : 0.35}
+        opacity={spriteImg ? 0.15 : dashed ? 0.3 : 0.35}
         sceneFunc={(ctx, s) => {
           ctx.beginPath()
           for (const [c, r] of cells) ctx.rect(X(c), Y(r), cell, cell)
@@ -608,6 +638,17 @@ function AreaNode({ shape, color, cell, offX, offY, scale, label, dashed, onHove
         }}
         listening={Boolean(onHover || onDelete)}
       />
+      {spriteImg && (
+        <Shape
+          ref={spriteRef}
+          listening={false}
+          sceneFunc={(ctx) => {
+            const side = spriteImg.height
+            const sx = (Math.floor(performance.now() / frameMs) % frames) * side
+            for (const [c, r] of cells) ctx.drawImage(spriteImg, sx, 0, side, side, X(c), Y(r), cell, cell)
+          }}
+        />
+      )}
       <Shape
         listening={false}
         stroke={color}

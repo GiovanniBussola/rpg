@@ -38,3 +38,19 @@ export function spriteCrop(sprite: DirectionalSprite, dir8: number) {
   const index = sprite.frames[((dir8 % 8) + 8) % 8]
   return { x: index * sprite.frame, y: 0, width: sprite.frame, height: sprite.frame }
 }
+
+export type AreaSpriteId = 'fogo'
+
+/**
+ * Imagens de área, repetidas em cada casa afetada, abaixo dos tokens.
+ * Cada folha é uma faixa horizontal de quadros quadrados (lado = altura da imagem), tocada em loop a cada
+ * `frameMs`. `frames = 1` = imagem parada.
+ */
+export const AREA_SPRITES: Record<AreaSpriteId, { url: string; frames: number; frameMs: number }> = {
+  fogo: { url: '/sprites/areas/fogo.png', frames: 5, frameMs: 100 },
+}
+
+/** Duração do voo do projétil (s), a 14 quadrados por segundo, entre 0,35 s e 1,6 s. Usada na animação e para gravar a área quando ele chega. */
+export function projectileSeconds(distPx: number, cell: number) {
+  return Math.min(1.6, Math.max(0.35, distPx / (cell * 14)))
+}

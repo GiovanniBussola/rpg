@@ -21,7 +21,7 @@ export function SpellsPanel({ isGm, casterName, activeId, onChoose }: Props) {
       ) : (
         <p className="muted spells-caster">
           {isGm
-            ? 'Selecione no mapa o token de quem vai lançar.'
+            ? 'Escolha a magia, clique no token de quem lança e depois no ponto do mapa.'
             : 'Seu personagem precisa ter um token na cena para lançar magias.'}
         </p>
       )}
@@ -37,7 +37,7 @@ export function SpellsPanel({ isGm, casterName, activeId, onChoose }: Props) {
               </div>
               <button
                 className={active ? 'small' : 'small primary'}
-                disabled={!casterName && !active}
+                disabled={!isGm && !casterName && !active}
                 onClick={() => onChoose(active ? null : s)}
               >
                 {active ? 'Cancelar' : 'Lançar'}
@@ -46,7 +46,7 @@ export function SpellsPanel({ isGm, casterName, activeId, onChoose }: Props) {
           )
         })}
       </ul>
-      {activeId && <p className="muted spells-help">Escolha o centro da área no mapa e clique. Esc cancela.</p>}
+      {activeId && <p className="muted spells-help">{isGm ? 'Clique no token de quem lança e depois no ponto do mapa.' : 'Clique no ponto do mapa para lançar.'} Esc cancela.</p>}
     </Section>
   )
 }

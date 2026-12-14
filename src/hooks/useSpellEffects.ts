@@ -13,6 +13,8 @@ export type SpellEffect = {
   /** Área alvo, em coordenadas do grid (o projétil vai até o centro dela). */
   shape: AreaShape
   color: string
+  /** Id da área gravada por esta magia (fica escondida em todas as telas até o projétil chegar). */
+  areaId: string | null
 }
 
 type Listener = (e: SpellEffect) => void
@@ -54,6 +56,7 @@ function acquire(sceneId: string, listener: Listener) {
 /** Magias em andamento na cena e a função que lança uma (aparece aqui na hora e nas outras telas pelo Realtime). */
 export function useSpellEffects(sceneId: string | null) {
   const [effects, setEffects] = useState<SpellEffect[]>([])
+  const [landed, setLanded] = useState<string[]>([])
 
   useEffect(() => {
     if (!sceneId) return
@@ -72,7 +75,14 @@ export function useSpellEffects(sceneId: string | null) {
     [sceneId],
   )
 
-  const done = useCallback((id: string) => setEffects((es) => es.filter((x) => x.id !== id)), [])
+  /** O projétil chegou: a área da magia passa a aparecer. */
+  const land = useCallback((id: string) => setLanded((ls) => (ls.includes(id) ? ls : [...ls, id])), [])
+  const done = useCallback((id: string) => {
+    setEffects((es) => es.filter((x) => x.id !== id))
+    setLanded((ls) => ls.filter((x) => x !== id))
+  }, [])
 
-  return { effects: effects.filter((e) => e.sceneId === sceneId), cast, done }
+  const current = effects.filter((e) => e.sceneId === sceneId)
+  const pendingAreaIds = current.flatMap((e) => (e.areaId && !landed.includes(e.id) ? [e.areaId] : []))
+  return { effects: current, cast, land, done, pendingAreaIds }
 }

@@ -89,5 +89,7 @@ export type Area = {
   color: string
   author: string
   character_id: string | null
+  /** Imagem repetida em cada casa; ver AREA_SPRITES. Nula = área comum. */
+  sprite: string | null
   created_at: string
 }

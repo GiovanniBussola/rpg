@@ -300,14 +300,25 @@ Arquivos: `src/lib/spells.ts` (lista de magias, fixa no código), `src/lib/sprit
 
 - Aba **Magias** no painel lateral, para jogadores e mestre. Por enquanto só existe **Bola de Fogo**
   (esfera de 6 m de raio). O sistema não calcula dano nem gasta PM (fichas são físicas).
-- Quem lança: o jogador usa o token do próprio personagem na cena; o mestre usa o token selecionado no mapa.
-  Sem token, o botão "Lançar" fica desabilitado.
+- Quem lança: o jogador usa o token do próprio personagem na cena (sem token, o botão "Lançar" fica
+  desabilitado). O mestre usa o token selecionado no mapa e pode escolher a magia antes: com a mira ativa,
+  clicar num token só o seleciona como quem lança (não lança); clicar no mapa vazio lança e não desfaz a seleção.
 - "Lançar" ativa a mira: a esfera aparece tracejada seguindo o mouse (mesma regra da esfera de área, centro na
   interseção) **só na tela de quem lança**. Esc ou "Cancelar" desiste. Escolher uma ferramenta de área também cancela.
 - No clique, o projétil sai do centro do token de quem lança e voa até o centro da esfera, usando o quadro do
-  sprite que aponta para o sentido do movimento (8 direções). Ao chegar, se desfaz e a área brilha e some.
+  sprite que aponta para o sentido do movimento (8 direções). Ao chegar, só some aos poucos (0,25 s), sem crescer e sem brilho na área.
 - A animação aparece para todos na mesma cena pelo **Broadcast** do Supabase Realtime (canal `efeitos:<cena>`).
-  É só visual: nada é gravado no banco e não fica área no mapa (para marcar a área, use a ferramenta de áreas).
+- A tela de quem lança grava a área em `areas` (com `sprite = 'fogo'`) já no lançamento, com id gerado ali e
+  enviado junto no Broadcast. Todas as telas mantêm essa área escondida até o projétil chegar, então o fogo aparece
+  no mesmo instante em que o projétil some, sem esperar o banco. A imagem de fogo é repetida em cada casa afetada, acima do mapa e **abaixo dos tokens**
+  (personagens e NPCs); o projétil é desenhado **acima** dos tokens. Apaga-se como qualquer área (botão direito,
+  "Apagar minhas", "Apagar todas").
+
+**Imagens de área**: PNG em `public/sprites/areas/`, registrado em `AREA_SPRITES` (`src/lib/sprites.ts`) e usado
+no campo `areaSprite` da magia. É uma faixa horizontal de quadros quadrados (lado = altura da imagem), tocada em
+loop a cada `frameMs` (`frames = 1` = imagem parada). É desenhado uma vez por casa afetada; todas as áreas com a
+mesma imagem ficam sincronizadas. Origem do fogo: GIF "fire field" (Tenor), convertido em faixa de 128 px com fundo
+transparente.
 
 **Padrão das folhas de sprite direcionais** (todas as próximas devem seguir o mesmo da Bola de Fogo):
 - PNG com fundo transparente, uma linha com **9 quadros quadrados**; o lado do quadro é a altura da imagem
@@ -340,6 +351,7 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0002_sessions_npcs.sql` | sessions, npcs, `scenes.session_id`, `scenes.sort`, `tokens.npc_id`, RLS, Realtime |
 | `0003_areas.sql` | areas (áreas de efeito), RLS, Realtime |
 | `0004_fichas.sql` | `characters.sheet` (ficha mínima para testes) |
+| `0005_area_sprite.sql` | `areas.sprite` (imagem da área, ex.: fogo da Bola de Fogo) |
 
 Para mudar o banco, **crie um arquivo novo** (`0005_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
