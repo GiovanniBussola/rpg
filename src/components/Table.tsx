@@ -9,6 +9,7 @@ import { CharactersTab, NpcsTab, SceneTab, SessionsTab } from './GmPanel'
 import { DiceOverlay } from './DiceOverlay'
 import { SpellsPanel } from './SpellsPanel'
 import { PlayerPanel } from './PlayerPanel'
+import { VitalsPanel } from './VitalsPanel'
 import { useSpellEffects } from '../hooks/useSpellEffects'
 import type { Spell } from '../lib/spells'
 
@@ -254,6 +255,13 @@ export function Table({ me, onLeave }: Props) {
             token={myToken}
             onUpdate={(patch) => updateCharacter(myCharacter.id, patch)}
             onTokenSize={setMyTokenSize}
+          />
+        )}
+        {(tab === 'mesa' || (!isGm && tab !== 'magias' && tab !== 'personagem')) && (
+          <VitalsPanel
+            characters={isGm ? characters.rows : myCharacter ? [myCharacter] : []}
+            showNames={isGm}
+            onUpdate={updateCharacter}
           />
         )}
         {(tab === 'mesa' || (!isGm && tab !== 'magias' && tab !== 'personagem')) && (

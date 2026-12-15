@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { PLAYERS_BUCKET, PLAYER_IMAGE_MAX_BYTES, uploadImage } from '../lib/supabase'
 import type { Character, Token } from '../lib/types'
-import type { Sheet } from '../lib/sheet'
 import { Avatar } from './Avatar'
 import { Section } from './Section'
 import { SheetEditor, SizeSelect } from './GmPanel'
@@ -73,8 +72,8 @@ export function PlayerPanel({ character: c, token, onUpdate, onTokenSize }: Prop
         <p className="muted small-text">A imagem aparece inteira no token, sem recorte. Até 5 MB.</p>
         {error && <p className="error">{error}</p>}
       </Section>
-      <Section id="minha-ficha" title="Ficha para testes">
-        <SheetEditor sheet={c.sheet ?? {}} onSave={(sheet: Sheet) => onUpdate({ sheet })} />
+      <Section id="minha-ficha" title="Ficha">
+        <SheetEditor character={c} onSave={onUpdate} />
       </Section>
     </div>
   )

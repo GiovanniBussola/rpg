@@ -3,8 +3,8 @@
 Leia `docs/DOCUMENTACAO.md` antes de mudar algo: ali estão as regras de negócio, o modelo de acesso e o mapa do código.
 
 - Comunicação e textos da interface em português (PT-BR).
-- Fichas são físicas. Existe só a ficha mínima para testes (valores totais de atributos, perícias e ofícios,
-  informados pelo mestre ou pelo próprio jogador). Não calcular nada pelas regras nem adicionar PV/PM ou inventário sem pedido explícito.
+- Fichas são físicas. Existe só a ficha mínima (PV/PM máximos e valores totais de atributos, perícias e ofícios,
+  informados pelo mestre ou pelo próprio jogador) e o PV/PM atuais na aba Mesa. Não calcular nada pelas regras nem adicionar inventário sem pedido explícito.
 - Permissões ficam no banco (RLS/GRANT). Mudanças de banco vão em uma migração nova em `supabase/migrations/`
   (nunca editar as antigas) e precisam ser aplicadas no Supabase (SQL Editor ou Management API).
 - Ao mudar uma regra de negócio, atualize `docs/DOCUMENTACAO.md` no mesmo commit.

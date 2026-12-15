@@ -5,10 +5,12 @@ export type Character = {
   name: string
   color: string
   image_url: string | null
-  hp: number
-  hp_max: number
-  mp: number
-  mp_max: number
+  /** PV e PM atuais, editados na aba Mesa. Nulo = ainda não preenchido. */
+  hp: number | null
+  mp: number | null
+  /** PV e PM máximos, informados na ficha (como na ficha física). */
+  hp_max: number | null
+  mp_max: number | null
   /** Ficha mínima para testes (valores totais informados pelo mestre). */
   sheet: Sheet
   sort: number

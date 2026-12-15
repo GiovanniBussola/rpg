@@ -6,8 +6,9 @@ O objetivo é facilitar ajustes futuros. Para instalar e rodar, veja o [README](
 ## 1. Visão geral
 
 Mesa virtual para jogar Tormenta20 online com **1 mestre e até 4 jogadores**, cada um no seu computador.
-As fichas continuam físicas: o sistema **não** controla PV, PM nem inventário e **não calcula** nada pelas regras.
-Cada personagem tem só uma **ficha mínima para rolagens**: os valores totais de atributos e perícias, informados pelo mestre ou pelo próprio jogador.
+As fichas continuam físicas: o sistema **não** controla inventário e **não calcula** nada pelas regras.
+Cada personagem tem só uma **ficha mínima**: PV e PM máximos e os valores totais de atributos e perícias, informados pelo mestre ou pelo próprio jogador.
+Na aba Mesa cada um anota o PV e o PM atuais, com o máximo ao lado.
 O foco é rolar dados à vista de todos e mover tokens num mapa com grid.
 
 | Parte | O que faz |
@@ -17,7 +18,7 @@ O foco é rolar dados à vista de todos e mover tokens num mapa com grid.
 | Áreas de efeito | Esfera, cone, linha e quadrado no grid, seguindo os modelos do livro |
 | Sessões | Grupos de cenas preparadas com antecedência |
 | NPCs | Biblioteca de NPCs reutilizáveis (nome, tamanho, foto, cor) |
-| Personagens | Os personagens dos jogadores (nome, cor, foto) e a ficha mínima para testes |
+| Personagens | Os personagens dos jogadores (nome, cor, foto), a ficha mínima (PV/PM máximos e testes) e o PV/PM atuais |
 
 ### Arquitetura
 
@@ -56,13 +57,14 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
     personagem que o mestre define em Personagens, usada pelos tokens dele em todas as cenas.
   - **Tamanho do token**: 0,5 a 4 quadrados. Muda os tokens do personagem em **todas as cenas**; quando o mestre coloca o
     personagem numa cena nova, o token já entra com esse tamanho. Só aparece quando o token está na cena atual.
-  - **Ficha para testes**: o mesmo editor do mestre (ver 3.4), sem o botão Fechar.
+  - **Ficha**: o mesmo editor do mestre (ver 3.4), sem o botão Fechar.
+- Na aba **Mesa**, acima dos dados, o jogador edita o **PV atual** e o **PM atual** do próprio personagem (ver 3.4).
 
 ### O que o banco permite para jogadores (papel `anon`)
 
 | Tabela | Ler | Criar | Alterar | Apagar |
 | --- | --- | --- | --- | --- |
-| characters | tudo (inclui `sheet`) | não | só `sheet`, `image_url`, `hp` e `mp` (`hp`/`mp` são legadas, sem uso na tela). A ficha precisa ser um objeto JSON de até 16 KB e a imagem um arquivo do Storage do projeto | não |
+| characters | tudo (inclui `sheet`) | não | só `sheet`, `image_url`, `hp`, `hp_max`, `mp` e `mp_max`. A ficha precisa ser um objeto JSON de até 16 KB e a imagem um arquivo do Storage do projeto | não |
 | scenes | tudo | não | não | não |
 | tokens | tudo | não | só `x`, `y` e `size` (0,5, 1, 2, 3 ou 4), e só de tokens com `character_id` | não |
 | rolls | só `is_hidden = false` | só com `is_hidden = false` | não | não |
@@ -203,12 +205,20 @@ Arquivo: `src/components/MapView.tsx`.
 ### 3.4 Personagens
 
 Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
-- Campos usados: nome, cor, imagem e ficha. A ordem segue a coluna `sort` (ordem de criação).
+- Campos usados: nome, cor, imagem, ficha e PV/PM. A ordem segue a coluna `sort` (ordem de criação).
 - Cores padrão de novos personagens alternam entre 6 cores.
 - Apagar um personagem apaga os tokens dele em todas as cenas; as rolagens antigas ficam, sem vínculo.
-- As colunas `hp`, `hp_max`, `mp` e `mp_max` existem no banco mas **não são usadas**: PV e PM ficam na ficha física.
+- **PV e PM** (colunas `hp_max`/`mp_max` para os máximos e `hp`/`mp` para os atuais; nulo = não preenchido):
+  - Os **máximos** ficam na ficha (seção "Pontos de vida e de mana"), gravados junto com ela no "Salvar ficha".
+    Inteiros de 0 a 9999, copiados da ficha física; nada é calculado.
+  - Os **atuais** ficam na aba **Mesa** (`src/components/VitalsPanel.tsx`), num campo com o máximo ao lado
+    (ex.: `12 / 20`) e uma barra que mostra a proporção. Gravam ao sair do campo ou com Enter; Esc desfaz.
+    Aceitam negativos (de -9999 a 9999), porque em Tormenta20 o PV pode ficar abaixo de 0.
+    O atual não é limitado pelo máximo (PV temporário, por exemplo). Sem máximo preenchido aparece `/ ?`.
+  - O jogador vê e edita só o próprio personagem; o mestre vê e edita todos, com nome e imagem.
+  - Todos recebem as mudanças ao vivo pelo Realtime da tabela `characters`.
 
-**Ficha para testes** (botão "Ficha" em cada personagem; listas em `src/lib/sheet.ts`)
+**Ficha** (botão "Ficha" em cada personagem; listas em `src/lib/sheet.ts`)
 - O mestre preenche aqui; o jogador preenche a do próprio personagem na aba **Personagem**. Os dois editam a mesma ficha
   (quem salvar por último vale). Os valores são os **totais** que já estão na ficha física (ex.: SAB 6, Fortitude 15);
   o sistema não soma atributo, nível nem treinamento.
@@ -366,6 +376,7 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0004_fichas.sql` | `characters.sheet` (ficha mínima para testes) |
 | `0005_area_sprite.sql` | `areas.sprite` (imagem da área, ex.: fogo da Bola de Fogo) |
 | `0006_jogadores_editam.sql` | jogadores editam ficha, imagem e tamanho do token; bucket `jogadores` |
+| `0007_pv_pm.sql` | PV/PM passam a aceitar nulo (valores de exemplo apagados), limites, `anon` altera `hp_max`/`mp_max` |
 
 Para mudar o banco, **crie um arquivo novo** (`0007_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
@@ -416,6 +427,7 @@ src/
     DiceOverlay.tsx ...... animação 3D sobre o mapa
     GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab (com SheetEditor)
     PlayerPanel.tsx ...... aba Personagem do jogador: imagem e tamanho do token, ficha (reusa SheetEditor)
+    VitalsPanel.tsx ...... PV e PM atuais na aba Mesa, com o máximo da ficha ao lado
     Section.tsx .......... seção recolhível do painel
     Avatar.tsx ........... miniatura de personagem/NPC
 supabase/migrations/ ..... SQL do banco

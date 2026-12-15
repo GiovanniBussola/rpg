@@ -255,3 +255,20 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
 .spell-list li.active { background: rgba(240, 124, 26, 0.12); }
 .spell-info { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; }
 .spells-help { margin: 8px 0 0; font-size: 0.8rem; }
+
+/* PV e PM (aba Mesa) */
+.vitals-list { display: flex; flex-direction: column; gap: 10px; }
+.vitals { display: flex; flex-direction: column; gap: 6px; }
+.vitals-list .vitals + .vitals { padding-top: 10px; border-top: 1px solid var(--border); }
+.vitals-name { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.vital { display: grid; grid-template-columns: 28px 1fr 64px; gap: 8px; align-items: center; }
+.vital-label { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; }
+.vital.hp .vital-label { color: #ff6b7d; }
+.vital.mp .vital-label { color: #7fa8ff; }
+.vital-bar { position: relative; height: 32px; border-radius: 6px; background: #111; border: 1px solid var(--border); overflow: hidden; }
+.vital-bar .fill { position: absolute; inset: 0 auto 0 0; opacity: 0.55; transition: width 0.2s; }
+.vital.hp .fill { background: var(--hp); }
+.vital.mp .fill { background: var(--mp); }
+.vital-bar input { position: relative; width: 100%; height: 100%; border: none; border-radius: 0; background: transparent; text-align: center; font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
+.vital-bar input:focus { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.vital-max { font-size: 1.05rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }

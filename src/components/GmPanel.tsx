@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase, uploadImage } from '../lib/supabase'
 import type { Character, Npc, Scene, Session, Token } from '../lib/types'
-import { ATRIBUTOS, PERICIAS, type Oficio, type Sheet } from '../lib/sheet'
+import { ATRIBUTOS, PERICIAS, type Oficio } from '../lib/sheet'
 import { Avatar } from './Avatar'
 import { Section } from './Section'
 
@@ -602,21 +602,28 @@ function CharacterRow({ character: c, onUpdate }: { character: Character; onUpda
           Apagar
         </button>
       </div>
-      {showSheet && <SheetEditor sheet={c.sheet ?? {}} onSave={(sheet) => onUpdate(c.id, { sheet })} onClose={() => setShowSheet(false)} />}
+      {showSheet && <SheetEditor character={c} onSave={(patch) => onUpdate(c.id, patch)} onClose={() => setShowSheet(false)} />}
     </li>
   )
 }
 
 type Draft = {
+  pv: string
+  pm: string
   atributos: Record<string, string>
   pericias: Record<string, string>
   oficios: { nome: string; valor: string }[]
 }
 
-function toDraft(s: Sheet): Draft {
+/** O que o editor da ficha grava: a ficha para testes e os máximos de PV e PM. */
+export type SheetPatch = Pick<Character, 'sheet' | 'hp_max' | 'mp_max'>
+
+function toDraft({ sheet: s, hp_max, mp_max }: SheetPatch): Draft {
   const map = (g: Record<string, number | undefined> | undefined) =>
     Object.fromEntries(Object.entries(g ?? {}).map(([k, v]) => [k, v === undefined ? '' : String(v)]))
   return {
+    pv: hp_max === null ? '' : String(hp_max),
+    pm: mp_max === null ? '' : String(mp_max),
     atributos: map(s.atributos),
     pericias: map(s.pericias),
     oficios: (s.oficios ?? []).map((o) => ({ nome: o.nome, valor: String(o.valor) })),
@@ -624,7 +631,17 @@ function toDraft(s: Sheet): Draft {
 }
 
 /** Converte o rascunho em ficha; devolve uma mensagem de erro se algum valor não for inteiro. */
-function fromDraft(d: Draft): Sheet | string {
+function fromDraft(d: Draft): SheetPatch | string {
+  const max = (t: string, nome: string): number | null | string => {
+    if (t.trim() === '') return null
+    const v = Number(t)
+    if (!Number.isInteger(v) || v < 0 || v > 9999) return `${nome}: use um número inteiro de 0 a 9999`
+    return v
+  }
+  const hp_max = max(d.pv, 'PV máximo')
+  if (typeof hp_max === 'string') return hp_max
+  const mp_max = max(d.pm, 'PM máximo')
+  if (typeof mp_max === 'string') return mp_max
   const nums = (g: Record<string, string>, nomes: Map<string, string>) => {
     const out: Record<string, number> = {}
     for (const [k, t] of Object.entries(g)) {
@@ -648,13 +665,14 @@ function fromDraft(d: Draft): Sheet | string {
     if (o.valor.trim() === '' || !Number.isInteger(v)) return `Ofício (${nome}): use um número inteiro`
     oficios.push({ nome, valor: v })
   }
-  return { atributos, pericias, oficios }
+  return { sheet: { atributos, pericias, oficios }, hp_max, mp_max }
 }
 
 /** Edita a ficha num rascunho local; só grava no banco ao clicar em Salvar. */
-export function SheetEditor({ sheet, onSave, onClose }: { sheet: Sheet; onSave: (s: Sheet) => void; onClose?: () => void }) {
-  const saved = JSON.stringify(toDraft(sheet))
-  const [draft, setDraft] = useState<Draft>(() => toDraft(sheet))
+export function SheetEditor({ character, onSave, onClose }: { character: Character; onSave: (p: SheetPatch) => void; onClose?: () => void }) {
+  const current: SheetPatch = { sheet: character.sheet ?? {}, hp_max: character.hp_max, mp_max: character.mp_max }
+  const saved = JSON.stringify(toDraft(current))
+  const [draft, setDraft] = useState<Draft>(() => toDraft(current))
   const [error, setError] = useState<string | null>(null)
   const dirty = JSON.stringify(draft) !== saved
 
@@ -692,6 +710,17 @@ export function SheetEditor({ sheet, onSave, onClose }: { sheet: Sheet; onSave: 
   return (
     <div className="sheet-edit">
       <p className="muted small-text">Valores totais, como na ficha física. Deixe vazio o que não for usar.</p>
+      <h4>Pontos de vida e de mana</h4>
+      <div className="sheet-grid">
+        <label className="sheet-field">
+          <span>PV máximo</span>
+          <input type="number" min={0} step={1} value={draft.pv} onChange={(e) => setDraft((d) => ({ ...d, pv: e.target.value }))} />
+        </label>
+        <label className="sheet-field">
+          <span>PM máximo</span>
+          <input type="number" min={0} step={1} value={draft.pm} onChange={(e) => setDraft((d) => ({ ...d, pm: e.target.value }))} />
+        </label>
+      </div>
       <h4>Atributos</h4>
       <div className="sheet-grid attrs">{ATRIBUTOS.map((a) => field('atributos', a.id, a.sigla))}</div>
       <h4>Perícias</h4>
@@ -719,7 +748,7 @@ export function SheetEditor({ sheet, onSave, onClose }: { sheet: Sheet; onSave: 
         <button className="primary small" disabled={!dirty} onClick={save}>
           Salvar ficha
         </button>
-        <button className="small" disabled={!dirty} onClick={() => { setDraft(toDraft(sheet)); setError(null) }}>
+        <button className="small" disabled={!dirty} onClick={() => { setDraft(toDraft(current)); setError(null) }}>
           Descartar
         </button>
         <span className="grow muted small-text">{dirty ? 'Alterações não salvas' : ''}</span>
