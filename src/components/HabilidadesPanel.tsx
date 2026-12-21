@@ -4,12 +4,17 @@ import { rollExpression } from '../lib/dice'
 import { KIND_LABEL, SQUARE_M, formatMeters, metersToSquares } from '../lib/areas'
 import {
   EMPTY_HABILIDADE,
+  EMPTY_MELHORIA,
+  MAX_REPETICOES,
+  melhoriasDe,
+  montarUso,
   SPRITE_MODE_LABEL,
   areaTexto,
   validarHabilidade,
   type Habilidade,
   type HabilidadeDraft,
   type HabilidadeUse,
+  type Melhoria,
   type SpriteMode,
 } from '../lib/habilidades'
 import { useTable } from '../hooks/useTable'
@@ -47,6 +52,8 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onArea, 
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<HabilidadeDraft | null>(null)
+  // Habilidade com melhorias aberta para escolher antes de usar: id e quantas vezes cada melhoria.
+  const [choosing, setChoosing] = useState<{ id: string; qtd: number[] } | null>(null)
 
   async function save(e: FormEvent) {
     e.preventDefault()
@@ -57,6 +64,7 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onArea, 
       name: editing.name.trim(),
       description: editing.description?.trim() || null,
       expression: expr || null,
+      melhorias: melhoriasDe(editing).map((m) => ({ ...m, nome: m.nome.trim(), dados: m.dados.replace(/\s+/g, '').replace(/^\+/, '') })),
     }
     if (!draft.area_kind) Object.assign(draft, { area_size: null, sprite_url: null, projectile_url: null })
     const msg = validarHabilidade(draft)
@@ -76,13 +84,17 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onArea, 
       sprite_mode: draft.sprite_mode,
       sprite_frames: draft.sprite_frames,
       projectile_url: draft.projectile_url,
+      // Antes do 0013 a coluna não existe: só manda quando há melhorias ou a coluna já veio do banco.
+      ...(draft.melhorias.length > 0 || habilidades.some((h) => 'melhorias' in h)
+        ? { melhorias: draft.melhorias }
+        : {}),
     }
     const sort = habilidades.length ? Math.max(...habilidades.map((h) => h.sort)) + 1 : 0
     const { error } = id
       ? await supabase.from('habilidades').update(fields).eq('id', id).eq('character_id', charId)
       : await supabase.from('habilidades').insert({ ...fields, character_id: charId, sort })
     setBusy(false)
-    if (error) return setError(`${error.message} (a migração 0012_habilidades.sql foi aplicada?)`)
+    if (error) return setError(`${error.message} (as migrações 0012 e 0013 foram aplicadas?)`)
     setEditing(null)
     table.reload()
   }
@@ -95,37 +107,40 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onArea, 
     table.reload()
   }
 
-  async function use(h: Habilidade) {
+  /** Usa a habilidade com as melhorias escolhidas (qtd[i] = quantas vezes a melhoria i). */
+  async function use(h: Habilidade, qtd: number[] = []) {
     if (!character) return
     setError(null)
+    const uso = montarUso(h, qtd)
     const quem = isGm ? `${character.name} tem` : 'você tem'
-    if (h.mp_cost > 0) {
+    if (uso.custo > 0) {
       if (character.mp === null) return setError('Preencha o PM atual (em PV e PM, na aba Mesa) antes de usar uma habilidade que gasta PM.')
-      if (character.mp < h.mp_cost) return setError(`PM insuficiente: a habilidade custa ${h.mp_cost} PM e ${quem} ${character.mp}.`)
+      if (character.mp < uso.custo) return setError(`PM insuficiente: ${uso.nomes.length ? 'com as melhorias, ' : ''}a habilidade custa ${uso.custo} PM e ${quem} ${character.mp}.`)
     }
     let result = null
-    if (h.expression) {
+    if (uso.expression) {
       try {
-        result = rollExpression(h.expression)
+        result = rollExpression(uso.expression)
       } catch (e) {
         return setError(`Dados da habilidade: ${(e as Error).message}`)
       }
     }
-    if (h.mp_cost > 0 && character.mp !== null) onUpdateCharacter(character.id, { mp: character.mp - h.mp_cost })
-    if (result && h.expression) {
-      const parts = [h.name]
-      if (h.mp_cost > 0) parts.push(`gastou ${h.mp_cost} PM`)
+    setChoosing(null)
+    if (uso.custo > 0 && character.mp !== null) onUpdateCharacter(character.id, { mp: character.mp - uso.custo })
+    if (result && uso.expression) {
+      const parts = [h.name, ...uso.nomes]
+      if (uso.custo > 0) parts.push(`gastou ${uso.custo} PM`)
       const { error } = await supabase.from('rolls').insert({
         author: character.name,
         character_id: character.id,
-        expression: h.expression,
+        expression: uso.expression,
         label: parts.join(' · '),
         total: result.total,
         detail: result.detail,
         nat: result.nat,
         is_hidden: false,
       })
-      if (error) setError(`${h.mp_cost > 0 ? 'O PM foi gasto, mas a' : 'A'} rolagem não foi para o chat: ${error.message}`)
+      if (error) setError(`${uso.custo > 0 ? 'O PM foi gasto, mas a' : 'A'} rolagem não foi para o chat: ${error.message}`)
     }
     if (!hasMap || !h.area_kind || !h.area_size) return
     onArea(h.area_kind, h.area_size, {
@@ -149,6 +164,7 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onArea, 
             value={charId}
             onChange={(e) => {
               setGmCharId(e.target.value)
+              setChoosing(null)
               setEditing(null)
               setError(null)
             }}
@@ -168,6 +184,8 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onArea, 
           const area = areaTexto(h)
           const semPm = h.mp_cost > 0 && (character.mp === null || character.mp < h.mp_cost)
           const custo = [h.expression && <code key="e">{h.expression}</code>, h.mp_cost > 0 && `${h.mp_cost} PM`].filter(Boolean)
+          const mels = melhoriasDe(h)
+          const aberta = choosing?.id === h.id
           return (
             <li key={h.id} style={{ borderLeftColor: h.color ?? character.color }}>
               {h.sprite_url && <SpriteThumb url={h.sprite_url} frames={h.sprite_frames} />}
@@ -189,29 +207,51 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onArea, 
                     {h.projectile_url && ' · com projétil'}
                   </span>
                 )}
+                {mels.length > 0 && (
+                  <span className="muted">
+                    Melhorias: {mels.map((m) => `${m.nome} (+${m.custo} PM)`).join(', ')}
+                  </span>
+                )}
                 {h.description && <span className="muted">{h.description}</span>}
               </div>
               <div className="hab-actions">
                 <button
-                  className="small primary"
-                  onClick={() => use(h)}
+                  className={aberta ? 'small' : 'small primary'}
+                  onClick={() => (mels.length ? setChoosing(aberta ? null : { id: h.id, qtd: mels.map(() => 0) }) : use(h))}
                   title={
-                    semPm
-                      ? 'PM insuficiente'
-                      : [h.expression && `Rola ${h.expression}`, h.mp_cost > 0 && `gasta ${h.mp_cost} PM`, area && 'coloca a área no mapa']
-                          .filter(Boolean)
-                          .join(', ')
+                    mels.length
+                      ? 'Escolher melhorias e usar'
+                      : semPm
+                        ? 'PM insuficiente'
+                        : [h.expression && `Rola ${h.expression}`, h.mp_cost > 0 && `gasta ${h.mp_cost} PM`, area && 'coloca a área no mapa']
+                            .filter(Boolean)
+                            .join(', ')
                   }
                 >
-                  Usar
+                  {aberta ? 'Fechar' : 'Usar'}
                 </button>
-                <button className="small" onClick={() => setEditing({ ...h })}>
+                <button
+                  className="small"
+                  onClick={() => {
+                    setChoosing(null)
+                    setEditing({ ...h, melhorias: mels })
+                  }}
+                >
                   Editar
                 </button>
                 <button className="small danger" onClick={() => remove(h)} title="Apagar">
                   ✕
                 </button>
               </div>
+              {aberta && choosing && (
+                <MelhoriasChooser
+                  habilidade={h}
+                  qtd={choosing.qtd}
+                  pm={character.mp}
+                  onChange={(qtd) => setChoosing({ id: h.id, qtd })}
+                  onUse={() => use(h, choosing.qtd)}
+                />
+              )}
             </li>
           )
         })}
@@ -299,7 +339,7 @@ function HabilidadeForm({
       const url = await uploadImage(file, 'habilidades', PLAYERS_BUCKET)
       onChange(which === 'sprite' ? { ...d, sprite_url: url } : { ...d, projectile_url: url })
     } catch (e) {
-      onError(`Não foi possível enviar: ${(e as Error).message ?? String(e)} (a migração 0012_habilidades.sql foi aplicada?)`)
+      onError(`Não foi possível enviar: ${(e as Error).message ?? String(e)} (as migrações 0012 e 0013 foram aplicadas?)`)
     } finally {
       setUploading(null)
     }
@@ -456,6 +496,7 @@ function HabilidadeForm({
           </fieldset>
         </>
       )}
+      <MelhoriasEditor melhorias={melhoriasDe(d)} onChange={(melhorias) => onChange({ ...d, melhorias })} />
       <div className="row">
         <button className="primary small" disabled={busy || uploading !== null}>
           {busy ? 'Salvando…' : 'Salvar'}
@@ -465,5 +506,134 @@ function HabilidadeForm({
         </button>
       </div>
     </form>
+  )
+}
+
+/** Escolha das melhorias antes de usar: mostra o custo total e os dados que vão ser rolados. */
+function MelhoriasChooser({
+  habilidade: h,
+  qtd,
+  pm,
+  onChange,
+  onUse,
+}: {
+  habilidade: Habilidade
+  qtd: number[]
+  pm: number | null
+  onChange: (qtd: number[]) => void
+  onUse: () => void
+}) {
+  const mels = melhoriasDe(h)
+  const uso = montarUso(h, qtd)
+  const set = (i: number, n: number) => onChange(mels.map((_, j) => (j === i ? n : (qtd[j] ?? 0))))
+  const falta = uso.custo > 0 && (pm === null || pm < uso.custo)
+  return (
+    <div className="hab-choose">
+      {mels.map((m, i) => {
+        const n = qtd[i] ?? 0
+        const desc = `+${m.custo} PM${m.dados ? `, +${m.dados}` : ''}`
+        return m.repetivel ? (
+          <div key={i} className="row hab-choose-row">
+            <span className="grow">
+              {m.nome} <span className="muted">({desc} cada)</span>
+            </span>
+            <button type="button" className="small" disabled={n <= 0} onClick={() => set(i, n - 1)} aria-label="Menos">
+              −
+            </button>
+            <strong className="hab-qtd">{n}</strong>
+            <button type="button" className="small" disabled={n >= MAX_REPETICOES} onClick={() => set(i, n + 1)} aria-label="Mais">
+              +
+            </button>
+          </div>
+        ) : (
+          <label key={i} className="check hab-choose-row">
+            <input type="checkbox" checked={n > 0} onChange={(e) => set(i, e.target.checked ? 1 : 0)} />
+            <span>
+              {m.nome} <span className="muted">({desc})</span>
+            </span>
+          </label>
+        )
+      })}
+      <div className="row hab-choose-row">
+        <span className="grow small-text">
+          Total: <strong>{uso.custo} PM</strong>
+          {uso.expression && (
+            <>
+              {' '}
+              · <code>{uso.expression}</code>
+            </>
+          )}
+          {falta && <span className="muted"> · PM atual: {pm ?? '?'}</span>}
+        </span>
+        <button type="button" className="small primary" onClick={onUse}>
+          Usar
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Lista editável de melhorias no formulário da habilidade. */
+function MelhoriasEditor({ melhorias, onChange }: { melhorias: Melhoria[]; onChange: (m: Melhoria[]) => void }) {
+  const set = (i: number, patch: Partial<Melhoria>) => onChange(melhorias.map((m, j) => (j === i ? { ...m, ...patch } : m)))
+  return (
+    <fieldset className="hab-sprite">
+      <legend>Melhorias (opcional)</legend>
+      <p className="muted small-text">
+        Escolhidas na hora de usar: custam PM a mais e somam dados. Ex.: Bola de Fogo, +2 PM: +2d6 de dano.
+      </p>
+      {melhorias.map((m, i) => (
+        <div key={i} className="hab-mel">
+          <div className="row hab-form-row">
+            <label className="field grow">
+              <span>Nome</span>
+              <input value={m.nome} maxLength={60} placeholder="+2d6 de dano" onChange={(e) => set(i, { nome: e.target.value })} />
+            </label>
+            <button type="button" className="small danger" title="Tirar melhoria" onClick={() => onChange(melhorias.filter((_, j) => j !== i))}>
+              ✕
+            </button>
+          </div>
+          <div className="row hab-form-row">
+            <label className="field sit">
+              <span>+ PM</span>
+              <NumberInput value={m.custo} onChange={(custo) => set(i, { custo })} />
+            </label>
+            <label className="field grow">
+              <span>+ Dados (opcional)</span>
+              <input value={m.dados} maxLength={40} placeholder="2d6" onChange={(e) => set(i, { dados: e.target.value })} />
+            </label>
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={m.repetivel} onChange={(e) => set(i, { repetivel: e.target.checked })} />
+            <span>Pode escolher mais de uma vez</span>
+          </label>
+        </div>
+      ))}
+      {melhorias.length < 20 && (
+        <div className="row">
+          <button type="button" className="small" onClick={() => onChange([...melhorias, { ...EMPTY_MELHORIA }])}>
+            + Melhoria
+          </button>
+        </div>
+      )}
+    </fieldset>
+  )
+}
+
+/** Campo de número inteiro que aceita ficar vazio enquanto se digita (vazio = 0). */
+function NumberInput({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  const [text, setText] = useState(String(value))
+  // Se o valor mudou por fora (ex.: outra melhoria foi tirada da lista), mostra o valor novo.
+  const shown = Number.isNaN(value) || (text.trim() === '' ? 0 : Number(text)) === value ? text : String(value)
+  return (
+    <input
+      inputMode="numeric"
+      value={shown}
+      onChange={(e) => {
+        setText(e.target.value)
+        const n = e.target.value.trim() === '' ? 0 : Number(e.target.value)
+        onChange(Number.isFinite(n) ? n : NaN)
+      }}
+    />
   )
 }

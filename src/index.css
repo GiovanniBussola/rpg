@@ -358,3 +358,9 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
 .hab-sprite input[type='file'] { font-size: 0.8rem; }
 .hab-sprite p { margin: 0; }
 .hab-modes { gap: 12px; }
+.hab-list li { flex-wrap: wrap; }
+.hab-choose { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--border); font-size: 0.85rem; }
+.hab-choose-row { align-items: center; gap: 6px; }
+.hab-choose-row .grow { flex: 1; }
+.hab-qtd { min-width: 1.5em; text-align: center; }
+.hab-mel { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; border-top: 1px dashed var(--border); }

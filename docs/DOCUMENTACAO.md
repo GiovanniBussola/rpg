@@ -380,6 +380,13 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   - **Projétil**: folha de 9 quadros no padrão abaixo, enviada do mesmo jeito. Voa do token do personagem até o centro
     da área (interseção da esfera ou meio das casas afetadas).
   Sem limite de habilidades por personagem.
+- **Melhorias** (opcional, até 20 por habilidade, coluna `melhorias`, jsonb): cada uma tem **nome**, **custo em PM a mais**,
+  **dados a mais** (opcional, ex.: `2d6`) e se **pode ser escolhida mais de uma vez** (até 10 vezes por uso). Ex.: Bola de
+  Fogo, "+2 PM: +2d6 de dano". Numa habilidade com melhorias, **Usar** abre a escolha embaixo dela (caixa para as que valem
+  uma vez, − e + para as repetíveis), com o custo total e os dados que vão ser rolados; o segundo **Usar** confirma.
+  O custo total é o da habilidade mais o de cada melhoria × vezes. Os dados das melhorias são somados aos da habilidade;
+  dados simples iguais repetidos viram um grupo só (`2d6` duas vezes = `4d6`, então `6d6` + 2× `2d6` rola `6d6+4d6`).
+  O rótulo da rolagem lista as melhorias (ex.: `Bola de Fogo · +2d6 de dano ×2 · gastou 7 PM`).
 - **Usar**: confere o PM atual (precisa estar preenchido e ser pelo menos o custo; senão mostra o aviso e não faz nada),
   debita o custo, e, se houver dados, rola e grava uma rolagem pública com o rótulo `<nome> · gastou <N> PM`, que aparece
   no histórico e na animação como qualquer rolagem. Se houver área e um mapa de batalha na tela, a ferramenta de área abre
@@ -437,8 +444,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0010_combos.sql` | tabela `combos` (nome, dados, custo em PM, magia ou área vinculada) |
 | `0011_combos_sem_senha.sql` | remove a senha dos combos (`combo_senhas` e funções `combos_*`), `anon` acessa `combos`, Realtime |
 | `0012_habilidades.sql` | `combos` vira `habilidades` (sem `spell_id`; descrição, cor, imagem da área, modo, quadros e projétil), `areas.sprite_mode`/`sprite_frames`, upload em `jogadores/habilidades/`, Bola de Fogo e Consagrar viram habilidades |
+| `0013_melhorias.sql` | `habilidades.melhorias` (lista de melhorias: nome, custo em PM, dados, repetível) |
 
-Para mudar o banco, **crie um arquivo novo** (`0013_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0014_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 
