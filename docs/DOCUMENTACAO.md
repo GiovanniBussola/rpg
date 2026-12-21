@@ -74,9 +74,13 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 | slide_notes | não | não | não | não |
 | scene_images | tudo | não | não | não |
 | habilidades | tudo | sim | sim | sim (a interface limita ao próprio personagem) |
+| tracks | tudo | não | não | não |
+| music_state | tudo | não | não | não |
 | sessions | não | não | não | não |
 | npcs | não | não | não | não |
 | função `set_active_scene` | não executa | | | |
+| função `server_now` | executa (relógio do servidor, para a música) | | | |
+| storage `musicas` | leitura pública por URL | não | não | não |
 | storage `assets` | leitura pública por URL | não | não | não |
 | storage `jogadores` | leitura pública por URL | sim, só nas pastas `tokens/` e `habilidades/`, só imagens até 5 MB | não | não |
 
@@ -430,8 +434,39 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
 ### 3.9 Interface
 
 - Painel lateral à direita com 380 px; em telas com menos de 900 px o painel vai para baixo do mapa.
-- Abas do mestre: **Mesa** (PV/PM e dados), **Habilidades**, **Sessões**, **Cena**, **NPCs**, **Personagens**. Jogadores veem **Mesa**, **Habilidades** e **Personagem**.
+- Abas do mestre: **Mesa** (PV/PM e dados), **Habilidades**, **Sessões**, **Cena**, **NPCs**, **Personagens**, **Música**. Jogadores veem **Mesa**, **Habilidades** e **Personagem**.
 - Seções com título podem ser recolhidas; o estado fica salvo no navegador (`rpg.sections`).
+- Logo abaixo do cabeçalho do painel (em todas as abas) fica o player de música: controle completo para o mestre, só o volume para os jogadores (ver 3.10).
+
+### 3.10 Música
+
+Música geral da mesa, **sem ligação com cena**. O mestre envia arquivos e monta uma playlist; todos ouvem a mesma coisa ao mesmo tempo.
+Não é transmissão: cada navegador baixa os arquivos e toca a **cópia local**.
+
+- **Arquivos**: bucket público `musicas` (só o mestre grava), MP3, OGG ou M4A, até 50 MB cada. A duração é medida no navegador do mestre ao enviar.
+  Apagar uma faixa remove a linha e o arquivo do Storage.
+- **Playlist**: tabela `tracks` (nome, url, caminho, duração, tamanho, ordem). O mestre envia vários arquivos de uma vez, renomeia,
+  reordena (▲▼), apaga e clica para tocar. A aba **Música** também tem repetição (playlist inteira, só a faixa, não repetir), aleatório
+  (só vale com "playlist inteira") e a duração da transição suave (0 a 10 s, padrão 3).
+- **Estado**: tabela `music_state`, linha única (`id = 1`): faixa, `status` (tocando, pausado, parado), `position`, `started_at`,
+  repetição, aleatório e crossfade. Todos leem pelo Realtime; só o mestre altera.
+- **Sincronia**: cada navegador mede a diferença do próprio relógio para o do servidor (função `server_now`, 5 amostras, vale a de menor
+  ida e volta; repete a cada 5 min). Posição esperada tocando = `position + (agora_do_servidor − started_at)`. A cada ~2,5 s o motor compara com o
+  áudio e, se a diferença passar de 0,3 s, dá seek. Quem entra no meio começa no ponto certo. Pausar grava a posição; retomar grava um `started_at` novo.
+- **Avanço**: quem avança as faixas é o navegador do mestre. Se ele fechar a aba, a música acaba ao fim da faixa atual para todos.
+  Voltar ("anterior") reinicia a faixa se já passaram 3 s; senão vai à anterior.
+- **Transição suave (crossfade)**: ao trocar de faixa (automático, próxima/anterior ou clique numa faixa), a antiga some e a nova
+  entra ao longo de `crossfade` segundos, em todos os navegadores (dois elementos de áudio com ganhos que sobem e descem).
+  No avanço automático o mestre começa a próxima faixa `crossfade` segundos antes do fim para haver sobreposição. Pausar e retomar usam um fade de 0,3 s.
+- **Cópia local**: Cache Storage (`rpg-musicas`, chave = URL da faixa; o navegador é instruído a persistir). Faixas que saem da playlist são
+  apagadas do navegador. O mestre guarda direto o arquivo que enviou, sem baixar de novo.
+- **Tela de carregamento** (`MusicLoader`): ao entrar na mesa, se falta alguma faixa neste navegador, aparece uma tela cheia com
+  "n de N (x de y MB)" e barra de progresso. Ao terminar, o botão **Entrar** (o clique libera o som do navegador). **Entrar sem música** pula;
+  depois dá para ativar pelo botão **Ativar música** do player. Faixas adicionadas durante a sessão baixam em segundo plano, com aviso no player.
+- **Som bloqueado**: se o navegador recusar tocar (nenhum clique ainda), o player mostra **Clique para ativar o som**; qualquer clique também libera.
+- **Volume**: só local, por navegador (`rpg.volume`). Jogadores veem apenas o controle de volume (e só se houver faixas); o mestre tem o próprio volume local.
+- Limitações: repetir a mesma faixa (ou playlist de uma faixa só) reinicia sem transição suave; "aleatório" não guarda histórico; se um jogador
+  não terminou de baixar a faixa atual, fica sem som até terminar (e então entra no ponto certo).
 
 ## 4. Banco de dados
 
@@ -453,8 +488,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0012_habilidades.sql` | `combos` vira `habilidades` (sem `spell_id`; descrição, cor, imagem da área, modo, quadros e projétil), `areas.sprite_mode`/`sprite_frames`, upload em `jogadores/habilidades/`, Bola de Fogo e Consagrar viram habilidades |
 | `0013_melhorias.sql` | `habilidades.melhorias` (lista de melhorias: nome, custo em PM, dados, repetível) |
 | `0014_temporarios.sql` | `characters.hp_temp` e `mp_temp` (PV/PM temporários, 0 a 9999), `anon` altera |
+| `0015_musica.sql` | bucket `musicas`, tabelas `tracks` e `music_state` (linha única), função `server_now`, RLS (só o mestre altera), Realtime |
 
-Para mudar o banco, **crie um arquivo novo** (`0015_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0016_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 
@@ -469,7 +505,8 @@ Relações principais:
 - `scene_images.scene_id` → `scenes` (apagar cena apaga as imagens)
 - `habilidades.character_id` → `characters` (apagar personagem apaga as habilidades dele)
 
-Storage: bucket público `assets`, com pastas `maps/` (mapas), `slides/` (slides), `imagens/` (imagens livres) e `tokens/` (personagens e NPCs), onde só o mestre envia.
+Storage: bucket público `musicas` (pasta `faixas/`; só o mestre envia; MP3, OGG e M4A até 50 MB).
+Bucket público `assets`, com pastas `maps/` (mapas), `slides/` (slides), `imagens/` (imagens livres) e `tokens/` (personagens e NPCs), onde só o mestre envia.
 Bucket público `jogadores`, pastas `tokens/` (tokens) e `habilidades/` (imagens de área e projéteis), para as imagens que os jogadores enviam (só PNG, JPG, WebP e GIF, até 5 MB;
 jogadores não alteram nem apagam arquivos). Imagens substituídas não são apagadas de nenhum bucket.
 
@@ -482,7 +519,9 @@ src/
   index.css .............. todo o estilo (tema escuro)
   vendor.d.ts ............ tipos da biblioteca de dados 3D
   lib/
-    supabase.ts .......... cliente Supabase e upload de imagens
+    supabase.ts .......... cliente Supabase, upload de imagens e de músicas
+    musicCache.ts ........ cópia local das músicas (Cache Storage), download com progresso, Blob URLs
+    musicEngine.ts ....... motor de áudio: reprodução, ajuste de deriva e fades/crossfade
     types.ts ............. tipos das tabelas
     dice.ts .............. interpretador e sorteio das expressões de dados
     diceAnim.ts .......... converte o detalhe da rolagem em notação para a animação
@@ -494,6 +533,7 @@ src/
   hooks/
     useTable.ts .......... lê uma tabela e relê a cada mudança vinda do Realtime
     useSession.ts ........ sessão de login do mestre
+    useMusic.ts .......... música: playlist, estado, relógio do servidor, downloads, motor e comandos do mestre
     useSpellEffects.ts ... projéteis de habilidades em andamento, enviados a todos pelo Broadcast do Realtime
   components/
     Home.tsx ............. escolha de personagem e login do mestre
@@ -509,6 +549,9 @@ src/
     GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab (com SheetEditor)
     PlayerPanel.tsx ...... aba Personagem do jogador: imagem e tamanho do token, ficha (reusa SheetEditor)
     VitalsPanel.tsx ...... PV e PM atuais e temporários na aba Mesa, com o máximo da ficha ao lado
+    MusicPlayer.tsx ...... player fixo no topo do painel: completo (mestre) ou só volume (jogador)
+    MusicTab.tsx ......... aba Música do mestre: envio, playlist, repetição, aleatório, crossfade
+    MusicLoader.tsx ...... tela cheia de download das músicas ao entrar
     Section.tsx .......... seção recolhível do painel
     Avatar.tsx ........... miniatura de personagem/NPC
 supabase/migrations/ ..... SQL do banco
@@ -530,6 +573,7 @@ e desfaz relendo o banco se der erro.
 | `rpg.sections` | seções recolhidas |
 | `rpg.diceAnim` | animação 3D ligada/desligada |
 | `rpg.diceMode` | modo da seção Dados: teste de perícia/atributo ou rolagem comum |
+| `rpg.volume` | volume da música neste navegador (0 a 1) |
 | `rpg.areaTool` | tamanho de cada forma de área, unidade (metros/quadrados) e cor escolhida |
 
 ## 6. Configuração e ambiente

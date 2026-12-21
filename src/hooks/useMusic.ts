@@ -1,0 +1,413 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { MUSIC_BUCKET, MUSIC_MAX_BYTES, musicContentType, supabase, uploadMusic } from '../lib/supabase'
+import type { MusicState, RepeatMode, Track } from '../lib/types'
+import { downloadTrack, getBlobUrl, listCached, peekBlobUrl, pruneCache, putFile, requestPersist } from '../lib/musicCache'
+import { MusicEngine } from '../lib/musicEngine'
+import { useTable } from './useTable'
+
+const VOLUME_KEY = 'rpg.volume'
+
+/**
+ * checking: ainda vendo o que falta baixar · blocking: tela de carregamento aberta ·
+ * open: dentro da mesa, com som · skipped: entrou sem música.
+ */
+type Gate = 'checking' | 'blocking' | 'open' | 'skipped'
+
+export type Download = { count: number; done: number; loaded: number; total: number; name: string | null }
+export type UploadStatus = { current: number; total: number; name: string; errors: string[] }
+
+function readVolume() {
+  const v = Number(localStorage.getItem(VOLUME_KEY))
+  return localStorage.getItem(VOLUME_KEY) !== null && v >= 0 && v <= 1 ? v : 0.7
+}
+
+/** Próxima faixa da playlist. `auto` = terminou sozinha; no fim sem repetição, só o automático para. */
+function pickNext(list: Track[], currentId: string | null, repeat: RepeatMode, shuffle: boolean, auto: boolean): string | null {
+  if (!list.length) return null
+  if (auto && repeat === 'faixa' && currentId) return currentId
+  const idx = list.findIndex((t) => t.id === currentId)
+  if (shuffle && repeat === 'playlist' && list.length > 1) {
+    const others = list.filter((t) => t.id !== currentId)
+    return others[Math.floor(Math.random() * others.length)].id
+  }
+  if (idx === -1) return list[0].id
+  if (idx + 1 < list.length) return list[idx + 1].id
+  return auto && repeat === 'nenhum' ? null : list[0].id
+}
+
+/**
+ * Música sincronizada: lê a playlist e o estado do player (Realtime), guarda as faixas no navegador,
+ * toca a cópia local acompanhando o relógio do servidor e, no navegador do mestre, avança as faixas.
+ */
+export function useMusic(isGm: boolean) {
+  const tracksT = useTable<Track>('tracks', { order: ['sort', true] })
+  const stateT = useTable<MusicState>('music_state', { order: ['id', true] })
+  const tracks = tracksT.rows
+  const state = stateT.rows[0] ?? null
+  const { setRows: setStateRows, reload: reloadState } = stateT
+
+  const tracksRef = useRef(tracks)
+  const stateRef = useRef(state)
+  useEffect(() => {
+    tracksRef.current = tracks
+    stateRef.current = state
+  })
+
+  // --- Relógio: diferença entre o relógio deste computador e o do servidor ---------------------
+  const offsetRef = useRef(0)
+  const [clockReady, setClockReady] = useState(false)
+  useEffect(() => {
+    let dead = false
+    async function measure() {
+      let best: { rtt: number; off: number } | null = null
+      for (let i = 0; i < 5; i++) {
+        const t0 = Date.now()
+        const { data, error } = await supabase.rpc('server_now')
+        const t1 = Date.now()
+        if (error || !data) continue
+        const rtt = t1 - t0
+        if (!best || rtt < best.rtt) best = { rtt, off: Date.parse(data as string) - (t0 + t1) / 2 }
+      }
+      if (dead) return
+      if (best) offsetRef.current = best.off
+      setClockReady(true)
+    }
+    measure()
+    const t = window.setInterval(measure, 5 * 60 * 1000)
+    return () => {
+      dead = true
+      window.clearInterval(t)
+    }
+  }, [])
+  const serverNow = useCallback(() => Date.now() + offsetRef.current, [])
+
+  /** Posição esperada agora (segundos), pelo estado e pelo relógio do servidor. */
+  const getExpected = useCallback(() => {
+    const s = stateRef.current
+    if (!s) return 0
+    if (s.status === 'playing' && s.started_at) return s.position + (serverNow() - Date.parse(s.started_at)) / 1000
+    return s.position
+  }, [serverNow])
+
+  // --- Cópia local das faixas ------------------------------------------------------------------
+  const [cached, setCached] = useState<Set<string>>(new Set())
+  const [cacheChecked, setCacheChecked] = useState(false)
+  const [failed, setFailed] = useState<Set<string>>(new Set())
+  const [gate, setGate] = useState<Gate>('checking')
+  const [dl, setDl] = useState<Download | null>(null)
+  const cachedRef = useRef(cached)
+  const failedRef = useRef(failed)
+  const running = useRef(false)
+  const alive = useRef(true)
+  useEffect(() => {
+    cachedRef.current = cached
+    failedRef.current = failed
+  })
+
+  useEffect(() => {
+    listCached().then((s) => {
+      setCached(s)
+      setCacheChecked(true)
+    })
+    requestPersist()
+  }, [])
+
+  const loaded = !tracksT.loading && !stateT.loading && cacheChecked
+
+  // Primeira checagem: se falta alguma faixa, abre a tela de carregamento.
+  useEffect(() => {
+    if (gate !== 'checking' || !loaded) return
+    setGate(tracks.some((t) => !cached.has(t.url)) ? 'blocking' : 'open')
+  }, [gate, loaded, tracks, cached])
+
+  // Faixas que saíram da playlist saem do navegador. Só roda com a leitura do banco confirmada
+  // (a linha do player existe), para uma falha de rede não apagar tudo.
+  useEffect(() => {
+    if (!loaded || !stateT.rows.length) return
+    const valid = new Set(tracks.map((t) => t.url))
+    pruneCache(valid).then(() => setCached((prev) => (prev.size && [...prev].some((u) => !valid.has(u)) ? new Set([...prev].filter((u) => valid.has(u))) : prev)))
+  }, [loaded, tracks, stateT.rows.length])
+
+  // Baixa o que falta, uma faixa por vez (na tela de carregamento ou, depois, em segundo plano).
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  useEffect(() => {
+    if ((gate !== 'blocking' && gate !== 'open') || running.current) return
+    const pending = () => tracksRef.current.filter((t) => !cachedRef.current.has(t.url) && !failedRef.current.has(t.url))
+    if (!pending().length) {
+      setDl(null)
+      return
+    }
+    running.current = true
+    ;(async () => {
+      let done = 0
+      let doneBytes = 0
+      let lastEmit = 0
+      for (;;) {
+        const pend = pending()
+        if (!pend.length || !alive.current) break
+        const t = pend[0]
+        const total = doneBytes + pend.reduce((n, x) => n + x.size_bytes, 0)
+        const base = { count: done + pend.length, done, total, name: t.name }
+        setDl({ ...base, loaded: doneBytes })
+        try {
+          await downloadTrack(t.url, t.size_bytes, (l) => {
+            const now = performance.now()
+            if (now - lastEmit < 120) return
+            lastEmit = now
+            setDl({ ...base, loaded: doneBytes + l })
+          })
+          cachedRef.current = new Set(cachedRef.current).add(t.url)
+          setCached(cachedRef.current)
+          done++
+          doneBytes += t.size_bytes
+        } catch (e) {
+          console.error('[musica] download', t.name, e)
+          failedRef.current = new Set(failedRef.current).add(t.url)
+          setFailed(failedRef.current)
+        }
+      }
+      running.current = false
+      setDl(null)
+    })()
+  }, [gate, tracks, cached, failed])
+
+  // --- Player ----------------------------------------------------------------------------------
+  const [volume, setVolumeState] = useState(readVolume)
+  const [blocked, setBlocked] = useState(false)
+  const [blobTick, setBlobTick] = useState(0)
+  const engineRef = useRef<MusicEngine | null>(null)
+
+  useEffect(() => {
+    const e = new MusicEngine()
+    e.onBlocked = setBlocked
+    e.setVolume(readVolume())
+    engineRef.current = e
+    const unlock = () => e.retry()
+    window.addEventListener('pointerdown', unlock)
+    return () => {
+      window.removeEventListener('pointerdown', unlock)
+      e.destroy()
+      engineRef.current = null
+    }
+  }, [])
+
+  const setVolume = useCallback((v: number) => {
+    setVolumeState(v)
+    localStorage.setItem(VOLUME_KEY, String(v))
+    engineRef.current?.setVolume(v)
+  }, [])
+
+  const track = (state?.track_id && tracks.find((t) => t.id === state.track_id)) || null
+  const trackUrl = track?.url ?? null
+  const trackCached = trackUrl ? cached.has(trackUrl) : false
+
+  // Cria a Blob URL da faixa atual (lê do cache local) e avisa quando ficar pronta.
+  useEffect(() => {
+    if (trackUrl && trackCached && !peekBlobUrl(trackUrl)) getBlobUrl(trackUrl).then(() => setBlobTick((n) => n + 1))
+  }, [trackUrl, trackCached])
+
+  const enabled = gate === 'open' && clockReady
+  useEffect(() => {
+    const e = engineRef.current
+    if (!e) return
+    if (!enabled || !state || !track || state.status === 'stopped') {
+      e.stop()
+      return
+    }
+    e.sync({
+      trackId: track.id,
+      src: trackCached && trackUrl ? peekBlobUrl(trackUrl) : null,
+      playing: state.status === 'playing',
+      expected: getExpected,
+      crossfade: state.crossfade,
+      duration: track.duration,
+    })
+  }, [enabled, state, track, trackCached, trackUrl, blobTick, getExpected])
+
+  // --- Comandos do mestre ----------------------------------------------------------------------
+  const write = useCallback(
+    async (patch: Partial<MusicState>) => {
+      const full = { ...patch, updated_at: new Date(serverNow()).toISOString() }
+      setStateRows((rs) => rs.map((r) => ({ ...r, ...full })))
+      const { error } = await supabase.from('music_state').update(full).eq('id', 1)
+      if (error) {
+        alert(`Não foi possível controlar a música: ${error.message}`)
+        reloadState()
+      }
+    },
+    [serverNow, setStateRows, reloadState],
+  )
+  const nowIso = useCallback(() => new Date(serverNow()).toISOString(), [serverNow])
+
+  const playTrack = useCallback(
+    (id: string, position = 0) => write({ track_id: id, status: 'playing', position, started_at: nowIso() }),
+    [write, nowIso],
+  )
+  const pause = useCallback(() => {
+    const s = stateRef.current
+    const dur = tracksRef.current.find((t) => t.id === s?.track_id)?.duration ?? 0
+    return write({ status: 'paused', position: Math.max(0, Math.min(getExpected(), dur)), started_at: null })
+  }, [write, getExpected])
+  const resume = useCallback(() => {
+    const s = stateRef.current
+    if (!s) return
+    const dur = tracksRef.current.find((t) => t.id === s.track_id)?.duration ?? 0
+    if (s.status === 'paused' && s.track_id && s.position < dur) return write({ status: 'playing', started_at: nowIso() })
+    const id = s.track_id ?? tracksRef.current[0]?.id
+    if (id) return playTrack(id)
+  }, [write, nowIso, playTrack])
+  const togglePlay = useCallback(() => (stateRef.current?.status === 'playing' ? pause() : resume()), [pause, resume])
+  const seek = useCallback(
+    (seconds: number) => {
+      const s = stateRef.current
+      if (!s?.track_id) return
+      return write({ position: Math.max(0, seconds), started_at: s.status === 'playing' ? nowIso() : null })
+    },
+    [write, nowIso],
+  )
+  const next = useCallback(() => {
+    const s = stateRef.current
+    if (!s) return
+    const id = pickNext(tracksRef.current, s.track_id, s.repeat_mode, s.shuffle, false)
+    if (id) return playTrack(id)
+  }, [playTrack])
+  const prev = useCallback(() => {
+    const s = stateRef.current
+    const list = tracksRef.current
+    if (!s?.track_id || !list.length) return
+    if (getExpected() > 3) return playTrack(s.track_id)
+    const idx = list.findIndex((t) => t.id === s.track_id)
+    return playTrack(list[(idx - 1 + list.length) % list.length].id)
+  }, [playTrack, getExpected])
+  const setOptions = useCallback((patch: Partial<Pick<MusicState, 'repeat_mode' | 'shuffle' | 'crossfade'>>) => write(patch), [write])
+
+  // Avanço automático (só no navegador do mestre): começa a próxima faixa `crossfade` segundos antes
+  // do fim, para as duas se sobreporem em todos os navegadores.
+  const advanced = useRef<string | null>(null)
+  const nextPick = useRef<{ key: string; id: string | null } | null>(null)
+  useEffect(() => {
+    if (!isGm) return
+    const timer = window.setInterval(() => {
+      const s = stateRef.current
+      if (!s || s.status !== 'playing') return
+      const stop = () => write({ status: 'stopped', position: 0, started_at: null })
+      const list = tracksRef.current
+      const t = list.find((x) => x.id === s.track_id)
+      if (!t) {
+        const key = `sem-faixa:${s.updated_at}`
+        if (advanced.current !== key) {
+          advanced.current = key
+          stop() // a faixa tocando foi apagada
+        }
+        return
+      }
+      if (!t.duration) return
+      const key = `${t.id}:${s.started_at}`
+      if (advanced.current === key) return
+      if (nextPick.current?.key !== key) nextPick.current = { key, id: pickNext(list, t.id, s.repeat_mode, s.shuffle, true) }
+      const nextId = nextPick.current.id
+      const remaining = t.duration - getExpected()
+      const fade = nextId && nextId !== t.id ? Math.min(s.crossfade, t.duration / 2) : 0
+      if (remaining < -2) {
+        advanced.current = key
+        stop() // o mestre voltou depois do fim da faixa: não começa outra de surpresa
+      } else if (remaining <= fade + 0.05) {
+        advanced.current = key
+        if (nextId) playTrack(nextId)
+        else stop()
+      }
+    }, 100)
+    return () => window.clearInterval(timer)
+  }, [isGm, write, playTrack, getExpected])
+
+  // --- Envio de arquivos (mestre) --------------------------------------------------------------
+  const [uploading, setUploading] = useState<UploadStatus | null>(null)
+  const upload = useCallback(async (files: File[]) => {
+    const errors: string[] = []
+    let sort = Math.max(-1, ...tracksRef.current.map((t) => t.sort)) + 1
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i]
+      setUploading({ current: i + 1, total: files.length, name: file.name, errors })
+      try {
+        if (file.size > MUSIC_MAX_BYTES) throw new Error('maior que 50 MB')
+        const duration = await measureDuration(file)
+        const { url, path } = await uploadMusic(file)
+        await putFile(url, file, musicContentType(file)) // o mestre já tem o arquivo
+        const name = file.name.replace(/\.[^.]+$/, '')
+        const { error } = await supabase.from('tracks').insert({ name, url, path, duration, size_bytes: file.size, sort: sort++ })
+        if (error) {
+          await supabase.storage.from(MUSIC_BUCKET).remove([path])
+          throw error
+        }
+        setCached((prev) => new Set(prev).add(url))
+      } catch (e) {
+        errors.push(`${file.name}: ${(e as Error).message}`)
+      }
+    }
+    setUploading(errors.length ? { current: files.length, total: files.length, name: '', errors } : null)
+    tracksT.reload()
+  }, [tracksT])
+
+  return {
+    isGm,
+    tracks,
+    state,
+    track,
+    volume,
+    setVolume,
+    /** O navegador bloqueou o som até o usuário clicar. */
+    blocked,
+    unlock: () => engineRef.current?.retry(),
+    getExpected,
+    /** Tela de carregamento (só quando o gate está em blocking). */
+    loader: {
+      open: gate === 'blocking',
+      skipped: gate === 'skipped',
+      dl,
+      missing: tracks.filter((t) => !cached.has(t.url)).length,
+      failed: tracks.filter((t) => failed.has(t.url) && !cached.has(t.url)).length,
+      enter: () => setGate('open'),
+      skip: () => setGate('skipped'),
+      enable: () => setGate('open'),
+      retry: () => setFailed(new Set()),
+    },
+    cached,
+    uploading,
+    dismissUpload: () => setUploading(null),
+    upload,
+    playTrack,
+    togglePlay,
+    seek,
+    next,
+    prev,
+    setOptions,
+  }
+}
+
+export type Music = ReturnType<typeof useMusic>
+
+/** Descobre a duração (segundos) lendo só os metadados do arquivo. */
+function measureDuration(file: File): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const audio = new Audio()
+    const done = () => URL.revokeObjectURL(url)
+    audio.preload = 'metadata'
+    audio.onloadedmetadata = () => {
+      const d = audio.duration
+      done()
+      if (Number.isFinite(d) && d > 0) resolve(d)
+      else reject(new Error('não foi possível ler a duração'))
+    }
+    audio.onerror = () => {
+      done()
+      reject(new Error('arquivo de áudio inválido'))
+    }
+    audio.src = url
+  })
+}

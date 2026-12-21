@@ -12,11 +12,15 @@ import { DiceOverlay } from './DiceOverlay'
 import { HabilidadesPanel } from './HabilidadesPanel'
 import { PlayerPanel } from './PlayerPanel'
 import { VitalsPanel } from './VitalsPanel'
+import { MusicLoader } from './MusicLoader'
+import { MusicPlayer } from './MusicPlayer'
+import { MusicTab } from './MusicTab'
+import { useMusic } from '../hooks/useMusic'
 import { useSpellEffects } from '../hooks/useSpellEffects'
 import type { HabilidadeUse } from '../lib/habilidades'
 
 type Props = { me: Me; onLeave: () => void }
-type Tab = 'mesa' | 'habilidades' | 'personagem' | 'sessoes' | 'cena' | 'npcs' | 'personagens'
+type Tab = 'mesa' | 'habilidades' | 'personagem' | 'sessoes' | 'cena' | 'npcs' | 'personagens' | 'musica'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'mesa', label: 'Mesa' },
@@ -25,6 +29,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'cena', label: 'Cena' },
   { id: 'npcs', label: 'NPCs' },
   { id: 'personagens', label: 'Personagens' },
+  { id: 'musica', label: 'Música' },
 ]
 
 const PLAYER_TABS: { id: Tab; label: string }[] = [
@@ -44,6 +49,9 @@ export function Table({ me, onLeave }: Props) {
   const sessions = useTable<Session>('sessions', { order: ['sort', true], enabled: isGm })
   const npcs = useTable<Npc>('npcs', { order: ['name', true], enabled: isGm })
   const rolls = useTable<Roll>('rolls', { order: ['created_at', false], limit: 150 })
+
+  // Música geral da mesa (não depende da cena)
+  const music = useMusic(isGm)
 
   const activeScene = scenes.rows.find((s) => s.is_active) ?? null
 
@@ -237,6 +245,7 @@ export function Table({ me, onLeave }: Props) {
 
   return (
     <div className="table">
+      <MusicLoader music={music} />
       <main className={`map-area ${previewing ? 'previewing' : ''}`}>
         <DiceOverlay rolls={rolls.rows} characters={characters.rows} loaded={!rolls.loading} />
         {previewing && (
@@ -301,6 +310,8 @@ export function Table({ me, onLeave }: Props) {
             Sair
           </button>
         </header>
+
+        <MusicPlayer music={music} />
 
         {
           <nav className="tabs">
@@ -370,6 +381,7 @@ export function Table({ me, onLeave }: Props) {
             onGridChange={updateGrid}
           />
         )}
+        {isGm && tab === 'musica' && <MusicTab music={music} />}
         {isGm && tab === 'npcs' && <NpcsTab npcs={npcs.rows} />}
         {isGm && tab === 'personagens' && <CharactersTab characters={characters.rows} onUpdate={updateCharacter} />}
       </aside>

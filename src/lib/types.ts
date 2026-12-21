@@ -140,3 +140,33 @@ export type SceneImage = {
   height: number
   created_at: string
 }
+
+/** Faixa da playlist de música (geral, sem ligação com cena). */
+export type Track = {
+  id: string
+  name: string
+  url: string
+  /** Caminho no bucket `musicas`. */
+  path: string
+  /** Segundos, medidos no navegador do mestre ao enviar. */
+  duration: number
+  size_bytes: number
+  sort: number
+  created_at: string
+}
+
+export type MusicStatus = 'playing' | 'paused' | 'stopped'
+export type RepeatMode = 'playlist' | 'faixa' | 'nenhum'
+
+/** Linha única (id = 1) com o que está tocando. Tocando: posição = position + (agora do servidor - started_at). */
+export type MusicState = {
+  id: number
+  track_id: string | null
+  status: MusicStatus
+  position: number
+  started_at: string | null
+  repeat_mode: RepeatMode
+  shuffle: boolean
+  crossfade: number
+  updated_at: string
+}
