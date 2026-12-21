@@ -19,6 +19,7 @@ import {
 } from '../lib/habilidades'
 import { useTable } from '../hooks/useTable'
 import type { AreaKind, Character } from '../lib/types'
+import { available, spend } from '../lib/vitals'
 import { Section } from './Section'
 
 type Props = {
@@ -115,7 +116,7 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onArea, 
     const quem = isGm ? `${character.name} tem` : 'você tem'
     if (uso.custo > 0) {
       if (character.mp === null) return setError('Preencha o PM atual (em PV e PM, na aba Mesa) antes de usar uma habilidade que gasta PM.')
-      if (character.mp < uso.custo) return setError(`PM insuficiente: ${uso.nomes.length ? 'com as melhorias, ' : ''}a habilidade custa ${uso.custo} PM e ${quem} ${character.mp}.`)
+      if (pmTotal(character) < uso.custo) return setError(`PM insuficiente: ${uso.nomes.length ? 'com as melhorias, ' : ''}a habilidade custa ${uso.custo} PM e ${quem} ${pmTexto(character)}.`)
     }
     let result = null
     if (uso.expression) {
@@ -126,7 +127,10 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onArea, 
       }
     }
     setChoosing(null)
-    if (uso.custo > 0 && character.mp !== null) onUpdateCharacter(character.id, { mp: character.mp - uso.custo })
+    if (uso.custo > 0 && character.mp !== null) {
+      const pago = spend({ value: character.mp, temp: character.mp_temp ?? 0 }, uso.custo)
+      onUpdateCharacter(character.id, { mp: pago.value, mp_temp: pago.temp })
+    }
     if (result && uso.expression) {
       const parts = [h.name, ...uso.nomes]
       if (uso.custo > 0) parts.push(`gastou ${uso.custo} PM`)
@@ -182,7 +186,7 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onArea, 
       <ul className="spell-list hab-list">
         {habilidades.map((h) => {
           const area = areaTexto(h)
-          const semPm = h.mp_cost > 0 && (character.mp === null || character.mp < h.mp_cost)
+          const semPm = h.mp_cost > 0 && (character.mp === null || pmTotal(character) < h.mp_cost)
           const custo = [h.expression && <code key="e">{h.expression}</code>, h.mp_cost > 0 && `${h.mp_cost} PM`].filter(Boolean)
           const mels = melhoriasDe(h)
           const aberta = choosing?.id === h.id
@@ -247,7 +251,8 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onArea, 
                 <MelhoriasChooser
                   habilidade={h}
                   qtd={choosing.qtd}
-                  pm={character.mp}
+                  pm={character.mp === null ? null : pmTotal(character)}
+                  pmTexto={pmTexto(character)}
                   onChange={(qtd) => setChoosing({ id: h.id, qtd })}
                   onUse={() => use(h, choosing.qtd)}
                 />
@@ -287,6 +292,18 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onArea, 
 }
 
 /** Primeiro quadro da imagem da área, como miniatura. */
+/** PM que dá para gastar: atual + temporário. */
+function pmTotal(c: Character): number {
+  return available({ value: c.mp, temp: c.mp_temp ?? 0 }) ?? 0
+}
+
+/** PM para mostrar nos avisos, ex.: "3 (+2 temporários)". */
+function pmTexto(c: Character): string {
+  if (c.mp === null) return '?'
+  const t = c.mp_temp ?? 0
+  return t > 0 ? `${c.mp} (+${t} temporário${t === 1 ? '' : 's'})` : String(c.mp)
+}
+
 function SpriteThumb({ url, frames }: { url: string; frames: number }) {
   return (
     <span
@@ -514,12 +531,14 @@ function MelhoriasChooser({
   habilidade: h,
   qtd,
   pm,
+  pmTexto,
   onChange,
   onUse,
 }: {
   habilidade: Habilidade
   qtd: number[]
   pm: number | null
+  pmTexto: string
   onChange: (qtd: number[]) => void
   onUse: () => void
 }) {
@@ -563,7 +582,7 @@ function MelhoriasChooser({
               · <code>{uso.expression}</code>
             </>
           )}
-          {falta && <span className="muted"> · PM atual: {pm ?? '?'}</span>}
+          {falta && <span className="muted"> · PM atual: {pmTexto}</span>}
         </span>
         <button type="button" className="small primary" onClick={onUse}>
           Usar

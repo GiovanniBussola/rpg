@@ -9,6 +9,8 @@
   --accent-2: #e8b04a;
   --hp: #c8102e;
   --mp: #2f6fde;
+  --hp-temp: #2fae4e;
+  --mp-temp: #8b45d6;
   color-scheme: dark;
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
   font-size: 14px;
@@ -259,7 +261,7 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
 .vitals { display: flex; flex-direction: column; gap: 6px; }
 .vitals-list .vitals + .vitals { padding-top: 10px; border-top: 1px solid var(--border); }
 .vitals-name { display: flex; align-items: center; gap: 6px; font-weight: 600; }
-.vital { display: grid; grid-template-columns: 28px 1fr 64px; gap: 8px; align-items: center; }
+.vital { display: grid; grid-template-columns: 28px 1fr 64px 56px; gap: 8px; align-items: center; }
 .vital-label { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; }
 .vital.hp .vital-label { color: #ff6b7d; }
 .vital.mp .vital-label { color: #7fa8ff; }
@@ -267,6 +269,12 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
 .vital-bar .fill { position: absolute; inset: 0 auto 0 0; opacity: 0.55; transition: width 0.2s; }
 .vital.hp .fill { background: var(--hp); }
 .vital.mp .fill { background: var(--mp); }
+.vital.hp .fill.temp { background: var(--hp-temp); }
+.vital.mp .fill.temp { background: var(--mp-temp); }
+.vital-temp { display: flex; align-items: center; gap: 2px; font-weight: 700; }
+.vital.hp .vital-temp { color: #5fd47c; }
+.vital.mp .vital-temp { color: #b58cf0; }
+.vital-temp input { width: 100%; min-width: 0; height: 32px; padding: 0 4px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; border-color: currentColor; color: inherit; }
 .vital-bar input { position: relative; width: 100%; height: 100%; border: none; border-radius: 0; background: transparent; text-align: center; font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
 .vital-bar input:focus { outline: 2px solid var(--accent-2); outline-offset: -2px; }
 .vital-max { font-size: 1.05rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }

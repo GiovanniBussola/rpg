@@ -11,6 +11,9 @@ export type Character = {
   /** PV e PM máximos, informados na ficha (como na ficha física). */
   hp_max: number | null
   mp_max: number | null
+  /** PV e PM temporários: não contam para o máximo e são gastos antes do atual. 0 = nenhum. */
+  hp_temp: number
+  mp_temp: number
   /** Ficha mínima para testes (valores totais informados pelo mestre). */
   sheet: Sheet
   sort: number

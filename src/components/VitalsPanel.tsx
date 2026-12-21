@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
 import type { Character } from '../lib/types'
+import { applyLoss, type Pool } from '../lib/vitals'
 import { Avatar } from './Avatar'
 import { Section } from './Section'
 
@@ -11,7 +12,7 @@ type Props = {
   onUpdate: (id: string, patch: Partial<Character>) => void
 }
 
-/** PV e PM atuais na aba Mesa, com o máximo da ficha ao lado para lembrar. */
+/** PV e PM atuais e temporários na aba Mesa, com o máximo da ficha ao lado para lembrar. */
 export function VitalsPanel({ characters, showNames, onUpdate }: Props) {
   if (characters.length === 0) return null
   return (
@@ -25,8 +26,20 @@ export function VitalsPanel({ characters, showNames, onUpdate }: Props) {
                 <span>{c.name}</span>
               </div>
             )}
-            <Vital kind="hp" label="PV" value={c.hp} max={c.hp_max} onChange={(hp) => onUpdate(c.id, { hp })} />
-            <Vital kind="mp" label="PM" value={c.mp} max={c.mp_max} onChange={(mp) => onUpdate(c.id, { mp })} />
+            <Vital
+              kind="hp"
+              label="PV"
+              pool={{ value: c.hp, temp: c.hp_temp ?? 0 }}
+              max={c.hp_max}
+              onChange={(p) => onUpdate(c.id, { hp: p.value, hp_temp: p.temp })}
+            />
+            <Vital
+              kind="mp"
+              label="PM"
+              pool={{ value: c.mp, temp: c.mp_temp ?? 0 }}
+              max={c.mp_max}
+              onChange={(p) => onUpdate(c.id, { mp: p.value, mp_temp: p.temp })}
+            />
           </div>
         ))}
       </div>
@@ -37,26 +50,78 @@ export function VitalsPanel({ characters, showNames, onUpdate }: Props) {
 type VitalProps = {
   kind: 'hp' | 'mp'
   label: string
-  value: number | null
+  pool: Pool
   max: number | null
-  onChange: (v: number | null) => void
+  onChange: (p: Pool) => void
 }
 
-/** Um valor atual editável (grava ao sair do campo ou com Enter) e o máximo ao lado. */
-function Vital({ kind, label, value, max, onChange }: VitalProps) {
+/**
+ * Uma linha de PV ou PM: barra única com o atual (vermelho/azul) e, emendado nele, o temporário
+ * (verde/roxo); o máximo da ficha; e o campo do temporário. Diminuir o atual gasta antes o temporário.
+ */
+function Vital({ kind, label, pool, max, onChange }: VitalProps) {
+  const { value, temp } = pool
+  // A barra vai até o máximo, ou até atual + temporário quando isso passa do máximo.
+  const base = Math.max(0, value ?? 0)
+  const total = max === null ? 0 : Math.max(max, base + temp)
+  const pct = total > 0 ? base / total : 0
+  const tempPct = total > 0 ? temp / total : 0
+  const tempLabel = `${label} temporário`
+
+  return (
+    <div className={`vital ${kind}`}>
+      <span className="vital-label">{label}</span>
+      <span className="vital-bar">
+        <span className="fill" style={{ width: `${pct * 100}%` }} />
+        {tempPct > 0 && <span className="fill temp" style={{ left: `${pct * 100}%`, width: `${tempPct * 100}%` }} />}
+        <NumberInput
+          value={value}
+          min={-9999}
+          ariaLabel={`${label} atual`}
+          title={temp > 0 ? `Perdas saem primeiro dos ${temp} ${tempLabel.toLowerCase()}s` : undefined}
+          onCommit={(v) => onChange(applyLoss(pool, v))}
+        />
+      </span>
+      <span className="vital-max" title={max === null ? 'Preencha o máximo na ficha' : `${label} máximo (da ficha)`}>
+        / {max ?? '?'}
+      </span>
+      <span className="vital-temp" title={`${tempLabel}: não conta para o máximo e é gasto primeiro`}>
+        <span aria-hidden>+</span>
+        <NumberInput
+          value={temp}
+          min={0}
+          emptyAs={0}
+          ariaLabel={tempLabel}
+          onCommit={(t) => onChange({ value, temp: t ?? 0 })}
+        />
+      </span>
+    </div>
+  )
+}
+
+type NumberInputProps = {
+  value: number | null
+  min: number
+  ariaLabel: string
+  title?: string
+  /** Valor gravado quando o campo é apagado (padrão: nulo). */
+  emptyAs?: number | null
+  onCommit: (v: number | null) => void
+}
+
+/** Campo numérico que grava ao sair ou com Enter; Esc desfaz; valor inválido volta ao salvo. */
+function NumberInput({ value, min, ariaLabel, title, emptyAs = null, onCommit }: NumberInputProps) {
   // Enquanto a pessoa digita, o campo mostra o texto dela; fora disso, o valor do banco.
   const [text, setText] = useState<string | null>(null)
   const shown = text ?? (value === null ? '' : String(value))
-  const pct = max && value !== null ? Math.max(0, Math.min(1, value / max)) : 0
 
   function commit() {
     if (text === null) return
     setText(null)
     const t = text.trim()
-    if (t === '') return value === null ? undefined : onChange(null)
-    const v = Number(t)
-    if (!Number.isInteger(v) || v < -9999 || v > 9999) return // inválido: volta ao valor salvo
-    if (v !== value) onChange(v)
+    const v = t === '' ? emptyAs : Number(t)
+    if (v !== null && (!Number.isInteger(v) || v < min || v > 9999)) return
+    if (v !== value) onCommit(v)
   }
 
   function onKey(e: KeyboardEvent<HTMLInputElement>) {
@@ -69,25 +134,18 @@ function Vital({ kind, label, value, max, onChange }: VitalProps) {
   }
 
   return (
-    <label className={`vital ${kind}`}>
-      <span className="vital-label">{label}</span>
-      <span className="vital-bar">
-        <span className="fill" style={{ width: `${pct * 100}%` }} />
-        <input
-          type="number"
-          step={1}
-          value={shown}
-          placeholder="–"
-          aria-label={`${label} atual`}
-          onChange={(e) => setText(e.target.value)}
-          onFocus={(e) => e.target.select()}
-          onBlur={commit}
-          onKeyDown={onKey}
-        />
-      </span>
-      <span className="vital-max" title={max === null ? 'Preencha o máximo na ficha' : `${label} máximo (da ficha)`}>
-        / {max ?? '?'}
-      </span>
-    </label>
+    <input
+      type="number"
+      step={1}
+      min={min}
+      value={shown}
+      placeholder="–"
+      aria-label={ariaLabel}
+      title={title}
+      onChange={(e) => setText(e.target.value)}
+      onFocus={(e) => e.target.select()}
+      onBlur={commit}
+      onKeyDown={onKey}
+    />
   )
 }

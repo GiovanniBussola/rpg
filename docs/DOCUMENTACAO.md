@@ -219,7 +219,14 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
   - Os **atuais** ficam na aba **Mesa** (`src/components/VitalsPanel.tsx`), num campo com o máximo ao lado
     (ex.: `12 / 20`) e uma barra que mostra a proporção. Gravam ao sair do campo ou com Enter; Esc desfaz.
     Aceitam negativos (de -9999 a 9999), porque em Tormenta20 o PV pode ficar abaixo de 0.
-    O atual não é limitado pelo máximo (PV temporário, por exemplo). Sem máximo preenchido aparece `/ ?`.
+    O atual não é limitado pelo máximo. Sem máximo preenchido aparece `/ ?`.
+  - **PV e PM temporários** (colunas `hp_temp`/`mp_temp`, inteiros de 0 a 9999, 0 = nenhum): pontos a mais que não
+    contam para o máximo (ex.: 100 de PV e mais 50 temporários). Ficam num campo `+` ao lado do máximo, na aba Mesa.
+    A barra é uma só: o atual (vermelho/azul) e, emendado nele, o temporário (verde no PV, roxo no PM). A barra vai até
+    o máximo, ou até atual + temporário quando isso passa do máximo.
+  - **Perdas saem primeiro dos temporários** (`src/lib/vitals.ts`): ao digitar um atual menor, a diferença é tirada antes
+    do temporário e só o que sobra diminui o atual (100 de PV + 50 temp., digitar 80 deixa 100 + 30). Ganhos vão para o
+    atual. O gasto de PM das habilidades segue a mesma regra, e o PM disponível para usar é atual + temporário.
   - O jogador vê e edita só o próprio personagem; o mestre vê e edita todos, com nome e imagem.
   - Todos recebem as mudanças ao vivo pelo Realtime da tabela `characters`.
 
@@ -387,8 +394,8 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   O custo total é o da habilidade mais o de cada melhoria × vezes. Os dados das melhorias são somados aos da habilidade;
   dados simples iguais repetidos viram um grupo só (`2d6` duas vezes = `4d6`, então `6d6` + 2× `2d6` rola `6d6+4d6`).
   O rótulo da rolagem lista as melhorias (ex.: `Bola de Fogo · +2d6 de dano ×2 · gastou 7 PM`).
-- **Usar**: confere o PM atual (precisa estar preenchido e ser pelo menos o custo; senão mostra o aviso e não faz nada),
-  debita o custo, e, se houver dados, rola e grava uma rolagem pública com o rótulo `<nome> · gastou <N> PM`, que aparece
+- **Usar**: confere o PM atual (precisa estar preenchido e, somado ao PM temporário, ser pelo menos o custo; senão mostra
+  o aviso e não faz nada), debita o custo (primeiro do PM temporário), e, se houver dados, rola e grava uma rolagem pública com o rótulo `<nome> · gastou <N> PM`, que aparece
   no histórico e na animação como qualquer rolagem. Se houver área e um mapa de batalha na tela, a ferramenta de área abre
   com a forma e o tamanho da habilidade (dá para mudar na barra antes de colocar); a pré-visualização já mostra a cor e a
   imagem. Vale **um clique**: depois de colocar, a ferramenta fecha. Esc ou escolher outra forma na barra desiste.
@@ -445,8 +452,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0011_combos_sem_senha.sql` | remove a senha dos combos (`combo_senhas` e funções `combos_*`), `anon` acessa `combos`, Realtime |
 | `0012_habilidades.sql` | `combos` vira `habilidades` (sem `spell_id`; descrição, cor, imagem da área, modo, quadros e projétil), `areas.sprite_mode`/`sprite_frames`, upload em `jogadores/habilidades/`, Bola de Fogo e Consagrar viram habilidades |
 | `0013_melhorias.sql` | `habilidades.melhorias` (lista de melhorias: nome, custo em PM, dados, repetível) |
+| `0014_temporarios.sql` | `characters.hp_temp` e `mp_temp` (PV/PM temporários, 0 a 9999), `anon` altera |
 
-Para mudar o banco, **crie um arquivo novo** (`0014_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0015_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 
@@ -482,6 +490,7 @@ src/
     sheet.ts ............. ficha para testes: listas de atributos e perícias, testes preenchidos
     habilidades.ts ....... tipo Habilidade, validação, textos e o que vai para o mapa ao usar
     sprites.ts ........... padrão das folhas (projétil de 9 quadros, faixa da imagem de área)
+    vitals.ts ............ PV/PM temporários: perdas e gastos saem primeiro do temporário
   hooks/
     useTable.ts .......... lê uma tabela e relê a cada mudança vinda do Realtime
     useSession.ts ........ sessão de login do mestre
@@ -499,7 +508,7 @@ src/
     DiceOverlay.tsx ...... animação 3D sobre o mapa
     GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab (com SheetEditor)
     PlayerPanel.tsx ...... aba Personagem do jogador: imagem e tamanho do token, ficha (reusa SheetEditor)
-    VitalsPanel.tsx ...... PV e PM atuais na aba Mesa, com o máximo da ficha ao lado
+    VitalsPanel.tsx ...... PV e PM atuais e temporários na aba Mesa, com o máximo da ficha ao lado
     Section.tsx .......... seção recolhível do painel
     Avatar.tsx ........... miniatura de personagem/NPC
 supabase/migrations/ ..... SQL do banco
