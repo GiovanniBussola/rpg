@@ -379,6 +379,12 @@ function freeSpots(scene: Scene, tokens: Token[], count: number, size: number) {
   return out
 }
 
+// Número de um token de NPC pelo rótulo: "Troll" = 1, "Troll - 3" (ou o antigo "Troll 3") = 3.
+function npcNumber(label: string | null, name: string): number {
+  const m = label?.startsWith(name) ? /^ (?:- )?(\d+)$/.exec(label.slice(name.length)) : null
+  return m ? Number(m[1]) : 1
+}
+
 function TokensSection(props: {
   scene: Scene
   tokens: Token[]
@@ -404,13 +410,13 @@ function TokensSection(props: {
   }
 
   async function placeNpc(npc: Npc, n: number) {
-    const existing = tokens.filter((t) => t.npc_id === npc.id).length
-    const numbered = existing + n > 1
+    // Continua do maior número na cena (tirar o 1 não renumera os outros); sem nenhum na cena, recomeça.
+    const last = Math.max(0, ...tokens.filter((t) => t.npc_id === npc.id).map((t) => npcNumber(t.label, npc.name)))
     const spots = freeSpots(scene, tokens, n, npc.size)
     const rows = spots.map((spot, i) => ({
       scene_id: scene.id,
       npc_id: npc.id,
-      label: numbered ? `${npc.name} ${existing + i + 1}` : npc.name,
+      label: last + i === 0 ? npc.name : `${npc.name} - ${last + i + 1}`,
       color: npc.color,
       image_url: npc.image_url,
       size: npc.size,

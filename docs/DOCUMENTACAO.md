@@ -282,8 +282,10 @@ Aba **Sessões** (`SessionsTab`). Tabelas `sessions` e `scenes`.
 **Colocar tokens** (aba **Cena**, `SceneTab`)
 - Botões "+ Nome" colocam os personagens que ainda não estão na cena (cada personagem uma vez por cena).
 - Para NPCs: escolher o NPC, a quantidade (1 a 30) e clicar em "Colocar".
-- Numeração: se houver mais de um token do mesmo NPC na cena, eles recebem números em sequência
-  (Capanga 1, Capanga 2…), continuando a partir dos que já existem.
+- Numeração: o primeiro token de um NPC na cena fica só com o nome (Troll); os seguintes recebem " - 2", " - 3"…
+  (Troll - 2, Troll - 3), continuando do maior número que está na cena. Tirar um token não renumera os outros
+  (tirando o Troll, o Troll - 2 continua Troll - 2 e o próximo será Troll - 3). A numeração só recomeça quando
+  não sobra nenhum token daquele NPC na cena.
 - Posição inicial: as próximas casas livres do grid, da esquerda para a direita (12 colunas), de cima para baixo,
   começando na coluna 1, linha 1. NPCs maiores pulam casas conforme o tamanho.
 - ⧉ duplica um token de NPC (segue a numeração); ✕ tira o token da cena; "Tirar todos os NPCs" remove todos os
