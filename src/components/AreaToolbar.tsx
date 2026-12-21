@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { KIND_LABEL, MAX_SQUARES, SQUARE_M, formatMeters, metersToSquares } from '../lib/areas'
 import type { AreaKind } from '../lib/types'
 
@@ -19,6 +19,8 @@ type Props = {
   color: string
   myColor: string
   onColor: (color: string | null) => void
+  /** Conteúdo extra no fim da barra (ex.: imagens livres do mestre). */
+  extra?: ReactNode
 }
 
 // Cores rápidas para as áreas (fogo, ácido, gelo, trevas, luz…).
@@ -86,6 +88,7 @@ export function AreaToolbar({
   color,
   myColor,
   onColor,
+  extra,
 }: Props) {
   const shown = unit === 'm' ? size * SQUARE_M : size
   const shownText = String(shown).replace('.', ',')
@@ -190,6 +193,7 @@ export function AreaToolbar({
           <div className="muted area-help">Botão direito numa área apaga ela.</div>
         </div>
       )}
+      {extra}
     </div>
   )
 }

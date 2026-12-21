@@ -114,3 +114,12 @@ export function areaCells(a: AreaShape): Cell[] {
   for (let k = 1; k <= count; k++) out.push([a.gx + k * ux, a.gy + k * uy])
   return out
 }
+
+/** Centro da área em coordenadas do grid (fracionárias): a interseção da esfera ou o meio das casas afetadas. */
+export function areaCenter(a: AreaShape): { c: number; r: number } {
+  if (a.kind === 'esfera') return { c: a.gx, r: a.gy }
+  const cells = areaCells(a)
+  const c = cells.reduce((s, [x]) => s + x, 0) / cells.length + 0.5
+  const r = cells.reduce((s, [, y]) => s + y, 0) / cells.length + 0.5
+  return { c, r }
+}

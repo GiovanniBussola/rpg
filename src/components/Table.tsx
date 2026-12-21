@@ -1,24 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { supabase } from '../lib/supabase'
-import type { Area, Character, Me, Npc, Roll, Scene, Session, Token } from '../lib/types'
+import { supabase, uploadImage } from '../lib/supabase'
+import type { Area, AreaKind, Character, Me, Npc, Roll, Scene, SceneImage, Session, Slide, SlideNote, Token } from '../lib/types'
 import type { AreaShape } from '../lib/areas'
 import { useTable } from '../hooks/useTable'
-import { MapView } from './MapView'
+import { MapView, type AreaRequest, type NewImage } from './MapView'
+import { PresentationView } from './PresentationView'
+import { SlideView } from './SlideView'
 import { DicePanel } from './DicePanel'
 import { CharactersTab, NpcsTab, SceneTab, SessionsTab } from './GmPanel'
 import { DiceOverlay } from './DiceOverlay'
-import { SpellsPanel } from './SpellsPanel'
+import { HabilidadesPanel } from './HabilidadesPanel'
 import { PlayerPanel } from './PlayerPanel'
 import { VitalsPanel } from './VitalsPanel'
 import { useSpellEffects } from '../hooks/useSpellEffects'
-import type { Spell } from '../lib/spells'
+import type { HabilidadeUse } from '../lib/habilidades'
 
 type Props = { me: Me; onLeave: () => void }
-type Tab = 'mesa' | 'magias' | 'personagem' | 'sessoes' | 'cena' | 'npcs' | 'personagens'
+type Tab = 'mesa' | 'habilidades' | 'personagem' | 'sessoes' | 'cena' | 'npcs' | 'personagens'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'mesa', label: 'Mesa' },
-  { id: 'magias', label: 'Magias' },
+  { id: 'habilidades', label: 'Habilidades' },
   { id: 'sessoes', label: 'Sessões' },
   { id: 'cena', label: 'Cena' },
   { id: 'npcs', label: 'NPCs' },
@@ -27,7 +29,7 @@ const TABS: { id: Tab; label: string }[] = [
 
 const PLAYER_TABS: { id: Tab; label: string }[] = [
   { id: 'mesa', label: 'Mesa' },
-  { id: 'magias', label: 'Magias' },
+  { id: 'habilidades', label: 'Habilidades' },
   { id: 'personagem', label: 'Personagem' },
 ]
 
@@ -56,6 +58,28 @@ export function Table({ me, onLeave }: Props) {
 
   const tokens = useTable<Token>('tokens', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
   const areas = useTable<Area>('areas', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
+  const images = useTable<SceneImage>('scene_images', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
+
+  // Cena de apresentação: o mestre lê todos os slides e anotações; o jogador lê só o slide mostrado
+  // (o banco não entrega os outros). A consulta do jogador muda quando o slide mostrado muda.
+  const isPresentation = baseScene?.kind === 'apresentacao'
+  const slides = useTable<Slide>('slides', {
+    ...(isGm ? { eq: ['scene_id', baseScene?.id ?? ''] } : { eq: ['id', baseScene?.current_slide_id ?? ''] }),
+    order: ['sort', true],
+    enabled: isPresentation && (isGm || Boolean(baseScene?.current_slide_id)),
+  })
+  const slideNotes = useTable<SlideNote>('slide_notes', { order: ['slide_id', true], enabled: isGm && isPresentation })
+
+  async function showSlide(slideId: string | null) {
+    if (!baseScene) return
+    const sceneId = baseScene.id
+    scenes.setRows((rs) => rs.map((s) => (s.id === sceneId ? { ...s, current_slide_id: slideId } : s)))
+    const { error } = await supabase.from('scenes').update({ current_slide_id: slideId }).eq('id', sceneId)
+    if (error) {
+      alert(`Não foi possível mostrar o slide: ${error.message}`)
+      scenes.reload()
+    }
+  }
 
   const [tab, setTab] = useState<Tab>('mesa')
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null)
@@ -113,38 +137,37 @@ export function Table({ me, onLeave }: Props) {
     }
   }
 
-  // Magias: quem lança é o token do personagem do jogador, ou o token selecionado pelo mestre.
-  const [spell, setSpell] = useState<Spell | null>(null)
-  const cancelSpell = useCallback(() => setSpell(null), [])
+  // Habilidades: a que tem área abre a ferramenta de área já com forma e tamanho (n muda a cada pedido).
+  // Com projétil, ele sai do token do personagem dono da habilidade na cena.
   const spellEffects = useSpellEffects(baseScene?.id ?? null)
-  const casterToken = isGm
-    ? (tokens.rows.find((t) => t.id === selectedTokenId) ?? null)
-    : (tokens.rows.find((t) => t.character_id === myCharacterId) ?? null)
-  const casterCharacter = casterToken?.character_id ? characters.rows.find((c) => c.id === casterToken.character_id) : null
-  const casterName = casterToken ? (casterCharacter?.name ?? casterToken.label ?? 'Token') : null
+  const [areaRequest, setAreaRequest] = useState<AreaRequest | null>(null)
+  const requestArea = useCallback((kind: AreaKind, size: number, hab: HabilidadeUse | null) => {
+    setAreaRequest((r) => ({ kind, size, hab, n: (r?.n ?? 0) + 1 }))
+  }, [])
 
-  function castSpell(shape: AreaShape) {
-    if (!spell || !casterToken || !scene) return
-    const cell = Math.max(4, scene.grid_size)
-    const half = (cell * casterToken.size) / 2
-    const from = { x: casterToken.x + half, y: casterToken.y + half }
-    // A área vai ao banco já no lançamento, com id próprio; todas as telas a escondem até o projétil chegar.
-    const areaId = spell.areaSprite ? crypto.randomUUID() : null
-    spellEffects.cast({ spellId: spell.id, from, shape, color: spell.color, areaId })
-    if (areaId) placeArea(shape, spell.color, spell.areaSprite, areaId)
-    setSpell(null)
-  }
   const myColor = isGm ? '#c8102e' : (myCharacter?.color ?? '#e8b04a')
 
   // A área só vai para o banco no clique que a coloca; antes disso existe apenas na tela de quem posiciona.
-  async function placeArea(shape: AreaShape, color: string, sprite: string | null = null, id?: string) {
-    if (!baseScene) return
+  async function placeArea(shape: AreaShape, color: string, hab: HabilidadeUse | null) {
+    if (!baseScene || !scene) return
+    let id: string | undefined
+    const caster = hab?.projectileUrl ? tokens.rows.find((t) => t.character_id === hab.characterId) : undefined
+    if (hab?.projectileUrl && caster) {
+      // A área vai ao banco já no lançamento, com id próprio; todas as telas a escondem até o projétil chegar.
+      id = crypto.randomUUID()
+      const cell = Math.max(4, scene.grid_size)
+      const half = (cell * caster.size) / 2
+      const from = { x: caster.x + half, y: caster.y + half }
+      spellEffects.cast({ projectileUrl: hab.projectileUrl, from, shape, color, areaId: id })
+    }
     const row = {
       ...(id ? { id } : {}),
       ...shape,
       scene_id: baseScene.id,
       color,
-      sprite,
+      sprite: hab?.sprite?.url ?? null,
+      sprite_mode: hab?.sprite?.mode ?? 'quadrado',
+      sprite_frames: hab?.sprite?.frames ?? 1,
       author: isGm ? 'Mestre' : (myCharacter?.name ?? 'Jogador'),
       character_id: myCharacterId,
     }
@@ -166,6 +189,40 @@ export function Table({ me, onLeave }: Props) {
     }
   }
 
+  // Imagens livres (só o mestre): o arquivo vai para o Storage e a imagem aparece para todos pelo Realtime.
+  async function addImages(items: NewImage[]) {
+    if (!baseScene) return
+    const sceneId = baseScene.id
+    for (const { file, ...place } of items) {
+      try {
+        const url = await uploadImage(file, 'imagens')
+        const { data, error } = await supabase.from('scene_images').insert({ scene_id: sceneId, url, ...place }).select().single()
+        if (error) throw error
+        images.setRows((rs) => (rs.some((i) => i.id === data.id) ? rs : [...rs, data as SceneImage]))
+      } catch (e) {
+        alert(`Não foi possível pôr a imagem ${file.name}: ${(e as Error).message}`)
+      }
+    }
+  }
+
+  async function updateImage(id: string, patch: Partial<SceneImage>) {
+    images.setRows((rs) => rs.map((i) => (i.id === id ? { ...i, ...patch } : i)))
+    const { error } = await supabase.from('scene_images').update(patch).eq('id', id)
+    if (error) {
+      alert(`Não foi possível mexer na imagem: ${error.message}`)
+      images.reload()
+    }
+  }
+
+  async function deleteImage(id: string) {
+    images.setRows((rs) => rs.filter((i) => i.id !== id))
+    const { error } = await supabase.from('scene_images').delete().eq('id', id)
+    if (error) {
+      alert(`Não foi possível tirar a imagem: ${error.message}`)
+      images.reload()
+    }
+  }
+
   // Se o personagem do jogador foi apagado, volta para a escolha.
   useEffect(() => {
     if (myCharacterId && !characters.loading && !myCharacter) onLeave()
@@ -180,7 +237,7 @@ export function Table({ me, onLeave }: Props) {
 
   return (
     <div className="table">
-      <main className="map-area">
+      <main className={`map-area ${previewing ? 'previewing' : ''}`}>
         <DiceOverlay rolls={rolls.rows} characters={characters.rows} loaded={!rolls.loading} />
         {previewing && (
           <div className="preview-banner">
@@ -195,7 +252,15 @@ export function Table({ me, onLeave }: Props) {
             )}
           </div>
         )}
-        {scene ? (
+        {scene?.kind === 'apresentacao' ? (
+          isGm ? (
+            <PresentationView key={scene.id} scene={scene} slides={slides} notes={slideNotes} onShow={showSlide} />
+          ) : (
+            <div className="pres-player">
+              <SlideView slide={slides.rows.find((x) => x.id === scene.current_slide_id) ?? null} />
+            </div>
+          )
+        ) : scene ? (
           <MapView
             scene={scene}
             tokens={tokens.rows}
@@ -209,14 +274,15 @@ export function Table({ me, onLeave }: Props) {
             myColor={myColor}
             onPlaceArea={placeArea}
             onDeleteAreas={deleteAreas}
-            spell={spell}
-            hasCaster={casterToken !== null}
-            onCastSpell={castSpell}
-            onCancelSpell={cancelSpell}
             effects={spellEffects.effects}
             onEffectDone={spellEffects.done}
             onEffectLand={spellEffects.land}
             hiddenAreaIds={spellEffects.pendingAreaIds}
+            images={images.rows}
+            onAddImages={addImages}
+            onUpdateImage={updateImage}
+            onDeleteImage={deleteImage}
+            areaRequest={areaRequest}
           />
         ) : (
           <div className="center muted">
@@ -246,8 +312,15 @@ export function Table({ me, onLeave }: Props) {
           </nav>
         }
 
-        {tab === 'magias' && (
-          <SpellsPanel isGm={isGm} casterName={casterName} activeId={spell?.id ?? null} onChoose={setSpell} />
+        {tab === 'habilidades' && (
+          <HabilidadesPanel
+            isGm={isGm}
+            characters={isGm ? characters.rows : myCharacter ? [myCharacter] : []}
+            onUpdateCharacter={updateCharacter}
+            onArea={requestArea}
+            hasMap={Boolean(scene) && scene?.kind !== 'apresentacao'}
+            onSceneIds={tokens.rows.flatMap((t) => (t.character_id ? [t.character_id] : []))}
+          />
         )}
         {!isGm && tab === 'personagem' && myCharacter && (
           <PlayerPanel
@@ -257,14 +330,14 @@ export function Table({ me, onLeave }: Props) {
             onTokenSize={setMyTokenSize}
           />
         )}
-        {(tab === 'mesa' || (!isGm && tab !== 'magias' && tab !== 'personagem')) && (
+        {(tab === 'mesa' || (!isGm && tab !== 'habilidades' && tab !== 'personagem')) && (
           <VitalsPanel
             characters={isGm ? characters.rows : myCharacter ? [myCharacter] : []}
             showNames={isGm}
             onUpdate={updateCharacter}
           />
         )}
-        {(tab === 'mesa' || (!isGm && tab !== 'magias' && tab !== 'personagem')) && (
+        {(tab === 'mesa' || (!isGm && tab !== 'habilidades' && tab !== 'personagem')) && (
           <DicePanel
             rolls={rolls.rows}
             characters={characters.rows}
@@ -288,6 +361,8 @@ export function Table({ me, onLeave }: Props) {
           <SceneTab
             scene={scene}
             tokens={tokens.rows}
+            images={images.rows}
+            onDeleteImage={deleteImage}
             characters={characters.rows}
             npcs={npcs.rows}
             selectedId={selectedTokenId}

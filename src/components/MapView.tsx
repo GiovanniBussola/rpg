@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Arrow, Circle, Group, Image as KImage, Layer, Rect, Shape, Stage, Text } from 'react-konva'
+import { Arrow, Circle, Group, Image as KImage, Layer, Rect, Shape, Stage, Text, Transformer } from 'react-konva'
 import Konva from 'konva'
 import useImage from 'use-image'
-import type { Area, AreaKind, Character, Scene, Token } from '../lib/types'
-import { KIND_LABEL, areaCells, formatMeters, metersToSquares, SQUARE_M, sizeLabel, snapDir8, type AreaShape, type Cell } from '../lib/areas'
-import type { Spell } from '../lib/spells'
-import { AREA_SPRITES, type AreaSpriteId } from '../lib/sprites'
+import type { Area, AreaKind, Character, Scene, SceneImage, Token } from '../lib/types'
+import { KIND_LABEL, areaCells, formatMeters, SQUARE_M, sizeLabel, snapDir8, type AreaShape, type Cell } from '../lib/areas'
+import type { AreaSprite, HabilidadeUse } from '../lib/habilidades'
+import { AREA_FRAME_MS } from '../lib/sprites'
 import { SpellEffectNode } from './SpellEffectNode'
 import type { SpellEffect } from '../hooks/useSpellEffects'
 import { initials } from './Avatar'
@@ -26,19 +26,44 @@ type Props = {
   onMove: (id: string, x: number, y: number) => void
   areas: Area[]
   myColor: string
-  onPlaceArea: (shape: AreaShape, color: string) => void
+  /** Coloca a área. Com habilidade, a área sai com a imagem dela (e o projétil, se houver). */
+  onPlaceArea: (shape: AreaShape, color: string, hab: HabilidadeUse | null) => void
   onDeleteAreas: (ids: string[]) => void
-  /** Magia escolhida na aba Magias: mira com a área já configurada, só nesta tela. */
-  spell: Spell | null
-  /** Há um token de quem lança (o do jogador, ou o selecionado pelo mestre). */
-  hasCaster: boolean
-  onCastSpell: (shape: AreaShape) => void
-  onCancelSpell: () => void
   effects: SpellEffect[]
   onEffectDone: (id: string) => void
   onEffectLand: (id: string) => void
-  /** Áreas de magias cujo projétil ainda não chegou: já estão no banco, mas não aparecem. */
+  /** Áreas de habilidades cujo projétil ainda não chegou: já estão no banco, mas não aparecem. */
   hiddenAreaIds: string[]
+  /** Imagens livres (só informativas): todos veem, só o mestre mexe. */
+  images: SceneImage[]
+  onAddImages: (items: NewImage[]) => void
+  onUpdateImage: (id: string, patch: Partial<Pick<SceneImage, 'x' | 'y' | 'width' | 'height'>>) => void
+  onDeleteImage: (id: string) => void
+  /** Pedido para abrir a ferramenta de área já com forma e tamanho (habilidade com área). */
+  areaRequest?: AreaRequest | null
+}
+
+/** Abre a ferramenta de área com forma e tamanho; `n` muda a cada pedido. Com `hab`, a próxima área é da habilidade. */
+export type AreaRequest = { kind: AreaKind; size: number; n: number; hab: HabilidadeUse | null }
+
+/** Imagem escolhida pelo mestre, já com posição e tamanho no mapa; o envio fica com quem chama. */
+export type NewImage = { file: File; x: number; y: number; width: number; height: number }
+
+/** Lê largura e altura de um arquivo de imagem. */
+function imageSize(file: File): Promise<{ w: number; h: number }> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const img = new window.Image()
+    img.onload = () => {
+      resolve({ w: img.naturalWidth || 1, h: img.naturalHeight || 1 })
+      URL.revokeObjectURL(url)
+    }
+    img.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error(`Não foi possível ler a imagem ${file.name}.`))
+    }
+    img.src = url
+  })
 }
 
 // Tamanho inicial de cada forma, em quadrados (exemplos comuns do livro).
@@ -70,14 +95,15 @@ export function MapView({
   myColor,
   onPlaceArea,
   onDeleteAreas,
-  spell,
-  hasCaster,
-  onCastSpell,
-  onCancelSpell,
   effects,
   onEffectDone,
   onEffectLand,
   hiddenAreaIds,
+  images,
+  onAddImages,
+  onUpdateImage,
+  onDeleteImage,
+  areaRequest = null,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
@@ -88,10 +114,10 @@ export function MapView({
   const fittedKey = useRef('')
 
   // Ferramenta de área: tudo aqui é local até o clique que coloca a área.
-  const [toolState, setTool] = useState<AreaKind | null>(null)
-  // Com uma magia escolhida, a ferramenta de área fica de lado.
-  const tool = spell ? null : toolState
-  const aiming = tool !== null || spell !== null
+  const [tool, setTool] = useState<AreaKind | null>(null)
+  // Habilidade sendo usada: a próxima área colocada é dela (cor, imagem e projétil). Vale para um clique só.
+  const [hab, setHab] = useState<HabilidadeUse | null>(null)
+  const aiming = tool !== null
   const [prefs, setPrefs] = useState(loadToolPrefs)
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
   const [anchor, setAnchor] = useState<Cell | null>(null) // casa de origem do cone/linha
@@ -103,27 +129,85 @@ export function MapView({
     localStorage.setItem(TOOL_KEY, JSON.stringify(prefs))
   }, [prefs])
 
+  // Imagens livres: seleção local do mestre (para mover, redimensionar e apagar).
+  const [selectedImageId, setSelectedImageId] = useState<string | null>(null)
+  const selectedImage = isGm ? (images.find((i) => i.id === selectedImageId) ?? null) : null
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  /** Coloca as imagens com o centro no ponto dado (pixels do mapa), cabendo em ~40% da área visível. */
+  async function addImageFiles(files: File[], at?: { x: number; y: number }) {
+    const list = files.filter((f) => f.type.startsWith('image/'))
+    if (!list.length) return
+    const center = at ?? { x: (size.w / 2 - view.x) / view.scale, y: (size.h / 2 - view.y) / view.scale }
+    const maxSide = (Math.min(size.w, size.h) / view.scale) * 0.4
+    try {
+      const items: NewImage[] = []
+      for (const [i, file] of list.entries()) {
+        const { w, h } = await imageSize(file)
+        const k = Math.min(1, maxSide / Math.max(w, h))
+        const width = w * k
+        const height = h * k
+        const shift = (i * 24) / view.scale // várias de uma vez ficam em cascata
+        items.push({ file, width, height, x: center.x - width / 2 + shift, y: center.y - height / 2 + shift })
+      }
+      onAddImages(items)
+    } catch (e) {
+      alert((e as Error).message)
+    }
+  }
+
+  // Mestre: Delete apaga a imagem selecionada; Ctrl+V cola uma imagem no centro da tela.
+  useEffect(() => {
+    if (!isGm) return
+    const typing = (t: EventTarget | null) =>
+      t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
+    const onKey = (e: KeyboardEvent) => {
+      if (!selectedImageId || typing(e.target)) return
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault()
+        onDeleteImage(selectedImageId)
+        setSelectedImageId(null)
+      } else if (e.key === 'Escape') setSelectedImageId(null)
+    }
+    const onPaste = (e: ClipboardEvent) => {
+      if (typing(e.target)) return
+      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'))
+      if (!files.length) return
+      e.preventDefault()
+      addImageFiles(files)
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('paste', onPaste)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('paste', onPaste)
+    }
+  })
+
   function chooseTool(t: AreaKind | null) {
     setTool(t)
     setAnchor(null)
-    if (spell) onCancelSpell()
+    setHab(null)
   }
 
+  // Habilidade com área: abre a ferramenta com a forma e o tamanho da habilidade.
   useEffect(() => {
-    if (!spell) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancelSpell()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [spell, onCancelSpell])
+    if (!areaRequest) return
+    setPrefs((p) => ({ ...p, sizes: { ...p.sizes, [areaRequest.kind]: areaRequest.size } }))
+    setTool(areaRequest.kind)
+    setHab(areaRequest.hab)
+    setAnchor(null)
+  }, [areaRequest])
 
   useEffect(() => {
     if (!tool) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (anchor) setAnchor(null)
-      else setTool(null)
+      else {
+        setTool(null)
+        setHab(null)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -182,11 +266,9 @@ export function MapView({
   // Área que está sendo posicionada (só nesta tela).
   let preview: AreaShape | null = null
   let originOnly: Cell | null = null
-  const spellShape = (g: { c: number; r: number }): AreaShape | null =>
-    spell ? { kind: spell.area.kind, size: metersToSquares(spell.area.meters), gx: Math.round(g.c), gy: Math.round(g.r), dir: 0 } : null
-  if (spell && pointer) {
-    preview = spellShape(toGrid(pointer))
-  } else if (tool && pointer) {
+  // Cor da área: a da habilidade em uso ou a escolhida na barra.
+  const placeColor = hab ? hab.color : areaColor
+  if (tool && pointer) {
     const size = prefs.sizes[tool]
     const g = toGrid(pointer)
     if (tool === 'esfera') {
@@ -201,37 +283,51 @@ export function MapView({
     }
   }
 
+  /** Coloca a área. A de uma habilidade vale um clique: depois a ferramenta fecha. */
+  function place(shape: AreaShape) {
+    onPlaceArea(shape, placeColor, hab)
+    if (hab) {
+      setHab(null)
+      setTool(null)
+    }
+  }
+
   function handleMapClick(e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) {
-    if (!tool && !spell) return
+    if (!tool) return
     if ('button' in e.evt && e.evt.button !== 0) return
-    if (spell && e.target !== e.target.getStage()) return // clique num token: só escolhe quem lança
     const stage = e.target.getStage()
     const p = stage?.getRelativePointerPosition()
     if (!p) return
     const g = toGrid(p)
-    const target = spellShape(g)
-    if (target) {
-      if (!hasCaster) return
-      onCastSpell(target)
-      return
-    }
-    if (!tool) return
     const size = prefs.sizes[tool]
     if (tool === 'esfera') {
-      onPlaceArea({ kind: tool, size, gx: Math.round(g.c), gy: Math.round(g.r), dir: 0 }, areaColor)
+      place({ kind: tool, size, gx: Math.round(g.c), gy: Math.round(g.r), dir: 0 })
     } else if (tool === 'quadrado') {
-      onPlaceArea({ kind: tool, size, gx: Math.round(g.c - size / 2), gy: Math.round(g.r - size / 2), dir: 0 }, areaColor)
+      place({ kind: tool, size, gx: Math.round(g.c - size / 2), gy: Math.round(g.r - size / 2), dir: 0 })
     } else if (!anchor) {
       setAnchor([Math.floor(g.c), Math.floor(g.r)])
     } else {
       const angle = Math.atan2(g.r - (anchor[1] + 0.5), g.c - (anchor[0] + 0.5))
-      onPlaceArea({ kind: tool, size, gx: anchor[0], gy: anchor[1], dir: snapDir8(angle) }, areaColor)
+      place({ kind: tool, size, gx: anchor[0], gy: anchor[1], dir: snapDir8(angle) })
       setAnchor(null)
     }
   }
 
   return (
-    <div ref={wrapRef} className="map-wrap">
+    <div
+      ref={wrapRef}
+      className="map-wrap"
+      onDragOver={(e) => {
+        if (isGm && e.dataTransfer.types.includes('Files')) e.preventDefault()
+      }}
+      onDrop={(e) => {
+        if (!isGm || !e.dataTransfer.files.length) return
+        e.preventDefault()
+        const r = e.currentTarget.getBoundingClientRect()
+        const at = { x: (e.clientX - r.left - view.x) / view.scale, y: (e.clientY - r.top - view.y) / view.scale }
+        addImageFiles(Array.from(e.dataTransfer.files), at)
+      }}
+    >
       {size.w > 0 && (
         <Stage
           width={size.w}
@@ -244,7 +340,10 @@ export function MapView({
           onWheel={onWheel}
           onDragEnd={onStageDragEnd}
           onMouseDown={(e) => {
-            if (e.target === e.target.getStage() && !aiming) onSelect(null)
+            if (e.target === e.target.getStage() && !aiming) {
+              onSelect(null)
+              setSelectedImageId(null)
+            }
           }}
           onMouseMove={(e) => {
             if (!aiming) return
@@ -286,13 +385,29 @@ export function MapView({
               />
             )}
           </Layer>
+          {/* Imagens livres: abaixo das áreas e dos tokens; só o mestre clica nelas. */}
+          <Layer listening={isGm && !aiming}>
+            {images.map((im) => (
+              <ImageNode
+                key={im.id}
+                image={im}
+                editable={isGm}
+                selected={im.id === selectedImage?.id}
+                onSelect={() => {
+                  setSelectedImageId(im.id)
+                  onSelect(null)
+                }}
+                onChange={(patch) => onUpdateImage(im.id, patch)}
+              />
+            ))}
+          </Layer>
           <Layer listening={!aiming}>
             {areas.map((a) => (
               <AreaNode
                 key={a.id}
                 shape={a}
                 color={a.color}
-                sprite={a.sprite}
+                sprite={a.sprite ? { url: a.sprite, mode: a.sprite_mode, frames: a.sprite_frames } : null}
                 hidden={hiddenAreaIds.includes(a.id)}
                 cell={cell}
                 offX={offX}
@@ -317,7 +432,10 @@ export function MapView({
                   offY={offY}
                   draggable={isGm || (myCharacterId !== null && t.character_id === myCharacterId)}
                   selected={t.id === selectedId}
-                  onSelect={onSelect}
+                  onSelect={(id) => {
+                    setSelectedImageId(null)
+                    onSelect(id)
+                  }}
                   onMove={(id, x, y) => {
                     setDrag(null)
                     onMove(id, x, y)
@@ -337,7 +455,7 @@ export function MapView({
                 y={offY + originOnly[1] * cell}
                 width={cell}
                 height={cell}
-                stroke={areaColor}
+                stroke={placeColor}
                 strokeWidth={2 / view.scale}
                 dash={[6 / view.scale, 4 / view.scale]}
               />
@@ -345,16 +463,13 @@ export function MapView({
             {preview && (
               <AreaNode
                 shape={preview}
-                color={spell ? spell.color : areaColor}
+                color={placeColor}
+                sprite={hab?.sprite ?? null}
                 cell={cell}
                 offX={offX}
                 offY={offY}
                 scale={view.scale}
-                label={
-                  spell
-                    ? `${spell.name} · ${sizeLabel(preview.kind, preview.size)}`
-                    : `${KIND_LABEL[preview.kind]} ${sizeLabel(preview.kind, preview.size)}`
-                }
+                label={`${hab ? `${hab.name} · ` : `${KIND_LABEL[preview.kind]} `}${sizeLabel(preview.kind, preview.size)}`}
                 dashed
               />
             )}
@@ -366,6 +481,19 @@ export function MapView({
             ))}
           </Layer>
         </Stage>
+      )}
+      {isGm && (
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            addImageFiles(Array.from(e.target.files ?? []))
+            e.target.value = ''
+          }}
+        />
       )}
       <AreaToolbar
         tool={tool}
@@ -384,21 +512,114 @@ export function MapView({
         onClearAll={() => {
           if (confirm('Apagar todas as áreas desta cena?')) onDeleteAreas(areas.map((a) => a.id))
         }}
+        extra={
+          isGm && (
+            <div className="area-clear">
+              <button className="small" title="Imagem só informativa, sem regras. Também dá para arrastar arquivos para o mapa ou colar com Ctrl+V." onClick={() => fileRef.current?.click()}>
+                🖼 Pôr imagem
+              </button>
+              {selectedImage && (
+                <button
+                  className="small danger"
+                  onClick={() => {
+                    onDeleteImage(selectedImage.id)
+                    setSelectedImageId(null)
+                  }}
+                >
+                  Tirar imagem
+                </button>
+              )}
+            </div>
+          )
+        }
       />
       <div className="map-hint">
-        {spell
-          ? hasCaster
-            ? `${spell.name}: clique no ponto do mapa para lançar · Esc: cancelar`
-            : `${spell.name}: clique no token de quem lança · Esc: cancelar`
-          : tool
-          ? anchor
-            ? 'Clique para escolher a direção e colocar · Esc ou botão direito: escolher outra casa'
-            : tool === 'cone' || tool === 'linha'
-              ? 'Clique na casa de quem usa a habilidade · Esc: sair da ferramenta'
-              : 'Clique para colocar · Esc: sair da ferramenta · Arraste o fundo: mover o mapa'
-          : 'Roda do mouse: zoom · Arraste o fundo: mover o mapa'}
+        {tool
+          ? `${hab ? `${hab.name}: ` : ''}${
+              anchor
+                ? 'Clique para escolher a direção e colocar · Esc ou botão direito: escolher outra casa'
+                : tool === 'cone' || tool === 'linha'
+                  ? 'Clique na casa de quem usa a habilidade · Esc: sair da ferramenta'
+                  : 'Clique para colocar · Esc: sair da ferramenta · Arraste o fundo: mover o mapa'
+            }`
+          : selectedImage
+            ? 'Imagem: arraste para mover, puxe os cantos para redimensionar · Delete: tirar · Esc: soltar'
+            : 'Roda do mouse: zoom · Arraste o fundo: mover o mapa'}
       </div>
     </div>
+  )
+}
+
+type ImageNodeProps = {
+  image: SceneImage
+  editable: boolean
+  selected: boolean
+  onSelect: () => void
+  onChange: (patch: { x?: number; y?: number; width?: number; height?: number }) => void
+}
+
+/** Imagem livre no mapa. O mestre arrasta (sem prender no grid) e redimensiona pelos cantos, mantendo a proporção. */
+function ImageNode({ image, editable, selected, onSelect, onChange }: ImageNodeProps) {
+  const [img] = useImage(image.url, 'anonymous')
+  const nodeRef = useRef<Konva.Image>(null)
+  const trRef = useRef<Konva.Transformer>(null)
+
+  useEffect(() => {
+    const tr = trRef.current
+    const node = nodeRef.current
+    if (!selected || !tr || !node) return
+    tr.nodes([node])
+    tr.getLayer()?.batchDraw()
+  }, [selected, img])
+
+  if (!img) return null
+  return (
+    <>
+      <KImage
+        ref={nodeRef}
+        image={img}
+        x={image.x}
+        y={image.y}
+        width={image.width}
+        height={image.height}
+        draggable={editable}
+        onMouseDown={(e) => {
+          e.cancelBubble = true
+          onSelect()
+        }}
+        onTap={onSelect}
+        onMouseEnter={(e) => {
+          const c = e.target.getStage()?.container()
+          if (c && editable) c.style.cursor = 'move'
+        }}
+        onMouseLeave={(e) => {
+          const c = e.target.getStage()?.container()
+          if (c) c.style.cursor = ''
+        }}
+        onDragEnd={(e) => onChange({ x: e.target.x(), y: e.target.y() })}
+        onTransformEnd={() => {
+          const node = nodeRef.current
+          if (!node) return
+          const width = Math.max(4, node.width() * node.scaleX())
+          const height = Math.max(4, node.height() * node.scaleY())
+          node.scale({ x: 1, y: 1 })
+          node.size({ width, height })
+          onChange({ x: node.x(), y: node.y(), width, height })
+        }}
+      />
+      {selected && editable && (
+        <Transformer
+          ref={trRef}
+          rotateEnabled={false}
+          keepRatio
+          enabledAnchors={['top-left', 'top-right', 'bottom-left', 'bottom-right']}
+          borderStroke="#ffd23f"
+          anchorStroke="#ffd23f"
+          ignoreStroke
+          boundBoxFunc={(oldBox, box) => (Math.abs(box.width) < 8 || Math.abs(box.height) < 8 ? oldBox : box)}
+        />
+      )}
+    </>
   )
 }
 
@@ -572,8 +793,8 @@ type AreaNodeProps = {
   scale: number
   label: string | null
   dashed?: boolean
-  /** Imagem repetida em cada casa (AREA_SPRITES), desenhada abaixo dos tokens. */
-  sprite?: string | null
+  /** Imagem da área (da habilidade), desenhada abaixo dos tokens: repetida em cada casa ou uma só cobrindo a área. */
+  sprite?: AreaSprite | null
   /** Montada, mas invisível (a imagem já carrega antes de aparecer). */
   hidden?: boolean
   onHover?: (on: boolean) => void
@@ -582,11 +803,11 @@ type AreaNodeProps = {
 
 /** Desenha os quadrados afetados por uma área, com contorno só na borda externa. */
 function AreaNode({ shape, color, cell, offX, offY, scale, label, dashed, sprite, hidden, onHover, onDelete }: AreaNodeProps) {
-  const sheet = sprite && sprite in AREA_SPRITES ? AREA_SPRITES[sprite as AreaSpriteId] : null
+  const sheet = sprite ?? null
   const [spriteImg] = useImage(sheet?.url ?? '', 'anonymous')
   const spriteRef = useRef<Konva.Shape>(null)
   const frames = sheet?.frames ?? 1
-  const frameMs = sheet?.frameMs ?? 100
+  const frameMs = AREA_FRAME_MS
   // Folha animada: o quadro vem do relógio (todas as áreas iguais ficam em sincronia); o intervalo só redesenha.
   useEffect(() => {
     if (!spriteImg || frames <= 1) return
@@ -615,7 +836,7 @@ function AreaNode({ shape, color, cell, offX, offY, scale, label, dashed, sprite
     <Group visible={!hidden}>
       <Shape
         fill={color}
-        opacity={spriteImg ? 0.15 : dashed ? 0.3 : 0.35}
+        opacity={spriteImg ? (sheet?.mode === 'geral' ? 0.1 : 0.15) : dashed ? 0.3 : 0.35}
         sceneFunc={(ctx, s) => {
           ctx.beginPath()
           for (const [c, r] of cells) ctx.rect(X(c), Y(r), cell, cell)
@@ -643,9 +864,19 @@ function AreaNode({ shape, color, cell, offX, offY, scale, label, dashed, sprite
           ref={spriteRef}
           listening={false}
           sceneFunc={(ctx) => {
-            const side = spriteImg.height
-            const sx = (Math.floor(performance.now() / frameMs) % frames) * side
-            for (const [c, r] of cells) ctx.drawImage(spriteImg, sx, 0, side, side, X(c), Y(r), cell, cell)
+            // Faixa de quadros lado a lado: cada quadro tem a largura da imagem dividida pelo número de quadros.
+            const fw = spriteImg.width / frames
+            const fh = spriteImg.height
+            const sx = (Math.floor(performance.now() / frameMs) % frames) * fw
+            if (sheet?.mode === 'geral') {
+              // Uma imagem só, esticada no quadrado que contém a área (centrado nela).
+              const w = right + 1 - left
+              const h = Math.max(...cells.map(([, r]) => r)) + 1 - top
+              const n = Math.max(w, h)
+              ctx.drawImage(spriteImg, sx, 0, fw, fh, X(left + (w - n) / 2), Y(top + (h - n) / 2), n * cell, n * cell)
+              return
+            }
+            for (const [c, r] of cells) ctx.drawImage(spriteImg, sx, 0, fw, fh, X(c), Y(r), cell, cell)
           }}
         />
       )}

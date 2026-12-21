@@ -3,17 +3,18 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import type { AreaShape } from '../lib/areas'
 
-/** Magia lançada: efeito visual passageiro, enviado a todos pelo Broadcast do Realtime (não vai ao banco). */
+/** Habilidade com projétil: efeito visual passageiro, enviado a todos pelo Broadcast do Realtime (não vai ao banco). */
 export type SpellEffect = {
   id: string
   sceneId: string
-  spellId: string
+  /** Folha do projétil (9 quadros, ver src/lib/sprites.ts). Nula = a área aparece na hora. */
+  projectileUrl: string | null
   /** Centro de quem lança, em pixels do mapa. */
   from: { x: number; y: number }
   /** Área alvo, em coordenadas do grid (o projétil vai até o centro dela). */
   shape: AreaShape
   color: string
-  /** Id da área gravada por esta magia (fica escondida em todas as telas até o projétil chegar). */
+  /** Id da área gravada por esta habilidade (fica escondida em todas as telas até o projétil chegar). */
   areaId: string | null
 }
 
@@ -32,7 +33,7 @@ function acquire(sceneId: string, listener: Listener) {
     const listeners = new Set<Listener>()
     const channel = supabase
       .channel(`efeitos:${sceneId}`, { config: { broadcast: { self: false } } })
-      .on('broadcast', { event: 'magia' }, ({ payload }) => {
+      .on('broadcast', { event: 'habilidade' }, ({ payload }) => {
         const e = payload as SpellEffect
         if (e?.sceneId === sceneId) listeners.forEach((l) => l(e))
       })
@@ -53,7 +54,7 @@ function acquire(sceneId: string, listener: Listener) {
   }
 }
 
-/** Magias em andamento na cena e a função que lança uma (aparece aqui na hora e nas outras telas pelo Realtime). */
+/** Habilidades com projétil em andamento na cena e a função que lança uma (aparece aqui na hora e nas outras telas pelo Realtime). */
 export function useSpellEffects(sceneId: string | null) {
   const [effects, setEffects] = useState<SpellEffect[]>([])
   const [landed, setLanded] = useState<string[]>([])
@@ -69,13 +70,13 @@ export function useSpellEffects(sceneId: string | null) {
       const effect: SpellEffect = { ...e, id: crypto.randomUUID(), sceneId }
       setEffects((es) => [...es, effect])
       if (open?.sceneId === sceneId) {
-        open.channel.send({ type: 'broadcast', event: 'magia', payload: effect })
+        open.channel.send({ type: 'broadcast', event: 'habilidade', payload: effect })
       }
     },
     [sceneId],
   )
 
-  /** O projétil chegou: a área da magia passa a aparecer. */
+  /** O projétil chegou: a área da habilidade passa a aparecer. */
   const land = useCallback((id: string) => setLanded((ls) => (ls.includes(id) ? ls : [...ls, id])), [])
   const done = useCallback((id: string) => {
     setEffects((es) => es.filter((x) => x.id !== id))

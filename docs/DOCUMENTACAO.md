@@ -19,6 +19,7 @@ O foco é rolar dados à vista de todos e mover tokens num mapa com grid.
 | Sessões | Grupos de cenas preparadas com antecedência |
 | NPCs | Biblioteca de NPCs reutilizáveis (nome, tamanho, foto, cor) |
 | Personagens | Os personagens dos jogadores (nome, cor, foto), a ficha mínima (PV/PM máximos e testes) e o PV/PM atuais |
+| Habilidades | Magias, combos e poderes de cada personagem: dados, custo em PM, área de efeito com imagem e projétil |
 
 ### Arquitetura
 
@@ -69,11 +70,15 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 | tokens | tudo | não | só `x`, `y` e `size` (0,5, 1, 2, 3 ou 4), e só de tokens com `character_id` | não |
 | rolls | só `is_hidden = false` | só com `is_hidden = false` | não | não |
 | areas | tudo | sim | não | sim (qualquer uma; a interface limita às próprias) |
+| slides | só o slide mostrado (`current_slide_id`) da cena ativa | não | não | não |
+| slide_notes | não | não | não | não |
+| scene_images | tudo | não | não | não |
+| habilidades | tudo | sim | sim | sim (a interface limita ao próprio personagem) |
 | sessions | não | não | não | não |
 | npcs | não | não | não | não |
 | função `set_active_scene` | não executa | | | |
 | storage `assets` | leitura pública por URL | não | não | não |
-| storage `jogadores` | leitura pública por URL | sim, só na pasta `tokens/`, só imagens até 5 MB | não | não |
+| storage `jogadores` | leitura pública por URL | sim, só nas pastas `tokens/` e `habilidades/`, só imagens até 5 MB | não | não |
 
 Observação: o banco deixa um jogador mover e redimensionar o token de **qualquer** personagem, editar a ficha e a imagem de
 **qualquer** personagem e apagar qualquer área. A restrição ao próprio personagem é feita na interface (`MapView` e aba
@@ -248,7 +253,9 @@ Aba **NPCs** (`NpcsTab`). Tabela `npcs`.
 
 Aba **Sessões** (`SessionsTab`). Tabelas `sessions` e `scenes`.
 - Uma **sessão** agrupa várias **cenas** preparadas antes do jogo. Só o mestre vê as sessões.
-- Cada cena guarda: mapa, grid e os seus tokens com posições. Trocar de cena não perde nada.
+- Ao criar uma cena, o mestre escolhe o **tipo** (`scenes.kind`): **Batalha** (mapa, grid e tokens) ou
+  **Apresentação** (slides, ver 3.6.1). Cenas antigas são batalha. O tipo não muda depois de criada.
+- Cada cena de batalha guarda: mapa, grid e os seus tokens com posições. Trocar de cena não perde nada.
 - Cenas sem sessão (ou de uma sessão apagada) aparecem em "Cenas sem sessão". Uma cena pode mudar de sessão pelo seletor.
 - Apagar uma sessão apaga também as cenas dela (e os tokens). Apagar uma cena apaga os seus tokens.
 
@@ -270,6 +277,27 @@ Aba **Sessões** (`SessionsTab`). Tabelas `sessions` e `scenes`.
   começando na coluna 1, linha 1. NPCs maiores pulam casas conforme o tamanho.
 - ⧉ duplica um token de NPC (segue a numeração); ✕ tira o token da cena; "Tirar todos os NPCs" remove todos os
   tokens que não são de personagens.
+
+### 3.6.1 Cenas de apresentação (slides)
+
+Arquivos: `src/components/PresentationView.tsx` (tela do mestre) e `src/components/SlideView.tsx` (desenho do slide).
+Tabelas `slides` e `slide_notes`; coluna `scenes.current_slide_id`.
+
+- Funciona como uma apresentação de slides. A cena nasce com um slide em branco, que já fica sendo o mostrado.
+- Cada slide tem título, texto, imagem opcional (pasta `slides/` do bucket `assets`), cor de fundo e um jeito de
+  mostrar a imagem: **Imagem de fundo** (texto por cima), **Imagem ao lado** (imagem à esquerda, texto à direita) ou
+  **Só a imagem**. Sem imagem, o texto fica centralizado. O slide é sempre 16:9 e o texto acompanha o tamanho.
+- **Tela do mestre**, no lugar do mapa:
+  - **Esquerda ("Só você vê")**: o slide aberto para ajustes, com os campos de edição e as **anotações** (só o mestre lê).
+    ◀ ▶ abrem o slide anterior/próximo sem mudar o que os jogadores veem. "Mostrar este slide" manda-o para a direita.
+  - **Direita ("Os jogadores veem")**: o slide que está na tela dos jogadores, com as anotações dele embaixo.
+    ◀ ▶ trocam o slide dos jogadores; "Esconder" deixa a tela de espera.
+  - **Embaixo**: todos os slides em miniatura. Clique abre à esquerda; clique duplo ou "Mostrar" manda para os jogadores.
+    "+ Novo slide" cria no fim; "Duplicar", "← Mover", "Mover →" e "Apagar slide" ficam abaixo do editor.
+- Edições aparecem na hora e são gravadas 400 ms depois de parar de digitar.
+- **Jogadores**: veem só o slide mostrado, ocupando a área do mapa, ou "Aguardando o mestre…" se não houver.
+  O banco só entrega a eles o slide mostrado da cena ativa, então os próximos slides não vazam antes da hora.
+- Se a cena não for a ativa, a direita mostra o que os jogadores verão quando ela for mostrada.
 
 ### 3.7 Áreas de efeito
 
@@ -315,35 +343,65 @@ Interpretações escolhidas onde o livro não é explícito:
 - Apagar: botão direito sobre a área, ou "Apagar minhas". O jogador só apaga as próprias (pela interface);
   o mestre apaga qualquer uma e tem "Apagar todas". Apagar a cena apaga as áreas dela.
 
-### 3.8 Magias
+### 3.7.1 Imagens livres
 
-Arquivos: `src/lib/spells.ts` (lista de magias, fixa no código), `src/lib/sprites.ts` (folhas de sprite),
-`src/components/SpellsPanel.tsx` (aba), `src/components/SpellEffectNode.tsx` (animação) e
-`src/hooks/useSpellEffects.ts` (envio a todos).
+Tabela `scene_images` (`0009_imagens_cena.sql`).
 
-- Aba **Magias** no painel lateral, para jogadores e mestre. Por enquanto só existe **Bola de Fogo**
-  (esfera de 6 m de raio). O sistema não calcula dano nem gasta PM (fichas são físicas).
-- Quem lança: o jogador usa o token do próprio personagem na cena (sem token, o botão "Lançar" fica
-  desabilitado). O mestre usa o token selecionado no mapa e pode escolher a magia antes: com a mira ativa,
-  clicar num token só o seleciona como quem lança (não lança); clicar no mapa vazio lança e não desfaz a seleção.
-- "Lançar" ativa a mira: a esfera aparece tracejada seguindo o mouse (mesma regra da esfera de área, centro na
-  interseção) **só na tela de quem lança**. Esc ou "Cancelar" desiste. Escolher uma ferramenta de área também cancela.
-- No clique, o projétil sai do centro do token de quem lança e voa até o centro da esfera, usando o quadro do
-  sprite que aponta para o sentido do movimento (8 direções). Ao chegar, só some aos poucos (0,25 s), sem crescer e sem brilho na área.
-- A animação aparece para todos na mesma cena pelo **Broadcast** do Supabase Realtime (canal `efeitos:<cena>`).
-- A tela de quem lança grava a área em `areas` (com `sprite = 'fogo'`) já no lançamento, com id gerado ali e
-  enviado junto no Broadcast. Todas as telas mantêm essa área escondida até o projétil chegar, então o fogo aparece
-  no mesmo instante em que o projétil some, sem esperar o banco. A imagem de fogo é repetida em cada casa afetada, acima do mapa e **abaixo dos tokens**
-  (personagens e NPCs); o projétil é desenhado **acima** dos tokens. Apaga-se como qualquer área (botão direito,
-  "Apagar minhas", "Apagar todas").
+- Nas cenas de batalha, o mestre põe imagens do computador no mapa: botão "🖼 Pôr imagem" na barra do mapa, arrastando
+  arquivos para o mapa (a imagem fica onde foi solta) ou colando com Ctrl+V (fica no centro da tela). Várias de uma vez
+  ficam em cascata. O arquivo vai para a pasta `imagens/` do bucket `assets`.
+- São só informativas: não têm ficha, PV, iniciativa nem nome, não prendem no grid e não contam para magias ou áreas.
+- Todos veem, ao vivo. Só o mestre clica nelas: arrasta para mover, puxa os cantos para redimensionar (mantendo a
+  proporção), tira com Delete, com "Tirar imagem" na barra ou com ✕ na seção "Imagens nesta cena" da aba Cena.
+- Tamanho inicial: o tamanho original, limitado a 40% da área visível. Posição e tamanho ficam em pixels do mapa.
+- Ficam acima do mapa e do grid e abaixo das áreas e dos tokens. Apagar a cena apaga as imagens dela.
 
-**Imagens de área**: PNG em `public/sprites/areas/`, registrado em `AREA_SPRITES` (`src/lib/sprites.ts`) e usado
-no campo `areaSprite` da magia. É uma faixa horizontal de quadros quadrados (lado = altura da imagem), tocada em
-loop a cada `frameMs` (`frames = 1` = imagem parada). É desenhado uma vez por casa afetada; todas as áreas com a
-mesma imagem ficam sincronizadas. Origem do fogo: GIF "fire field" (Tenor), convertido em faixa de 128 px com fundo
-transparente.
+### 3.8 Habilidades
 
-**Padrão das folhas de sprite direcionais** (todas as próximas devem seguir o mesmo da Bola de Fogo):
+Arquivos: `src/lib/habilidades.ts` (tipo, validação e textos), `src/components/HabilidadesPanel.tsx` (aba),
+`src/lib/sprites.ts` (padrão das folhas), `src/components/SpellEffectNode.tsx` (animação do projétil),
+`src/hooks/useSpellEffects.ts` (envio a todos) e `supabase/migrations/0012_habilidades.sql`. Tabela `habilidades`.
+
+"Habilidade" é o termo do Tormenta20 para o que o personagem sabe fazer (habilidades de classe, poderes, magias),
+por isso combos e magias viraram uma coisa só. Não existem mais magias fixas no código: Bola de Fogo e Consagrar
+foram migradas para habilidades de um personagem (ver o fim do `0012`).
+
+- Aba **Habilidades** no painel lateral, para jogadores e mestre.
+- Uma habilidade tem **nome**, **descrição** (opcional, até 300 caracteres), **dados com modificadores** (opcional, mesma
+  sintaxe do rolador, ex.: `6d6`), **custo em PM** (0 a 999) e, opcionalmente, uma **área de efeito** (forma e tamanho em
+  metros, guardado em quadrados de 1,5 m). Com área, pode ter também:
+  - **Cor** da área (sem escolha, a cor do personagem).
+  - **Imagem da área**, enviada do computador (PNG, JPG, WebP ou GIF, até 5 MB, pasta `habilidades/` do bucket `jogadores`),
+    com o modo **Por quadrado** (a imagem se repete em cada casa afetada, como o fogo da Bola de Fogo) ou **Geral** (uma
+    imagem só, esticada no quadrado que contém a área e centrada nela, como Consagrar: esfera de 9 m = imagem de 12×12
+    quadrados), e o número de **quadros**: 1 = imagem parada; mais de 1 = faixa horizontal com os quadros lado a lado
+    (largura do quadro = largura da imagem ÷ quadros), tocada em loop a cada 100 ms. Todas as áreas com a mesma imagem
+    ficam sincronizadas.
+  - **Projétil**: folha de 9 quadros no padrão abaixo, enviada do mesmo jeito. Voa do token do personagem até o centro
+    da área (interseção da esfera ou meio das casas afetadas).
+  Sem limite de habilidades por personagem.
+- **Usar**: confere o PM atual (precisa estar preenchido e ser pelo menos o custo; senão mostra o aviso e não faz nada),
+  debita o custo, e, se houver dados, rola e grava uma rolagem pública com o rótulo `<nome> · gastou <N> PM`, que aparece
+  no histórico e na animação como qualquer rolagem. Se houver área e um mapa de batalha na tela, a ferramenta de área abre
+  com a forma e o tamanho da habilidade (dá para mudar na barra antes de colocar); a pré-visualização já mostra a cor e a
+  imagem. Vale **um clique**: depois de colocar, a ferramenta fecha. Esc ou escolher outra forma na barra desiste.
+- Com projétil e o personagem com token na cena, quem usa grava a área (com id gerado ali) e envia o projétil a todos
+  na mesma cena pelo **Broadcast** do Supabase Realtime (canal `efeitos:<cena>`, evento `habilidade`). Todas as telas
+  escondem a área até o projétil chegar, então ela aparece no mesmo instante em que ele some (0,25 s), sem esperar o
+  banco. Sem token na cena, a área aparece direto, sem projétil.
+- A imagem da área é desenhada acima do mapa e **abaixo dos tokens**; o projétil, **acima** dos tokens. A área se apaga
+  como qualquer outra (botão direito, "Apagar minhas", "Apagar todas"). A URL, o modo e os quadros ficam gravados na
+  área (`areas.sprite`, `sprite_mode`, `sprite_frames`), então apagar ou mudar a habilidade não muda áreas já colocadas.
+- O sistema não calcula dano nem nada pelas regras (fichas são físicas).
+- **Visibilidade**: cada jogador vê e altera só as habilidades do próprio personagem; o mestre escolhe o personagem na
+  aba e vê/edita/usa as de todos (a área sai como "Mestre"; o projétil sai do token do personagem escolhido). Sem senha
+  nem login: como no resto da mesa (ver 2), a separação é feita na interface e o banco deixa o `anon` ler e alterar a
+  tabela `habilidades` inteira. Quem usar a API diretamente consegue ver as habilidades de outro personagem.
+- As imagens da Bola de Fogo e de Consagrar continuam em `public/sprites/` e são usadas por URL relativa
+  (`/sprites/areas/fogo.png`, 5 quadros de 128 px, GIF "fire field" do Tenor convertido; `/sprites/areas/consagrar.png`,
+  selo dourado 768×768; `/sprites/projeteis/bola-de-fogo.png`).
+
+**Padrão das folhas de projétil** (o mesmo da Bola de Fogo):
 - PNG com fundo transparente, uma linha com **9 quadros quadrados**; o lado do quadro é a altura da imagem
   (288×32 = 9 quadros de 32×32).
 - Os 9 quadros são uma grade 3×3 lida da esquerda para a direita e de cima para baixo, com o **meio vazio**:
@@ -353,15 +411,12 @@ transparente.
   | Sentido | ↖ NO | ↑ N | ↗ NE | ← O | (vazio) | → L | ↙ SO | ↓ S | ↘ SE |
 
   O sentido é para onde o projétil vai (a cabeça; o rastro fica do lado oposto).
-- Para adicionar: salve em `public/sprites/projeteis/<nome>.png`, registre em `SPRITES` (`src/lib/sprites.ts`)
-  com `frame` = altura da imagem, e use o id no campo `projectile` da magia em `SPELLS`. Se uma folha vier em
-  outra ordem, ajuste só o `frames` dela.
 - Desenhado sem suavização (pixel art), com cerca de 1,2 quadrado de lado.
 
 ### 3.9 Interface
 
 - Painel lateral à direita com 380 px; em telas com menos de 900 px o painel vai para baixo do mapa.
-- Abas do mestre: **Mesa** (dados), **Magias**, **Sessões**, **Cena**, **NPCs**, **Personagens**. Jogadores veem **Mesa**, **Magias** e **Personagem**.
+- Abas do mestre: **Mesa** (PV/PM e dados), **Habilidades**, **Sessões**, **Cena**, **NPCs**, **Personagens**. Jogadores veem **Mesa**, **Habilidades** e **Personagem**.
 - Seções com título podem ser recolhidas; o estado fica salvo no navegador (`rpg.sections`).
 
 ## 4. Banco de dados
@@ -374,11 +429,16 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0002_sessions_npcs.sql` | sessions, npcs, `scenes.session_id`, `scenes.sort`, `tokens.npc_id`, RLS, Realtime |
 | `0003_areas.sql` | areas (áreas de efeito), RLS, Realtime |
 | `0004_fichas.sql` | `characters.sheet` (ficha mínima para testes) |
-| `0005_area_sprite.sql` | `areas.sprite` (imagem da área, ex.: fogo da Bola de Fogo) |
+| `0005_area_sprite.sql` | `areas.sprite` (imagem da área; desde o `0012`, a URL dela) |
 | `0006_jogadores_editam.sql` | jogadores editam ficha, imagem e tamanho do token; bucket `jogadores` |
 | `0007_pv_pm.sql` | PV/PM passam a aceitar nulo (valores de exemplo apagados), limites, `anon` altera `hp_max`/`mp_max` |
+| `0008_apresentacao.sql` | `scenes.kind` e `scenes.current_slide_id`, tabelas `slides` e `slide_notes`, RLS, Realtime |
+| `0009_imagens_cena.sql` | tabela `scene_images` (imagens livres nas cenas), RLS, Realtime |
+| `0010_combos.sql` | tabela `combos` (nome, dados, custo em PM, magia ou área vinculada) |
+| `0011_combos_sem_senha.sql` | remove a senha dos combos (`combo_senhas` e funções `combos_*`), `anon` acessa `combos`, Realtime |
+| `0012_habilidades.sql` | `combos` vira `habilidades` (sem `spell_id`; descrição, cor, imagem da área, modo, quadros e projétil), `areas.sprite_mode`/`sprite_frames`, upload em `jogadores/habilidades/`, Bola de Fogo e Consagrar viram habilidades |
 
-Para mudar o banco, **crie um arquivo novo** (`0007_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0013_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 
@@ -390,9 +450,11 @@ Relações principais:
 - `rolls.character_id` → `characters` (apagar personagem deixa nulo)
 - `areas.scene_id` → `scenes` (apagar cena apaga áreas)
 - `areas.character_id` → `characters` (apagar personagem deixa nulo)
+- `scene_images.scene_id` → `scenes` (apagar cena apaga as imagens)
+- `habilidades.character_id` → `characters` (apagar personagem apaga as habilidades dele)
 
-Storage: bucket público `assets`, com pastas `maps/` (mapas) e `tokens/` (personagens e NPCs), onde só o mestre envia.
-Bucket público `jogadores`, pasta `tokens/`, para as imagens que os jogadores enviam (só PNG, JPG, WebP e GIF, até 5 MB;
+Storage: bucket público `assets`, com pastas `maps/` (mapas), `slides/` (slides), `imagens/` (imagens livres) e `tokens/` (personagens e NPCs), onde só o mestre envia.
+Bucket público `jogadores`, pastas `tokens/` (tokens) e `habilidades/` (imagens de área e projéteis), para as imagens que os jogadores enviam (só PNG, JPG, WebP e GIF, até 5 MB;
 jogadores não alteram nem apagam arquivos). Imagens substituídas não são apagadas de nenhum bucket.
 
 ## 5. Mapa do código
@@ -410,19 +472,21 @@ src/
     diceAnim.ts .......... converte o detalhe da rolagem em notação para a animação
     areas.ts ............. regras de área de efeito: casas de esfera, cone, linha e quadrado
     sheet.ts ............. ficha para testes: listas de atributos e perícias, testes preenchidos
-    spells.ts ............ magias pré-definidas (Bola de Fogo)
-    sprites.ts ........... folhas de sprite direcionais e o padrão dos 9 quadros
+    habilidades.ts ....... tipo Habilidade, validação, textos e o que vai para o mapa ao usar
+    sprites.ts ........... padrão das folhas (projétil de 9 quadros, faixa da imagem de área)
   hooks/
     useTable.ts .......... lê uma tabela e relê a cada mudança vinda do Realtime
     useSession.ts ........ sessão de login do mestre
-    useSpellEffects.ts ... magias em andamento, enviadas a todos pelo Broadcast do Realtime
+    useSpellEffects.ts ... projéteis de habilidades em andamento, enviados a todos pelo Broadcast do Realtime
   components/
     Home.tsx ............. escolha de personagem e login do mestre
     Table.tsx ............ tela da mesa: estado geral, abas, cena ativa x em edição, gravação do grid
-    MapView.tsx .......... mapa, grid, tokens, áreas, zoom e pan (react-konva)
+    MapView.tsx .......... mapa, grid, imagens livres, tokens, áreas, zoom e pan (react-konva)
+    PresentationView.tsx . tela do mestre nas cenas de apresentação (editor à esquerda, jogadores à direita)
+    SlideView.tsx ........ desenha um slide em 16:9
     AreaToolbar.tsx ...... barra de ferramentas de áreas (forma, tamanho, unidade)
-    SpellsPanel.tsx ...... aba Magias: lista e botão Lançar
-    SpellEffectNode.tsx .. animação do projétil e do brilho da área
+    HabilidadesPanel.tsx . aba Habilidades: lista, formulário (com envio das imagens) e Usar
+    SpellEffectNode.tsx .. animação do projétil
     DicePanel.tsx ........ modos teste/comum, campo de rolagem, botões rápidos, histórico Minhas/Todos
     DiceOverlay.tsx ...... animação 3D sobre o mapa
     GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab (com SheetEditor)

@@ -30,7 +30,33 @@ export type Scene = {
   is_active: boolean
   session_id: string | null
   sort: number
+  /** 'batalha' = mapa, grid e tokens; 'apresentacao' = slides. */
+  kind: SceneKind
+  /** Slide de apresentação que os jogadores veem nesta cena (nulo = tela de espera). */
+  current_slide_id: string | null
   created_at: string
+}
+
+export type SceneKind = 'batalha' | 'apresentacao'
+
+export type SlideLayout = 'cheio' | 'lado' | 'imagem'
+
+export type Slide = {
+  id: string
+  scene_id: string
+  sort: number
+  title: string
+  body: string
+  image_url: string | null
+  layout: SlideLayout
+  bg_color: string
+  created_at: string
+}
+
+/** Anotações do mestre para um slide (os jogadores não leem esta tabela). */
+export type SlideNote = {
+  slide_id: string
+  notes: string
 }
 
 export type Token = {
@@ -91,7 +117,23 @@ export type Area = {
   color: string
   author: string
   character_id: string | null
-  /** Imagem repetida em cada casa; ver AREA_SPRITES. Nula = área comum. */
+  /** URL da imagem da área (vem da habilidade). Nula = área comum. */
   sprite: string | null
+  /** quadrado = repetida em cada casa; geral = uma imagem cobrindo a área. */
+  sprite_mode: 'quadrado' | 'geral'
+  /** Quadros da faixa horizontal, tocados em loop (1 = imagem parada). */
+  sprite_frames: number
+  created_at: string
+}
+
+/** Imagem livre numa cena de batalha: só informativa, sem regra nenhuma. Posição e tamanho em pixels do mapa. */
+export type SceneImage = {
+  id: string
+  scene_id: string
+  url: string
+  x: number
+  y: number
+  width: number
+  height: number
   created_at: string
 }

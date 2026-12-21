@@ -2,9 +2,8 @@ import { useEffect, useRef } from 'react'
 import { Group, Image as KImage } from 'react-konva'
 import Konva from 'konva'
 import useImage from 'use-image'
-import { snapDir8 } from '../lib/areas'
-import { SPELLS } from '../lib/spells'
-import { SPRITES, projectileSeconds, spriteCrop } from '../lib/sprites'
+import { areaCenter, snapDir8 } from '../lib/areas'
+import { projectileSeconds, spriteCrop } from '../lib/sprites'
 import type { SpellEffect } from '../hooks/useSpellEffects'
 
 type Props = {
@@ -12,7 +11,7 @@ type Props = {
   cell: number
   offX: number
   offY: number
-  /** O projétil chegou ao centro: a área da magia (já gravada, mas escondida) passa a aparecer. */
+  /** O projétil chegou ao centro: a área da habilidade (já gravada, mas escondida) passa a aparecer. */
   onLand: (id: string) => void
   onDone: (id: string) => void
 }
@@ -20,13 +19,13 @@ type Props = {
 const FADE = 0.25 // segundos para o projétil se desfazer
 
 /**
- * Animação de uma magia lançada: o projétil sai do centro de quem lança e vai até o centro da área,
+ * Animação de uma habilidade com projétil: o projétil sai do centro de quem lança e vai até o centro da área,
  * usando o quadro da folha de sprite que aponta para o sentido do movimento. Ao chegar, avisa (onLand) para a
  * área aparecer na hora e o projétil só some aos poucos, sem mudar de tamanho.
  */
 export function SpellEffectNode({ effect, cell, offX, offY, onLand, onDone }: Props) {
-  const spell = SPELLS.find((s) => s.id === effect.spellId)
-  const sprite = spell?.projectile ? SPRITES[spell.projectile] : null
+  const url = effect.projectileUrl
+  const sprite = url ? { url } : null
   const [img, status] = useImage(sprite?.url ?? '', 'anonymous')
   const groupRef = useRef<Konva.Group>(null)
   const projRef = useRef<Konva.Image>(null)
@@ -37,11 +36,13 @@ export function SpellEffectNode({ effect, cell, offX, offY, onLand, onDone }: Pr
     landRef.current = onLand
   }, [onDone, onLand])
 
-  // Esfera: o centro é a interseção (gx, gy).
-  const to = { x: offX + effect.shape.gx * cell, y: offY + effect.shape.gy * cell }
+  // Centro da área: a interseção da esfera ou o meio das casas afetadas.
+  const center = areaCenter(effect.shape)
+  const to = { x: offX + center.c * cell, y: offY + center.r * cell }
   const from = effect.from
   const dir = snapDir8(Math.atan2(to.y - from.y, to.x - from.x))
-  const crop = sprite ? spriteCrop(sprite, dir) : null
+  // O lado do quadro é a altura da folha.
+  const crop = img ? spriteCrop(img.height, dir) : null
   const size = cell * 1.2
   const ready = !sprite || status !== 'loading'
 
@@ -51,7 +52,8 @@ export function SpellEffectNode({ effect, cell, offX, offY, onLand, onDone }: Pr
     if (!layer) return
     const proj = projRef.current
     const dist = Math.hypot(to.x - from.x, to.y - from.y)
-    const flight = projectileSeconds(dist, cell)
+    // Sem projétil, a área aparece na hora.
+    const flight = sprite ? projectileSeconds(dist, cell) : 0
     let landed = false
     const anim = new Konva.Animation((frame) => {
       const t = (frame?.time ?? 0) / 1000
