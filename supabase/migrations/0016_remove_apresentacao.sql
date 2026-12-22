@@ -3,6 +3,7 @@
 -- Cenas que eram de apresentação continuam existindo, como cenas de batalha sem mapa.
 
 begin;
+drop policy if exists "jogadores leem o slide mostrado" on public.slides;
 alter table public.scenes drop column if exists current_slide_id;
 drop table if exists public.slide_notes;
 drop table if exists public.slides;
