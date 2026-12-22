@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, uploadImage } from '../lib/supabase'
-import type { Area, AreaKind, Aura, Character, Me, Npc, Roll, Scene, SceneImage, Session, Token } from '../lib/types'
+import type { Area, AreaKind, Aura, Character, Me, Npc, NpcVitals, Roll, Scene, SceneImage, Session, Token } from '../lib/types'
 import { areaCenter, type AreaShape } from '../lib/areas'
 import { useTable } from '../hooks/useTable'
 import { projectileSeconds } from '../lib/sprites'
@@ -11,6 +11,7 @@ import { DiceOverlay } from './DiceOverlay'
 import { HabilidadesPanel } from './HabilidadesPanel'
 import { PlayerPanel } from './PlayerPanel'
 import { VitalsPanel } from './VitalsPanel'
+import { NpcVitalsPanel } from './NpcVitalsPanel'
 import { MusicLoader } from './MusicLoader'
 import { MusicPlayer } from './MusicPlayer'
 import { MusicTab } from './MusicTab'
@@ -68,6 +69,11 @@ export function Table({ me, onLeave }: Props) {
   const baseScene = (isGm && scenes.rows.find((s) => s.id === gmSceneId)) || activeScene
 
   const tokens = useTable<Token>('tokens', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
+  const npcVitals = useTable<NpcVitals>('npc_vitals', {
+    eq: ['scene_id', baseScene?.id ?? ''],
+    order: ['token_id', true],
+    enabled: isGm && Boolean(baseScene),
+  })
   const areas = useTable<Area>('areas', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
   const auras = useTable<Aura>('auras', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
   const images = useTable<SceneImage>('scene_images', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
@@ -121,6 +127,15 @@ export function Table({ me, onLeave }: Props) {
     if (error) {
       alert(`Não foi possível salvar: ${error.message}`)
       characters.reload()
+    }
+  }
+
+  async function updateNpcVitals(tokenId: string, patch: Partial<NpcVitals>) {
+    npcVitals.setRows((rs) => rs.map((v) => (v.token_id === tokenId ? { ...v, ...patch } : v)))
+    const { error } = await supabase.from('npc_vitals').update(patch).eq('token_id', tokenId)
+    if (error) {
+      alert(`Não foi possível salvar: ${error.message}`)
+      npcVitals.reload()
     }
   }
 
@@ -391,6 +406,15 @@ export function Table({ me, onLeave }: Props) {
   return (
     <div className="table">
       <MusicLoader music={music} />
+      {isGm && (
+        <NpcVitalsPanel
+          tokens={tokens.rows}
+          vitals={npcVitals.rows}
+          selectedIds={selectedTokenIds}
+          onSelect={(id) => setSelectedTokenIds([id])}
+          onUpdate={updateNpcVitals}
+        />
+      )}
       <main className="map-area">
         <DiceOverlay rolls={rolls.rows} characters={characters.rows} loaded={!rolls.loading} />
         {previewing && (

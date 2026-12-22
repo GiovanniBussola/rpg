@@ -93,7 +93,22 @@ export type Npc = {
   image_url: string | null
   color: string
   size: number
+  /** PV e PM máximos. Nulo = não é relevante e não aparece na box dos NPCs. */
+  hp_max: number | null
+  mp_max: number | null
   created_at: string
+}
+
+/** PV e PM de um token de NPC. O banco cria a linha quando o token entra na cena (0022_pv_pm_npcs.sql); só o mestre lê. */
+export type NpcVitals = {
+  token_id: string
+  scene_id: string
+  hp_max: number | null
+  hp: number | null
+  hp_temp: number
+  mp_max: number | null
+  mp: number | null
+  mp_temp: number
 }
 
 export type Me = { role: 'gm' } | { role: 'player'; characterId: string }

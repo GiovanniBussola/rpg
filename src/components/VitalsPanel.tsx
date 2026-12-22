@@ -52,6 +52,8 @@ type VitalProps = {
   label: string
   pool: Pool
   max: number | null
+  /** De onde vem o máximo, para a dica do campo. */
+  origem?: string
   onChange: (p: Pool) => void
 }
 
@@ -59,7 +61,7 @@ type VitalProps = {
  * Uma linha de PV ou PM: barra única com o atual (vermelho/azul) e, emendado nele, o temporário
  * (verde/roxo); o máximo da ficha; e o campo do temporário. Diminuir o atual gasta antes o temporário.
  */
-function Vital({ kind, label, pool, max, onChange }: VitalProps) {
+export function Vital({ kind, label, pool, max, origem = 'da ficha', onChange }: VitalProps) {
   const { value, temp } = pool
   // A barra vai até o máximo, ou até atual + temporário quando isso passa do máximo.
   const base = Math.max(0, value ?? 0)
@@ -82,7 +84,7 @@ function Vital({ kind, label, pool, max, onChange }: VitalProps) {
           onCommit={(v) => onChange(applyLoss(pool, v))}
         />
       </span>
-      <span className="vital-max" title={max === null ? 'Preencha o máximo na ficha' : `${label} máximo (da ficha)`}>
+      <span className="vital-max" title={max === null ? 'Preencha o máximo na ficha' : `${label} máximo (${origem})`}>
         / {max ?? '?'}
       </span>
       <span className="vital-temp" title={`${tempLabel}: não conta para o máximo e é gasto primeiro`}>

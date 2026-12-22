@@ -17,7 +17,7 @@ O foco é rolar dados à vista de todos e mover tokens num mapa com grid.
 | Mapa | Imagem da cena, grid ajustável, tokens arrastáveis, zoom e pan |
 | Áreas de efeito | Esfera, cone, linha e quadrado no grid, seguindo os modelos do livro |
 | Sessões | Grupos de cenas preparadas com antecedência |
-| NPCs | Biblioteca de NPCs reutilizáveis (nome, tamanho, foto, cor) |
+| NPCs | Biblioteca de NPCs reutilizáveis (nome, tamanho, foto, cor, PV e PM) e box do mestre com o PV/PM de cada um na cena |
 | Personagens | Os personagens dos jogadores (nome, cor, foto), a ficha mínima (PV/PM máximos e testes) e o PV/PM atuais |
 | Habilidades | Magias, combos e poderes de cada personagem: dados, custo em PM, área de efeito com imagem e projétil |
 
@@ -77,6 +77,7 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 | music_state | tudo | não | não | não |
 | sessions | não | não | não | não |
 | npcs | não | não | não | não |
+| npc_vitals | não | não | não | não |
 | função `set_active_scene` | não executa | | | |
 | função `server_now` | executa (relógio do servidor, para a música) | | | |
 | storage `musicas` | leitura pública por URL | não | não | não |
@@ -175,7 +176,8 @@ Arquivo: `src/components/MapView.tsx`.
 **Mapa**
 - A imagem da cena é desenhada no tamanho original; as coordenadas de tudo são em **pixels da imagem**.
 - Cena sem imagem usa uma área cinza de 2100 × 1400.
-- Ao abrir uma cena, o mapa é enquadrado inteiro na tela.
+- Ao abrir uma cena, o mapa é enquadrado inteiro na tela. Se a área do mapa mudar de tamanho antes de a pessoa mexer no zoom
+  ou na posição (ex.: a box dos NPCs aparece), ele é enquadrado de novo.
 - Roda do mouse dá zoom (de 5% a 800%) em torno do cursor.
   Zoom e posição são de cada pessoa e não são sincronizados.
 - **Mãozinha e ponteiro** (barra à esquerda do mapa, salvo no navegador; o padrão é o ponteiro):
@@ -267,11 +269,23 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
 ### 3.5 NPCs (biblioteca)
 
 Aba **NPCs** (`NpcsTab`). Tabela `npcs`.
-- Cada NPC salvo tem nome, tamanho, foto (opcional) e cor (usada quando não há foto).
+- Cada NPC salvo tem nome, tamanho, foto (opcional), cor (usada quando não há foto) e PV e PM máximos (opcionais, 0 a 9999).
 - Colocar um NPC numa cena **copia** nome, tamanho, foto e cor para o token, que guarda o vínculo em `npc_id`.
-  **Mudar o NPC depois não altera os tokens já colocados.**
+  **Mudar o NPC depois não altera os tokens já colocados**, com exceção do PV e do PM (abaixo).
 - Apagar um NPC da biblioteca não apaga os tokens já colocados (`npc_id` vira nulo).
 - Só o mestre vê a biblioteca.
+
+**PV e PM dos NPCs** (`src/components/NpcVitalsPanel.tsx`, tabela `npc_vitals`)
+- Box à **esquerda do mapa, só na tela do mestre**, com o PV e o PM de cada NPC da cena que ele está vendo. Os campos são os
+  mesmos dos personagens (atual, máximo e temporário; perdas saem primeiro do temporário, ver 3.4).
+- PV ou PM **vazio no cadastro = não é relevante**: aquele valor não aparece. NPC sem os dois não aparece, e sem nenhum
+  NPC com PV ou PM na cena a box some. Ajudantes conjurados não entram.
+- Cada token tem os próprios valores (Troll e Troll - 2 perdem PV separados). O token entra na cena cheio, também ao duplicar.
+- Mudar o PV ou o PM na biblioteca atualiza o máximo dos tokens já colocados, em todas as cenas: quem estava cheio continua
+  cheio, quem já perdeu pontos mantém o atual. Esvaziar o campo tira o valor da box.
+- Isso é feito no banco, por gatilhos em `tokens` e `npcs` (`0022`). Os valores ficam fora de `tokens` porque os jogadores
+  leem essa tabela inteira.
+- Clicar no nome seleciona o token no mapa. A seta recolhe a box (salvo no navegador, `rpg.npcBox`).
 
 ### 3.6 Sessões e cenas
 
@@ -470,6 +484,7 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
 ### 3.9 Interface
 
 - Painel lateral à direita com 380 px; em telas com menos de 900 px o painel vai para baixo do mapa.
+- Para o mestre, box dos NPCs à esquerda do mapa com 290 px (ver 3.5); em telas com menos de 900 px, entre o mapa e o painel.
 - Abas do mestre: **Mesa** (PV/PM e dados), **Habilidades**, **Sessões**, **Cena**, **NPCs**, **Personagens**, **Música**. Jogadores veem **Mesa**, **Habilidades** e **Personagem**.
 - Seções com título podem ser recolhidas; o estado fica salvo no navegador (`rpg.sections`).
 - Logo abaixo do cabeçalho do painel (em todas as abas) fica o player de música: controle completo para o mestre, só o volume para os jogadores (ver 3.10).
@@ -531,8 +546,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0019_resumo.sql` | `habilidades.resumo` (texto da lista) e o resumo das 34 magias do Tuk |
 | `0020_auras.sql` | tabela `auras` (efeitos ativos nos tokens), RLS, Realtime; `habilidades.aura`, `efeito_em` = `varios`; aura e alvos nas magias do Tuk |
 | `0021_tipos_de_dano.sql` | `habilidades.danos` e `rolls.danos` (tipos de dano) e os tipos das magias do Tuk |
+| `0022_pv_pm_npcs.sql` | `npcs.hp_max`/`mp_max`; tabela `npc_vitals` (PV/PM de cada token de NPC, só o mestre), RLS, Realtime e gatilhos |
 
-Para mudar o banco, **crie um arquivo novo** (`0022_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0023_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 
@@ -541,6 +557,7 @@ Relações principais:
 - `tokens.character_id` → `characters` (apagar personagem apaga tokens)
 - `tokens.npc_id` → `npcs` (apagar NPC deixa nulo)
 - `tokens.dono_id` → `characters` (apagar personagem apaga os ajudantes dele)
+- `npc_vitals.token_id` → `tokens`, `npc_vitals.scene_id` → `scenes` (apagar qualquer um apaga o PV/PM)
 - `scenes.session_id` → `sessions` (apagar sessão deixa nulo; a interface apaga as cenas antes)
 - `rolls.character_id` → `characters` (apagar personagem deixa nulo)
 - `areas.scene_id` → `scenes` (apagar cena apaga áreas)
@@ -593,6 +610,7 @@ src/
     GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab (com SheetEditor)
     PlayerPanel.tsx ...... aba Personagem do jogador: imagem e tamanho do token, ficha (reusa SheetEditor)
     VitalsPanel.tsx ...... PV e PM atuais e temporários na aba Mesa, com o máximo da ficha ao lado
+    NpcVitalsPanel.tsx ... box à esquerda do mapa com PV e PM dos NPCs da cena (só mestre)
     MusicPlayer.tsx ...... player fixo no topo do painel: completo (mestre) ou só volume (jogador)
     MusicTab.tsx ......... aba Música do mestre: envio, playlist, repetição, aleatório, crossfade
     MusicLoader.tsx ...... tela cheia de download das músicas ao entrar
@@ -615,6 +633,7 @@ e desfaz relendo o banco se der erro.
 | `rpg.me` | papel escolhido (mestre ou personagem do jogador) |
 | `rpg.gmScene` | cena que o mestre está editando |
 | `rpg.sections` | seções recolhidas |
+| `rpg.npcBox` | box dos NPCs aberta ou recolhida |
 | `rpg.diceAnim` | animação 3D ligada/desligada |
 | `rpg.diceMode` | modo da seção Dados: teste de perícia/atributo ou rolagem comum |
 | `rpg.volume` | volume da música neste navegador (0 a 1) |
@@ -637,5 +656,5 @@ e desfaz relendo o banco se der erro.
 - Movimento de token não é transmitido durante o arraste, só ao soltar.
 - Não há tokens escondidos (névoa ou monstros ocultos): tudo que está na cena ativa é visto pelos jogadores.
   Prepare os NPCs numa cena em edição e mostre quando quiser.
-- Editar um NPC da biblioteca não atualiza tokens já colocados.
+- Editar um NPC da biblioteca não atualiza tokens já colocados (só o PV e o PM).
 - O bundle principal tem ~800 KB (react-konva e Supabase); dá para dividir se o carregamento ficar lento.

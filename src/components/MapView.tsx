@@ -135,7 +135,7 @@ export function MapView({
   const mapW = scene.map_url ? (mapImg?.width ?? 0) : BLANK_W
   const mapH = scene.map_url ? (mapImg?.height ?? 0) : BLANK_H
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 })
-  const fittedKey = useRef('')
+  const fitted = useRef({ key: '', size: '', view })
 
   // Ferramenta de área: tudo aqui é local até o clique que coloca a área.
   const [tool, setTool] = useState<AreaKind | null>(null)
@@ -365,14 +365,18 @@ export function MapView({
     return () => ro.disconnect()
   }, [])
 
-  // Enquadra o mapa inteiro ao abrir uma cena.
+  // Enquadra o mapa inteiro ao abrir uma cena, e de novo se a área do mapa mudar (a box dos NPCs abre ou some) antes de a
+  // pessoa mexer no zoom ou na posição.
   useEffect(() => {
     const key = `${scene.id}|${mapW}x${mapH}`
-    if (!size.w || !mapW || fittedKey.current === key) return
-    fittedKey.current = key
+    const sizeKey = `${size.w}x${size.h}`
+    const last = fitted.current
+    if (!size.w || !mapW || (last.key === key && (last.size === sizeKey || last.view !== view))) return
     const scale = Math.min(size.w / mapW, size.h / mapH) * 0.95
-    setView({ scale, x: (size.w - mapW * scale) / 2, y: (size.h - mapH * scale) / 2 })
-  }, [scene.id, mapW, mapH, size.w, size.h])
+    const next = { scale, x: (size.w - mapW * scale) / 2, y: (size.h - mapH * scale) / 2 }
+    fitted.current = { key, size: sizeKey, view: next }
+    setView(next)
+  }, [scene.id, mapW, mapH, size.w, size.h, view])
 
   function onWheel(e: Konva.KonvaEventObject<WheelEvent>) {
     e.evt.preventDefault()
