@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase, uploadImage } from '../lib/supabase'
-import type { Character, Npc, Scene, SceneImage, SceneKind, Session, Token } from '../lib/types'
+import type { Character, Npc, Scene, SceneImage, Session, Token } from '../lib/types'
 import { ATRIBUTOS, PERICIAS, type Oficio } from '../lib/sheet'
 import { Avatar } from './Avatar'
 import { Section } from './Section'
@@ -94,26 +94,18 @@ function SessionBlock({
   const [name, setName] = useState(session.name)
   const [sceneName, setSceneName] = useState('')
   const [file, setFile] = useState<File | null>(null)
-  const [kind, setKind] = useState<SceneKind>('batalha')
   const [busy, setBusy] = useState(false)
 
   async function addScene() {
     setBusy(true)
     try {
-      const map_url = file && kind === 'batalha' ? await uploadImage(file, 'maps') : null
+      const map_url = file ? await uploadImage(file, 'maps') : null
       const { data, error } = await supabase
         .from('scenes')
-        .insert({ name: sceneName.trim() || `Cena ${scenes.length + 1}`, kind, map_url, session_id: session.id, sort: scenes.length })
+        .insert({ name: sceneName.trim() || `Cena ${scenes.length + 1}`, map_url, session_id: session.id, sort: scenes.length })
         .select()
         .single()
       if (error) throw error
-      // Apresentação já nasce com um slide em branco, que fica sendo o mostrado aos jogadores.
-      if (kind === 'apresentacao') {
-        const slide = await supabase.from('slides').insert({ scene_id: data.id, sort: 0 }).select().single()
-        if (slide.error) throw slide.error
-        const upd = await supabase.from('scenes').update({ current_slide_id: slide.data.id }).eq('id', data.id)
-        if (upd.error) throw upd.error
-      }
       onEdit(data.id)
       setSceneName('')
       setFile(null)
@@ -146,23 +138,8 @@ function SessionBlock({
       </div>
       <SceneList scenes={scenes} sessions={sessions} editingId={editingId} onEdit={onEdit} />
       <div className="stack add-scene">
-        <div className="kind-pick" role="radiogroup" aria-label="Tipo da cena">
-          <button role="radio" aria-checked={kind === 'batalha'} className={kind === 'batalha' ? 'active' : ''} onClick={() => setKind('batalha')}>
-            ⚔ Batalha
-            <small>mapa, grid e tokens</small>
-          </button>
-          <button
-            role="radio"
-            aria-checked={kind === 'apresentacao'}
-            className={kind === 'apresentacao' ? 'active' : ''}
-            onClick={() => setKind('apresentacao')}
-          >
-            ▤ Apresentação
-            <small>slides</small>
-          </button>
-        </div>
         <input placeholder="Nome da nova cena" value={sceneName} onChange={(e) => setSceneName(e.target.value)} />
-        {kind === 'batalha' && <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />}
+        <input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         <button disabled={busy} onClick={addScene}>
           {busy ? 'Enviando…' : '+ Adicionar cena'}
         </button>
@@ -204,11 +181,6 @@ function SceneList({
           <button className="link grow" onClick={() => onEdit(s.id)} title="Abrir para editar (os jogadores não veem)">
             {s.name}
           </button>
-          {s.kind === 'apresentacao' && (
-            <span className="badge kind" title="Cena de apresentação">
-              slides
-            </span>
-          )}
           {s.is_active ? (
             <span className="badge">na mesa</span>
           ) : (
@@ -229,12 +201,10 @@ function SceneList({
               </option>
             ))}
           </select>
-          {s.kind !== 'apresentacao' && (
-            <label className="small file-btn" title="Trocar imagem do mapa">
-              Mapa
-              <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && changeMap(s, e.target.files[0])} />
-            </label>
-          )}
+          <label className="small file-btn" title="Trocar imagem do mapa">
+            Mapa
+            <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && changeMap(s, e.target.files[0])} />
+          </label>
           <button
             className="small danger"
             onClick={() => confirm(`Apagar a cena "${s.name}" e seus tokens?`) && run(supabase.from('scenes').delete().eq('id', s.id))}
@@ -277,18 +247,9 @@ export function SceneTab({ scene, tokens, images, onDeleteImage, characters, npc
           </button>
         )}
       </div>
-      {scene.kind === 'apresentacao' ? (
-        <p className="panel muted">
-          Cena de apresentação: os slides ficam na área principal. À esquerda você abre e ajusta qualquer slide (com anotações só
-          suas); à direita está o que os jogadores veem.
-        </p>
-      ) : (
-        <>
       <TokensSection scene={scene} tokens={tokens} characters={characters} npcs={npcs} selectedId={selectedId} onSelect={onSelect} />
       <ImagesSection images={images} onDelete={onDeleteImage} />
       <GridSection scene={scene} onChange={onGridChange} />
-        </>
-      )}
     </div>
   )
 }

@@ -70,12 +70,6 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 | tokens | tudo | não | só `x`, `y` e `size` (0,5, 1, 2, 3 ou 4), e só de tokens com `character_id` | não |
 | rolls | só `is_hidden = false` | só com `is_hidden = false` | não | não |
 | areas | tudo | sim | não | sim (qualquer uma; a interface limita às próprias) |
-| slides | só o slide mostrado (`current_slide_id`) da cena ativa | não | não | não |
-| slide_notes | não | não | não | não |
-| scene_images | tudo | não | não | não |
-| habilidades | tudo | sim | sim | sim (a interface limita ao próprio personagem) |
-| tracks | tudo | não | não | não |
-| music_state | tudo | não | não | não |
 | sessions | não | não | não | não |
 | npcs | não | não | não | não |
 | função `set_active_scene` | não executa | | | |
@@ -264,9 +258,7 @@ Aba **NPCs** (`NpcsTab`). Tabela `npcs`.
 
 Aba **Sessões** (`SessionsTab`). Tabelas `sessions` e `scenes`.
 - Uma **sessão** agrupa várias **cenas** preparadas antes do jogo. Só o mestre vê as sessões.
-- Ao criar uma cena, o mestre escolhe o **tipo** (`scenes.kind`): **Batalha** (mapa, grid e tokens) ou
-  **Apresentação** (slides, ver 3.6.1). Cenas antigas são batalha. O tipo não muda depois de criada.
-- Cada cena de batalha guarda: mapa, grid e os seus tokens com posições. Trocar de cena não perde nada.
+- Cada cena guarda: mapa, grid e os seus tokens com posições. Trocar de cena não perde nada.
 - Cenas sem sessão (ou de uma sessão apagada) aparecem em "Cenas sem sessão". Uma cena pode mudar de sessão pelo seletor.
 - Apagar uma sessão apaga também as cenas dela (e os tokens). Apagar uma cena apaga os seus tokens.
 
@@ -290,27 +282,6 @@ Aba **Sessões** (`SessionsTab`). Tabelas `sessions` e `scenes`.
   começando na coluna 1, linha 1. NPCs maiores pulam casas conforme o tamanho.
 - ⧉ duplica um token de NPC (segue a numeração); ✕ tira o token da cena; "Tirar todos os NPCs" remove todos os
   tokens que não são de personagens.
-
-### 3.6.1 Cenas de apresentação (slides)
-
-Arquivos: `src/components/PresentationView.tsx` (tela do mestre) e `src/components/SlideView.tsx` (desenho do slide).
-Tabelas `slides` e `slide_notes`; coluna `scenes.current_slide_id`.
-
-- Funciona como uma apresentação de slides. A cena nasce com um slide em branco, que já fica sendo o mostrado.
-- Cada slide tem título, texto, imagem opcional (pasta `slides/` do bucket `assets`), cor de fundo e um jeito de
-  mostrar a imagem: **Imagem de fundo** (texto por cima), **Imagem ao lado** (imagem à esquerda, texto à direita) ou
-  **Só a imagem**. Sem imagem, o texto fica centralizado. O slide é sempre 16:9 e o texto acompanha o tamanho.
-- **Tela do mestre**, no lugar do mapa:
-  - **Esquerda ("Só você vê")**: o slide aberto para ajustes, com os campos de edição e as **anotações** (só o mestre lê).
-    ◀ ▶ abrem o slide anterior/próximo sem mudar o que os jogadores veem. "Mostrar este slide" manda-o para a direita.
-  - **Direita ("Os jogadores veem")**: o slide que está na tela dos jogadores, com as anotações dele embaixo.
-    ◀ ▶ trocam o slide dos jogadores; "Esconder" deixa a tela de espera.
-  - **Embaixo**: todos os slides em miniatura. Clique abre à esquerda; clique duplo ou "Mostrar" manda para os jogadores.
-    "+ Novo slide" cria no fim; "Duplicar", "← Mover", "Mover →" e "Apagar slide" ficam abaixo do editor.
-- Edições aparecem na hora e são gravadas 400 ms depois de parar de digitar.
-- **Jogadores**: veem só o slide mostrado, ocupando a área do mapa, ou "Aguardando o mestre…" se não houver.
-  O banco só entrega a eles o slide mostrado da cena ativa, então os próximos slides não vazam antes da hora.
-- Se a cena não for a ativa, a direita mostra o que os jogadores verão quando ela for mostrada.
 
 ### 3.7 Áreas de efeito
 
@@ -483,7 +454,7 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0005_area_sprite.sql` | `areas.sprite` (imagem da área; desde o `0012`, a URL dela) |
 | `0006_jogadores_editam.sql` | jogadores editam ficha, imagem e tamanho do token; bucket `jogadores` |
 | `0007_pv_pm.sql` | PV/PM passam a aceitar nulo (valores de exemplo apagados), limites, `anon` altera `hp_max`/`mp_max` |
-| `0008_apresentacao.sql` | `scenes.kind` e `scenes.current_slide_id`, tabelas `slides` e `slide_notes`, RLS, Realtime |
+| `0008_apresentacao.sql` | `scenes.kind` e `scenes.current_slide_id`, tabelas `slides` e `slide_notes` (removido pelo `0016`) |
 | `0009_imagens_cena.sql` | tabela `scene_images` (imagens livres nas cenas), RLS, Realtime |
 | `0010_combos.sql` | tabela `combos` (nome, dados, custo em PM, magia ou área vinculada) |
 | `0011_combos_sem_senha.sql` | remove a senha dos combos (`combo_senhas` e funções `combos_*`), `anon` acessa `combos`, Realtime |
@@ -491,8 +462,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0013_melhorias.sql` | `habilidades.melhorias` (lista de melhorias: nome, custo em PM, dados, repetível) |
 | `0014_temporarios.sql` | `characters.hp_temp` e `mp_temp` (PV/PM temporários, 0 a 9999), `anon` altera |
 | `0015_musica.sql` | bucket `musicas`, tabelas `tracks` e `music_state` (linha única), função `server_now`, RLS (só o mestre altera), Realtime |
+| `0016_remove_apresentacao.sql` | apaga as cenas de apresentação: tabelas `slides`/`slide_notes` e colunas `scenes.kind`/`current_slide_id` |
 
-Para mudar o banco, **crie um arquivo novo** (`0016_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0017_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 
@@ -508,7 +480,7 @@ Relações principais:
 - `habilidades.character_id` → `characters` (apagar personagem apaga as habilidades dele)
 
 Storage: bucket público `musicas` (pasta `faixas/`; só o mestre envia; MP3, OGG e M4A até 50 MB).
-Bucket público `assets`, com pastas `maps/` (mapas), `slides/` (slides), `imagens/` (imagens livres) e `tokens/` (personagens e NPCs), onde só o mestre envia.
+Bucket público `assets`, com pastas `maps/` (mapas), `imagens/` (imagens livres) e `tokens/` (personagens e NPCs), onde só o mestre envia.
 Bucket público `jogadores`, pastas `tokens/` (tokens) e `habilidades/` (imagens de área e projéteis), para as imagens que os jogadores enviam (só PNG, JPG, WebP e GIF, até 5 MB;
 jogadores não alteram nem apagam arquivos). Imagens substituídas não são apagadas de nenhum bucket.
 
@@ -541,8 +513,6 @@ src/
     Home.tsx ............. escolha de personagem e login do mestre
     Table.tsx ............ tela da mesa: estado geral, abas, cena ativa x em edição, gravação do grid
     MapView.tsx .......... mapa, grid, imagens livres, tokens, áreas, zoom e pan (react-konva)
-    PresentationView.tsx . tela do mestre nas cenas de apresentação (editor à esquerda, jogadores à direita)
-    SlideView.tsx ........ desenha um slide em 16:9
     AreaToolbar.tsx ...... barra de ferramentas de áreas (forma, tamanho, unidade)
     HabilidadesPanel.tsx . aba Habilidades: lista, formulário (com envio das imagens) e Usar
     SpellEffectNode.tsx .. animação do projétil

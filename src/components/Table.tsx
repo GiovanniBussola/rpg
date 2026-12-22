@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, uploadImage } from '../lib/supabase'
-import type { Area, AreaKind, Character, Me, Npc, Roll, Scene, SceneImage, Session, Slide, SlideNote, Token } from '../lib/types'
+import type { Area, AreaKind, Character, Me, Npc, Roll, Scene, SceneImage, Session, Token } from '../lib/types'
 import type { AreaShape } from '../lib/areas'
 import { useTable } from '../hooks/useTable'
 import { MapView, type AreaRequest, type NewImage } from './MapView'
-import { PresentationView } from './PresentationView'
-import { SlideView } from './SlideView'
 import { DicePanel } from './DicePanel'
 import { CharactersTab, NpcsTab, SceneTab, SessionsTab } from './GmPanel'
 import { DiceOverlay } from './DiceOverlay'
@@ -67,27 +65,6 @@ export function Table({ me, onLeave }: Props) {
   const tokens = useTable<Token>('tokens', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
   const areas = useTable<Area>('areas', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
   const images = useTable<SceneImage>('scene_images', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
-
-  // Cena de apresentação: o mestre lê todos os slides e anotações; o jogador lê só o slide mostrado
-  // (o banco não entrega os outros). A consulta do jogador muda quando o slide mostrado muda.
-  const isPresentation = baseScene?.kind === 'apresentacao'
-  const slides = useTable<Slide>('slides', {
-    ...(isGm ? { eq: ['scene_id', baseScene?.id ?? ''] } : { eq: ['id', baseScene?.current_slide_id ?? ''] }),
-    order: ['sort', true],
-    enabled: isPresentation && (isGm || Boolean(baseScene?.current_slide_id)),
-  })
-  const slideNotes = useTable<SlideNote>('slide_notes', { order: ['slide_id', true], enabled: isGm && isPresentation })
-
-  async function showSlide(slideId: string | null) {
-    if (!baseScene) return
-    const sceneId = baseScene.id
-    scenes.setRows((rs) => rs.map((s) => (s.id === sceneId ? { ...s, current_slide_id: slideId } : s)))
-    const { error } = await supabase.from('scenes').update({ current_slide_id: slideId }).eq('id', sceneId)
-    if (error) {
-      alert(`Não foi possível mostrar o slide: ${error.message}`)
-      scenes.reload()
-    }
-  }
 
   const [tab, setTab] = useState<Tab>('mesa')
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null)
@@ -246,7 +223,7 @@ export function Table({ me, onLeave }: Props) {
   return (
     <div className="table">
       <MusicLoader music={music} />
-      <main className={`map-area ${previewing ? 'previewing' : ''}`}>
+      <main className="map-area">
         <DiceOverlay rolls={rolls.rows} characters={characters.rows} loaded={!rolls.loading} />
         {previewing && (
           <div className="preview-banner">
@@ -261,15 +238,7 @@ export function Table({ me, onLeave }: Props) {
             )}
           </div>
         )}
-        {scene?.kind === 'apresentacao' ? (
-          isGm ? (
-            <PresentationView key={scene.id} scene={scene} slides={slides} notes={slideNotes} onShow={showSlide} />
-          ) : (
-            <div className="pres-player">
-              <SlideView slide={slides.rows.find((x) => x.id === scene.current_slide_id) ?? null} />
-            </div>
-          )
-        ) : scene ? (
+        {scene ? (
           <MapView
             scene={scene}
             tokens={tokens.rows}
@@ -329,7 +298,7 @@ export function Table({ me, onLeave }: Props) {
             characters={isGm ? characters.rows : myCharacter ? [myCharacter] : []}
             onUpdateCharacter={updateCharacter}
             onArea={requestArea}
-            hasMap={Boolean(scene) && scene?.kind !== 'apresentacao'}
+            hasMap={Boolean(scene)}
             onSceneIds={tokens.rows.flatMap((t) => (t.character_id ? [t.character_id] : []))}
           />
         )}

@@ -33,33 +33,7 @@ export type Scene = {
   is_active: boolean
   session_id: string | null
   sort: number
-  /** 'batalha' = mapa, grid e tokens; 'apresentacao' = slides. */
-  kind: SceneKind
-  /** Slide de apresentação que os jogadores veem nesta cena (nulo = tela de espera). */
-  current_slide_id: string | null
   created_at: string
-}
-
-export type SceneKind = 'batalha' | 'apresentacao'
-
-export type SlideLayout = 'cheio' | 'lado' | 'imagem'
-
-export type Slide = {
-  id: string
-  scene_id: string
-  sort: number
-  title: string
-  body: string
-  image_url: string | null
-  layout: SlideLayout
-  bg_color: string
-  created_at: string
-}
-
-/** Anotações do mestre para um slide (os jogadores não leem esta tabela). */
-export type SlideNote = {
-  slide_id: string
-  notes: string
 }
 
 export type Token = {
