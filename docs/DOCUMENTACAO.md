@@ -70,6 +70,10 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 | tokens | tudo | não | só `x`, `y` e `size` (0,5, 1, 2, 3 ou 4), e só de tokens com `character_id` | não |
 | rolls | só `is_hidden = false` | só com `is_hidden = false` | não | não |
 | areas | tudo | sim | não | sim (qualquer uma; a interface limita às próprias) |
+| scene_images | tudo | não | não | não |
+| habilidades | tudo | sim | sim | sim (a interface limita ao próprio personagem) |
+| tracks | tudo | não | não | não |
+| music_state | tudo | não | não | não |
 | sessions | não | não | não | não |
 | npcs | não | não | não | não |
 | função `set_active_scene` | não executa | | | |
