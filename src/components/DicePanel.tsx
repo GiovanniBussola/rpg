@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
-import { rollExpression } from '../lib/dice'
+import { lerIndividuais, rollExpression, rollIndividual } from '../lib/dice'
 import { DanosRolados } from './DanosRolados'
 import { sinal, testesDaFicha } from '../lib/sheet'
 import type { Character, Roll } from '../lib/types'
@@ -23,6 +23,7 @@ const MODE_KEY = 'rpg.diceMode'
 export function DicePanel({ rolls, characters, isGm, author, characterId }: Props) {
   const [mode, setModeState] = useState<Mode>(() => (localStorage.getItem(MODE_KEY) === 'comum' ? 'comum' : 'teste'))
   const [expr, setExpr] = useState('1d20+')
+  const [individual, setIndividual] = useState(false)
   const [label, setLabel] = useState('')
   const [mod, setMod] = useState(0)
   const [hidden, setHidden] = useState(false)
@@ -52,11 +53,11 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
   const sitValid = Number.isInteger(sit)
   const testExpr = teste ? `1d20${sinal(teste.valor)}${sinal(sit)}` : ''
 
-  async function roll(expression: string, rollLabel: string | null = label.trim() || null) {
+  async function roll(expression: string, rollLabel: string | null = label.trim() || null, separar = false) {
     setError(null)
     let result
     try {
-      result = rollExpression(expression)
+      result = separar ? rollIndividual(expression) : rollExpression(expression)
     } catch (e) {
       setError((e as Error).message)
       return
@@ -76,7 +77,7 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    roll(expr)
+    roll(expr, undefined, individual)
   }
 
   function submitTest(e: FormEvent) {
@@ -189,6 +190,26 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
             />
             <button className="primary">Rolar</button>
           </form>
+          <div className="tabs log-tabs soma-tabs" role="group" aria-label="Como tratar vários dados">
+            <button
+              type="button"
+              className={individual ? '' : 'active'}
+              aria-pressed={!individual}
+              onClick={() => setIndividual(false)}
+              title="2d20+5 soma os dois dados e o modificador"
+            >
+              Somar
+            </button>
+            <button
+              type="button"
+              className={individual ? 'active' : ''}
+              aria-pressed={individual}
+              onClick={() => setIndividual(true)}
+              title="2d20+5 rola 1d20+5 duas vezes, cada uma com o seu total"
+            >
+              Individual
+            </button>
+          </div>
           <div className="quick">
             {QUICK_DICE.map((n) => (
               <button key={n} type="button" onClick={() => roll(`1d${n}${modStr}`)}>
@@ -251,10 +272,12 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
               {r.is_hidden && <span className="badge">escondida</span>}
               <time>{new Date(r.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time>
             </div>
-            <div className="roll-body">
-              <span className="detail">{r.detail}</span>
-              <span className="total">{r.total}</span>
-            </div>
+            {(lerIndividuais(r.detail) ?? [r]).map((parte, i) => (
+              <div key={i} className={`roll-body ${parte.nat ?? ''}`}>
+                <span className="detail">{parte.detail}</span>
+                <span className="total">{parte.total}</span>
+              </div>
+            ))}
             <DanosRolados roll={r} />
             {r.nat === 'crit' && <div className="nat">20 natural!</div>}
             {r.nat === 'fumble' && <div className="nat">1 natural</div>}

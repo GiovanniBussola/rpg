@@ -122,6 +122,17 @@ A seção Dados tem dois modos, escolhidos nas abas do topo (a escolha fica salv
 | `2d20kh1` | rola 2d20 e fica com o maior (`kh` = keep highest; `k` sozinho também) |
 | `2d20kl1` | rola 2d20 e fica com o menor |
 
+**Somar ou Individual:** botão abaixo do campo de expressão. Começa sempre em **Somar** (a escolha não fica salva).
+- **Somar:** `2d20+34` soma os dois d20 e o 34, com um total só.
+- **Individual** (`rollIndividual`): `2d20+34` vira `1d20+34` duas vezes, cada uma com o seu total, para regras como
+  "role dois dados e escolha o melhor". Quem rola escolhe qual vale; o sistema mostra todos os totais.
+  - O número de rolagens é a quantidade de dados do **primeiro** grupo (até 20); o resto da expressão é rolado de novo em cada uma.
+    Ex.: `2d20+1d6+5` = `1d20+1d6+5` duas vezes.
+  - `kh`/`kl` no primeiro grupo dá erro, porque os dois pedem coisas opostas.
+  - É **uma** linha em `rolls`: `detail` = `1d20 [17] + 34 = 51 | 1d20 [4] + 34 = 38`, `total` = o maior e `nat` = nulo.
+    A tela separa o detalhe com `lerIndividuais`, que também destaca o total de cada 20 ou 1 natural.
+- Os botões rápidos e os testes de perícia rolam um dado só, então a escolha não muda nada neles.
+
 - Espaços são ignorados e maiúsculas viram minúsculas.
 - Limites: de 1 a 100 dados por grupo, de 2 a 1000 lados.
 - Erros aparecem em português abaixo do campo (ex.: `Não entendi "abc"`).
@@ -167,7 +178,7 @@ Arquivos: `src/components/DiceOverlay.tsx` e `src/lib/diceAnim.ts`. Biblioteca: 
   rolagens maiores aparecem só no histórico.
 - Os dados saem na cor do personagem que rolou; as rolagens do mestre usam vermelho.
 - Os dados aparecem **apenas sobre a área do mapa** (incluindo as faixas pretas laterais), nunca sobre o painel.
-- Ao parar, aparece um destaque com quem rolou, a descrição e o total; tudo some depois de cerca de 2,2 s.
+- Ao parar, aparece um destaque com quem rolou, a descrição e o total (no modo Individual, todos os totais); tudo some depois de cerca de 2,2 s.
 - Se chegar uma rolagem nova durante uma animação, a anterior é interrompida.
 - Cada pessoa pode desligar a animação na seção Dados ("Animação 3D dos dados"), salvo no navegador (`rpg.diceAnim`).
 - A biblioteca (~140 KB comprimidos) só é baixada na primeira animação.

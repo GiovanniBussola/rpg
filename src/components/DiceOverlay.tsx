@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Character, Roll } from '../lib/types'
 import { detailToNotation } from '../lib/diceAnim'
+import { lerIndividuais } from '../lib/dice'
 import { DanosRolados } from './DanosRolados'
 
 type Box = {
@@ -31,7 +32,7 @@ export function DiceOverlay({ rolls, characters, loaded }: { rolls: Roll[]; char
   const hideTimer = useRef<number | undefined>(undefined)
   const token = useRef(0)
   const [visible, setVisible] = useState(false)
-  const [banner, setBanner] = useState<{ text: string; total: number; nat: Roll['nat']; danos: Roll['danos'] } | null>(null)
+  const [banner, setBanner] = useState<{ text: string; totais: number[]; nat: Roll['nat']; danos: Roll['danos'] } | null>(null)
 
   function getBox(): Promise<Box> {
     if (boxRef.current) return Promise.resolve(boxRef.current)
@@ -93,7 +94,7 @@ export function DiceOverlay({ rolls, characters, loaded }: { rolls: Roll[]; char
       })
       await box.roll(notation)
       if (my !== token.current) return
-      setBanner({ text: roll.label ? `${roll.author} · ${roll.label}` : roll.author, total: roll.total, nat: roll.nat, danos: roll.danos })
+      setBanner({ text: roll.label ? `${roll.author} · ${roll.label}` : roll.author, totais: lerIndividuais(roll.detail)?.map((r) => r.total) ?? [roll.total], nat: roll.nat, danos: roll.danos })
       hideTimer.current = window.setTimeout(() => {
         if (my !== token.current) return
         setVisible(false)
@@ -112,7 +113,7 @@ export function DiceOverlay({ rolls, characters, loaded }: { rolls: Roll[]; char
       {banner && (
         <div className={`dice-banner ${banner.nat ?? ''}`}>
           <span>{banner.text}</span>
-          <strong>{banner.total}</strong>
+          <strong className={banner.totais.length > 3 ? 'muitos' : ''}>{banner.totais.join(' | ')}</strong>
           <DanosRolados roll={banner} />
         </div>
       )}

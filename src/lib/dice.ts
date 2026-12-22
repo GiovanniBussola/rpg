@@ -76,3 +76,49 @@ export function rollExpression(input: string, rng: (sides: number) => number = r
   const total = termos.reduce((s, t) => s + t, 0)
   return { total, termos, detail: out.join(''), nat }
 }
+
+/** Uma das rolagens de uma expressão rolada no modo individual. */
+export type RolagemIndividual = { detail: string; total: number; nat: RollResult['nat'] }
+
+const SEPARADOR = ' | '
+const MAX_INDIVIDUAIS = 20
+
+/**
+ * Rola a expressão inteira uma vez para cada dado do primeiro grupo: 2d20+34 vira 1d20+34 duas vezes.
+ * O detalhe junta as rolagens ("1d20 [17] + 34 = 51 | 1d20 [4] + 34 = 38") e o total é o da maior.
+ */
+export function rollIndividual(input: string, rng: (sides: number) => number = rollDie): RollResult {
+  const expr = input.toLowerCase().replace(/\s+/g, '')
+  const m = expr.match(/^([+-]?)(\d+)(d(?:\d+|%)(k[hl]?\d+)?.*)$/)
+  // Sem dados no começo ou com um dado só, não há o que separar.
+  if (!m || Number(m[2]) === 1) return rollExpression(input, rng)
+  if (m[4]) throw new Error('No modo individual, escreva sem kh/kl, por exemplo 2d20+5')
+  const vezes = Number(m[2])
+  if (vezes < 1 || vezes > MAX_INDIVIDUAIS) throw new Error(`No modo individual, use entre 1 e ${MAX_INDIVIDUAIS} dados`)
+
+  const rolagens = Array.from({ length: vezes }, () => rollExpression(`${m[1]}1${m[3]}`, rng))
+  const maior = rolagens.reduce((a, b) => (b.total > a.total ? b : a))
+  return {
+    total: maior.total,
+    termos: maior.termos,
+    detail: rolagens.map((r) => `${r.detail} = ${r.total}`).join(SEPARADOR),
+    // O 20 e o 1 naturais são de cada rolagem, não do conjunto (veja lerIndividuais).
+    nat: null,
+  }
+}
+
+/** Separa o detalhe gravado por rollIndividual. Devolve null se a rolagem for comum. */
+export function lerIndividuais(detail: string): RolagemIndividual[] | null {
+  if (!detail.includes(SEPARADOR)) return null
+  const out: RolagemIndividual[] = []
+  for (const parte of detail.split(SEPARADOR)) {
+    const m = parte.match(/^(.*) = (-?\d+)$/)
+    if (!m) return null
+    // Mesma regra de rollExpression: um único grupo de d20 com um único dado mantido.
+    const d20 = [...m[1].matchAll(/d20(?:k[hl]?\d+)? \[([^\]]*)\]/g)]
+    const mantidos = d20.length === 1 ? d20[0][1].split(', ').filter((v) => !v.startsWith('(')) : []
+    const v = mantidos.length === 1 ? Number(mantidos[0]) : null
+    out.push({ detail: m[1], total: Number(m[2]), nat: v === 20 ? 'crit' : v === 1 ? 'fumble' : null })
+  }
+  return out
+}

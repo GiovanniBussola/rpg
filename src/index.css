@@ -147,6 +147,9 @@ input[type='number'] { width: 70px; }
 .danos-editor input, .danos-editor select { flex: 1; min-width: 0; }
 .roll.crit .total { color: var(--accent-2); }
 .roll.fumble .total { color: #ff6b6b; }
+.roll-body.crit .total { color: var(--accent-2); }
+.roll-body.fumble .total { color: #ff6b6b; }
+.roll-body + .roll-body { border-top: 1px dashed var(--border); }
 .nat { font-size: 0.75rem; font-weight: 700; color: var(--accent-2); }
 .roll.fumble .nat { color: #ff6b6b; }
 
@@ -215,6 +218,7 @@ button.small.active { border-color: var(--accent-2); color: var(--accent-2); }
 }
 .dice-banner span { color: var(--muted); font-size: 0.9rem; }
 .dice-banner strong { font-size: 3rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.dice-banner strong.muitos { font-size: 1.6rem; line-height: 1.3; }
 .dice-banner.crit { border-color: var(--accent-2); }
 .dice-banner.crit strong { color: var(--accent-2); }
 .dice-banner.fumble strong { color: #ff6b6b; }
