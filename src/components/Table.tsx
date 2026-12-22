@@ -503,6 +503,7 @@ export function Table({ me, onLeave }: Props) {
             })}
             onRemoveAuras={removeAuras}
             onSelectToken={(id) => setSelectedTokenIds([id])}
+            onPoder={(id, poder_magia) => void updateCharacter(id, { poder_magia })}
             onSceneIds={tokens.rows.flatMap((t) => (t.character_id ? [t.character_id] : []))}
           />
         )}

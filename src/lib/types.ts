@@ -1,3 +1,4 @@
+import type { PoderMagia } from './habilidades'
 import type { Sheet } from './sheet'
 
 export type Character = {
@@ -16,6 +17,8 @@ export type Character = {
   mp_temp: number
   /** Ficha mínima para testes (valores totais informados pelo mestre). */
   sheet: Sheet
+  /** Bônus nas habilidades (0023_poder_de_magia.sql). Nulo = não tem. Ler com poderDe. */
+  poder_magia?: Partial<PoderMagia> | null
   sort: number
   created_at: string
 }

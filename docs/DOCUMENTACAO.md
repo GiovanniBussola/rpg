@@ -65,7 +65,7 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 
 | Tabela | Ler | Criar | Alterar | Apagar |
 | --- | --- | --- | --- | --- |
-| characters | tudo (inclui `sheet`) | não | só `sheet`, `image_url`, `hp`, `hp_max`, `mp` e `mp_max`. A ficha precisa ser um objeto JSON de até 16 KB e a imagem um arquivo do Storage do projeto | não |
+| characters | tudo (inclui `sheet`) | não | só `sheet`, `image_url`, `poder_magia`, `hp`, `hp_max`, `hp_temp`, `mp`, `mp_max` e `mp_temp`. A ficha precisa ser um objeto JSON de até 16 KB e a imagem um arquivo do Storage do projeto | não |
 | scenes | tudo | não | não | não |
 | tokens | tudo | só de ajudante (`dono_id` preenchido, sem `character_id` nem `npc_id`, imagem do Storage ou de `/sprites/`) | só `x`, `y` e `size` (0,5, 1, 2, 3, 4 ou 6), e só de tokens com `character_id` ou `dono_id` | só de ajudante |
 | rolls | só `is_hidden = false` | só com `is_hidden = false` | não | não |
@@ -173,7 +173,7 @@ Arquivos: `src/components/DiceOverlay.tsx` e `src/lib/diceAnim.ts`. Biblioteca: 
   Todos veem o mesmo resultado; a animação não sorteia nada.
 - O **d100 cai como dois dados**: o de dezenas (00 a 90) e um d10 de unidades (0 a 9). Ex.: 47 = 40 e 7,
   7 = 00 e 7, 100 = 00 e 0. O histórico continua mostrando só o resultado final.
-- Só são animados d4, d6, d8, d10, d12, d20 e d100, até 20 dados na tela por rolagem (cada d100 conta como dois).
+- Só são animados d4, d6, d8, d10, d12, d20 e d100, até 30 dados na tela por rolagem (cada d100 conta como dois).
   Outros dados (ex.: d3) e
   rolagens maiores aparecem só no histórico.
 - Os dados saem na cor do personagem que rolou; as rolagens do mestre usam vermelho.
@@ -437,6 +437,14 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   só tem um. Fica em `habilidades.danos` e em `danos` de cada melhoria; `expression`/`dados` continuam com tudo junto e
   valem se os dois não baterem. A rolagem grava os totais em `rolls.danos`. É só informação: o site não aplica resistência
   nem desconta PV. Na Lança Ígnea, o `+2d6` da melhoria foi dividido em `1d6` de cada tipo.
+- **Poder de magia** (`characters.poder_magia`, jsonb; hoje só o Tuk tem): quadro no topo da aba, acima da lista, editável pelo
+  jogador e pelo mestre. Quem tem a coluna nula não vê o quadro. Tem três valores, aplicados em `montarUso`:
+  - **Gasta metade dos PM**: metade do custo **total** (habilidade + melhorias), arredondada para baixo, com mínimo de 1 PM.
+    Truques continuam em 0.
+  - **Bônus no dano** (Tuk: +13) e **Dados a mais** (Tuk: 1, do mesmo tamanho dos dados da magia: `6d6` vira `7d6+13`): só
+    em habilidades com **tipo de dano**, uma vez por uso. Com mais de um tipo, entram no primeiro (Lança Ígnea: `5d6+13`
+    perfuração + `4d6` fogo).
+  A lista e a escolha de melhorias já mostram o custo e os dados finais; o cadastro da habilidade guarda os valores originais.
 - **Usar**: confere o PM atual (precisa estar preenchido e, somado ao PM temporário, ser pelo menos o custo; senão mostra
   o aviso e não faz nada). O custo é debitado (primeiro do PM temporário) e os dados são rolados **junto com a animação**,
   no clique que coloca a habilidade no mapa (no cone e na linha, o segundo clique), e não no botão Usar. Desistir antes
@@ -561,8 +569,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0020_auras.sql` | tabela `auras` (efeitos ativos nos tokens), RLS, Realtime; `habilidades.aura`, `efeito_em` = `varios`; aura e alvos nas magias do Tuk |
 | `0021_tipos_de_dano.sql` | `habilidades.danos` e `rolls.danos` (tipos de dano) e os tipos das magias do Tuk |
 | `0022_pv_pm_npcs.sql` | `npcs.hp_max`/`mp_max`; tabela `npc_vitals` (PV/PM de cada token de NPC, só o mestre), RLS, Realtime e gatilhos |
+| `0023_poder_de_magia.sql` | `characters.poder_magia` (metade dos PM, bônus e dados de dano) e o valor do Tuk |
 
-Para mudar o banco, **crie um arquivo novo** (`0023_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0024_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 

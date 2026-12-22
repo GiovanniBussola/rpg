@@ -104,6 +104,7 @@ export function Vital({ kind, label, pool, max, origem = 'da ficha', onChange }:
 type NumberInputProps = {
   value: number | null
   min: number
+  max?: number
   ariaLabel: string
   title?: string
   /** Valor gravado quando o campo é apagado (padrão: nulo). */
@@ -112,7 +113,7 @@ type NumberInputProps = {
 }
 
 /** Campo numérico que grava ao sair ou com Enter; Esc desfaz; valor inválido volta ao salvo. */
-function NumberInput({ value, min, ariaLabel, title, emptyAs = null, onCommit }: NumberInputProps) {
+export function NumberInput({ value, min, max = 9999, ariaLabel, title, emptyAs = null, onCommit }: NumberInputProps) {
   // Enquanto a pessoa digita, o campo mostra o texto dela; fora disso, o valor do banco.
   const [text, setText] = useState<string | null>(null)
   const shown = text ?? (value === null ? '' : String(value))
@@ -122,7 +123,7 @@ function NumberInput({ value, min, ariaLabel, title, emptyAs = null, onCommit }:
     setText(null)
     const t = text.trim()
     const v = t === '' ? emptyAs : Number(t)
-    if (v !== null && (!Number.isInteger(v) || v < min || v > 9999)) return
+    if (v !== null && (!Number.isInteger(v) || v < min || v > max)) return
     if (v !== value) onCommit(v)
   }
 
@@ -140,6 +141,7 @@ function NumberInput({ value, min, ariaLabel, title, emptyAs = null, onCommit }:
       type="number"
       step={1}
       min={min}
+      max={max}
       value={shown}
       placeholder="–"
       aria-label={ariaLabel}

@@ -209,6 +209,38 @@ export function melhoriasDe(h: { melhorias?: Melhoria[] | null }): Melhoria[] {
   return Array.isArray(h.melhorias) ? h.melhorias : []
 }
 
+/** Poder do personagem que muda todas as habilidades dele (coluna characters.poder_magia, 0023). */
+export type PoderMagia = {
+  /** Gasta só metade dos PM. */
+  meio_pm: boolean
+  /** Somado ao dano, uma vez por uso. */
+  dano: number
+  /** Dados a mais, do mesmo tamanho dos primeiros dados de dano. */
+  dados: number
+}
+
+/** Lê a coluna com tolerância: jogadores gravam nela. Nulo = o personagem não tem o poder. */
+export function poderDe(c: { poder_magia?: Partial<PoderMagia> | null }): PoderMagia | null {
+  const p = c.poder_magia
+  if (!p || typeof p !== 'object') return null
+  const inteiro = (n: unknown, min: number, max: number) => (Number.isInteger(n) ? Math.min(max, Math.max(min, n as number)) : 0)
+  return { meio_pm: p.meio_pm === true, dano: inteiro(p.dano, -999, 999), dados: inteiro(p.dados, 0, 20) }
+}
+
+/** Metade do custo total, arredondada para baixo; o que custa PM nunca sai por menos de 1. */
+const metade = (custo: number) => (custo > 0 ? Math.max(1, Math.floor(custo / 2)) : 0)
+
+/** Põe o bônus no dano. Só vale com tipo de dano informado e entra uma vez, no primeiro tipo que tem dados. */
+function comBonus(danos: Dano[], p: PoderMagia): Dano[] {
+  const alvo = danos.findIndex((d) => d.tipo && /d/i.test(d.dados))
+  if (alvo < 0) return danos
+  return danos.map((d, i) => {
+    if (i !== alvo) return d
+    const dados = d.dados.replace(/(\d*)d/i, (_, n: string) => `${Number(n || 1) + p.dados}d`)
+    return { ...d, dados: p.dano ? `${dados}${p.dano > 0 ? '+' : ''}${p.dano}` : dados }
+  })
+}
+
 /** Partes da habilidade que o uso leva em conta (as novas são opcionais: antes do 0017 não existem). */
 type Usavel = Pick<Habilidade, 'expression' | 'mp_cost'> &
   Partial<Pick<Habilidade, 'area_kind' | 'area_size' | 'sprite_url' | 'sprite_mode' | 'sprite_frames' | 'invocacao' | 'efeito_em' | 'aura' | 'danos'>> & {
@@ -217,9 +249,10 @@ type Usavel = Pick<Habilidade, 'expression' | 'mp_cost'> &
 
 /**
  * Junta a habilidade com as melhorias escolhidas (quantas vezes cada uma): custo, dados, área e ajudantes.
+ * O poder do personagem entra no fim: metade do custo total e o bônus no dano.
  * Dados simples iguais repetidos viram um grupo só: 2d6 escolhida 3 vezes = 6d6. Os dados do mesmo tipo de dano ficam juntos.
  */
-export function montarUso(h: Usavel, qtd: number[]) {
+export function montarUso(h: Usavel, qtd: number[] = [], poder: PoderMagia | null = null) {
   let base = danosDe(h.expression, h.danos)
   const tipos = new Set(base.map((d) => d.tipo))
   const tipoPadrao = tipos.size === 1 ? [...tipos][0] : null
@@ -269,8 +302,10 @@ export function montarUso(h: Usavel, qtd: number[]) {
   })
   const porTipo = new Map<string | null, Dano[]>()
   for (const d of [...base, ...extras]) porTipo.set(d.tipo, [...(porTipo.get(d.tipo) ?? []), d])
-  const danos = [...porTipo].map(([tipo, ds]) => ({ dados: juntarDados(ds), tipo }))
-  return { expression: juntarDados(danos) || null, danos: danos.some((d) => d.tipo) ? danos : null, dadosTexto: danosTexto(danos), custo: truque ? 0 : custo, nomes, area, invocacao, em, aura: aura && !area }
+  const somados = [...porTipo].map(([tipo, ds]) => ({ dados: juntarDados(ds), tipo }))
+  const danos = poder ? comBonus(somados, poder) : somados
+  const custoCheio = truque ? 0 : custo
+  return { expression: juntarDados(danos) || null, danos: danos.some((d) => d.tipo) ? danos : null, dadosTexto: danosTexto(danos), custo: poder?.meio_pm ? metade(custoCheio) : custoCheio, custoCheio, nomes, area, invocacao, em, aura: aura && !area }
 }
 
 /** Marca a melhoria i com n vezes. Um truque não combina com nada: escolher um tira o resto, e vice-versa. */

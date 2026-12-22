@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { PLAYERS_BUCKET, PLAYER_IMAGE_MAX_BYTES, supabase, uploadImage } from '../lib/supabase'
-import { danosDe, danosTexto, juntarDados, limparDanos, type Dano } from '../lib/danos'
+import { danosDe, juntarDados, limparDanos, type Dano } from '../lib/danos'
 import { rollExpression } from '../lib/dice'
 import { DanosEditor } from './DanosEditor'
 import { KIND_LABEL, SQUARE_M, formatMeters, metersToSquares } from '../lib/areas'
@@ -13,6 +13,7 @@ import {
   MAX_REPETICOES,
   melhoriasDe,
   montarUso,
+  poderDe,
   SPRITE_MODE_LABEL,
   EFEITO_EM_LABEL,
   areaTexto,
@@ -24,6 +25,7 @@ import {
   type EfeitoEm,
   type HabilidadeUse,
   type Melhoria,
+  type PoderMagia,
   type SpriteMode,
 } from '../lib/habilidades'
 import { useTable } from '../hooks/useTable'
@@ -31,6 +33,7 @@ import type { AreaKind, Aura, Character, Token } from '../lib/types'
 import { available } from '../lib/vitals'
 import { SizeSelect } from './GmPanel'
 import { Section } from './Section'
+import { NumberInput as CampoNumero } from './VitalsPanel'
 
 type Props = {
   isGm: boolean
@@ -51,6 +54,8 @@ type Props = {
   auras: (Aura & { alvo: string })[]
   onRemoveAuras: (ids: string[]) => void
   onSelectToken: (id: string) => void
+  /** Grava o poder de magia do personagem (bônus no dano e metade dos PM). */
+  onPoder: (characterId: string, poder: PoderMagia) => void
 }
 
 /** Sem acento e em minúsculas, para buscar. */
@@ -61,10 +66,11 @@ const EFEITOS_EM: EfeitoEm[] = ['alvo', 'varios', 'voce']
 const SPRITE_MODES: SpriteMode[] = ['quadrado', 'geral']
 
 /** Aba Habilidades: cada jogador vê só as do próprio personagem; o mestre escolhe o personagem. */
-export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSceneIds, ajudantes, onDismiss, auras, onRemoveAuras, onSelectToken }: Props) {
+export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSceneIds, ajudantes, onDismiss, auras, onRemoveAuras, onSelectToken, onPoder }: Props) {
   const [gmCharId, setGmCharId] = useState('')
   const character = (isGm ? characters.find((c) => c.id === gmCharId) ?? characters[0] : characters[0]) ?? null
   const charId = character?.id ?? ''
+  const poder = character && poderDe(character)
 
   const table = useTable<Habilidade>('habilidades', {
     eq: ['character_id', charId],
@@ -148,7 +154,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
   function use(h: Habilidade, qtd: number[] = [], ajudantes: number | null = null) {
     if (!character) return
     setError(null)
-    const uso = montarUso(h, qtd)
+    const uso = montarUso(h, qtd, poder)
     const quem = isGm ? `${character.name} tem` : 'você tem'
     if (uso.custo > 0) {
       if (character.mp === null) return setError('Preencha o PM atual (em PV e PM, na aba Mesa) antes de usar uma habilidade que gasta PM.')
@@ -282,6 +288,8 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
         </div>
       )}
 
+      {poder && <PoderEditor key={charId} poder={poder} onChange={(p) => onPoder(charId, p)} />}
+
       {habilidades.length > 0 && (
         <label className="hab-busca">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
@@ -296,9 +304,9 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
       <ul className="spell-list hab-list">
         {lista.map((h) => {
           const area = areaTexto(h)
-          const semPm = h.mp_cost > 0 && (character.mp === null || pmTotal(character) < h.mp_cost)
-          const dados = danosTexto(danosDe(h.expression, h.danos))
-          const custo = [dados && <code key="e">{dados}</code>, h.mp_cost > 0 && `${h.mp_cost} PM`].filter(Boolean)
+          const { custo: pm, dadosTexto: dados } = montarUso(h, [], poder)
+          const semPm = pm > 0 && (character.mp === null || pmTotal(character) < pm)
+          const custo = [dados && <code key="e">{dados}</code>, pm > 0 && `${pm} PM`].filter(Boolean)
           const mels = melhoriasDe(h)
           const aberta = choosing?.id === h.id
           const escolhe = mels.length > 0 || Boolean(h.invocacao)
@@ -334,7 +342,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
                       ? 'Escolher as opções e usar'
                       : semPm
                         ? 'PM insuficiente'
-                        : [dados && `Rola ${dados}`, h.mp_cost > 0 && `gasta ${h.mp_cost} PM`, area && 'depois de escolher a área no mapa']
+                        : [dados && `Rola ${dados}`, pm > 0 && `gasta ${pm} PM`, area && 'depois de escolher a área no mapa']
                             .filter(Boolean)
                             .join(', ')
                   }
@@ -373,6 +381,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
                 <MelhoriasChooser
                   habilidade={h}
                   escolha={choosing}
+                  poder={poder}
                   pm={character.mp === null ? null : pmTotal(character)}
                   pmTexto={pmTexto(character)}
                   onChange={setChoosing}
@@ -411,6 +420,30 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
       )}
       {error && !editing && <p className="error">{error}</p>}
     </Section>
+  )
+}
+
+/** Poder de magia do personagem, acima da lista. Os números gravam ao sair do campo ou com Enter. */
+function PoderEditor({ poder, onChange }: { poder: PoderMagia; onChange: (p: PoderMagia) => void }) {
+  return (
+    <div className="hab-ajudantes hab-poder">
+      <strong>Poder de magia</strong>
+      <label className="check">
+        <input type="checkbox" checked={poder.meio_pm} onChange={(e) => onChange({ ...poder, meio_pm: e.target.checked })} />
+        <span>Gasta metade dos PM</span>
+      </label>
+      <div className="row hab-form-row">
+        <label className="field sit">
+          <span>Bônus no dano</span>
+          <CampoNumero emptyAs={0} value={poder.dano} min={-999} max={999} ariaLabel="Bônus no dano" onCommit={(v) => onChange({ ...poder, dano: v ?? 0 })} />
+        </label>
+        <label className="field sit">
+          <span>Dados a mais</span>
+          <CampoNumero emptyAs={0} value={poder.dados} min={0} max={20} ariaLabel="Dados a mais" onCommit={(v) => onChange({ ...poder, dados: v ?? 0 })} />
+        </label>
+      </div>
+      <p className="muted small-text">Já somado nos números abaixo. O dano só muda em habilidades com tipo de dano.</p>
+    </div>
   )
 }
 
@@ -767,6 +800,7 @@ function HabilidadeForm({
 function MelhoriasChooser({
   habilidade: h,
   escolha,
+  poder,
   pm,
   pmTexto,
   onChange,
@@ -774,6 +808,7 @@ function MelhoriasChooser({
 }: {
   habilidade: Habilidade
   escolha: Escolha
+  poder: PoderMagia | null
   pm: number | null
   pmTexto: string
   onChange: (e: Escolha) => void
@@ -781,7 +816,7 @@ function MelhoriasChooser({
 }) {
   const mels = melhoriasDe(h)
   const { qtd } = escolha
-  const uso = montarUso(h, qtd)
+  const uso = montarUso(h, qtd, poder)
   // Mudar as melhorias volta à quantidade normal de ajudantes (elas podem mudar quantos são).
   const set = (i: number, n: number) => onChange({ ...escolha, qtd: escolherMelhoria(mels, qtd, i, n), ajudantes: null })
   const quantos = escolha.ajudantes ?? uso.invocacao?.quantidade ?? 0
@@ -833,6 +868,7 @@ function MelhoriasChooser({
       <div className="hab-choose-fim">
         <span>
           Total: <strong>{uso.custo} PM</strong>
+          {uso.custo !== uso.custoCheio && <span className="muted"> (metade de {uso.custoCheio})</span>}
           {uso.expression && (
             <>
               {' '}

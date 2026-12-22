@@ -7,7 +7,7 @@
 // 47 = 40 e 7, 7 = 00 e 7, 100 = 00 e 0.
 
 const ANIMATABLE = new Set([4, 6, 8, 10, 12, 20, 100])
-const MAX_DICE = 20 // dados na tela; cada d100 conta como dois
+const MAX_DICE = 30 // dados na tela; cada d100 conta como dois
 
 export function detailToNotation(detail: string): string | null {
   // A biblioteca junta grupos do mesmo tipo no primeiro deles, então os valores
