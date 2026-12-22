@@ -15,8 +15,14 @@ export const SPRITE_MODE_LABEL: Record<SpriteMode, string> = {
   geral: 'Geral',
 }
 
-/** Onde toca a imagem de uma habilidade sem área. */
-export type EfeitoEm = 'alvo' | 'voce'
+/** Quem uma habilidade sem área afeta: o alvo clicado, quem usa (sem clique) ou vários alvos marcados no mapa. */
+export type EfeitoEm = 'alvo' | 'voce' | 'varios'
+
+export const EFEITO_EM_LABEL: Record<EfeitoEm, string> = {
+  alvo: 'Um alvo clicado',
+  varios: 'Vários alvos (marca cada um)',
+  voce: 'Quem usa (sem clique)',
+}
 
 export const DESCRICAO_MAX = 1000
 /** O resumo cabe em duas ou três linhas da lista. */
@@ -45,6 +51,8 @@ export type Habilidade = {
   efeito_em: EfeitoEm
   /** Lado da imagem no alvo, em quadrados. */
   efeito_tamanho: number
+  /** Sem área: quem é afetado fica com uma aura na cor da habilidade até alguém remover (0020_auras.sql). */
+  aura: boolean
   /** Tokens de ajudante que a habilidade põe no mapa. */
   invocacao: Invocacao | null
   /** Acréscimos escolhidos na hora de usar (0013_melhorias.sql). */
@@ -70,6 +78,7 @@ export const EMPTY_HABILIDADE: HabilidadeDraft = {
   projectile_url: null,
   efeito_em: 'alvo',
   efeito_tamanho: 2,
+  aura: false,
   invocacao: null,
   melhorias: [],
 }
@@ -89,6 +98,8 @@ export type HabilidadeUse = {
   impacto: Impacto | null
   /** Sem área: 'voce' dispensa o clique e usa o token de quem lança. */
   em: EfeitoEm
+  /** Sem área: deixa uma aura nos tokens afetados. */
+  aura: boolean
   invocacao: Invocacao | null
   /** PM a gastar e dados a rolar no momento em que a habilidade acontece (no clique final, não no botão Usar). */
   custo: number
@@ -165,6 +176,10 @@ export type Melhoria = {
   dados_base?: string
   /** Troca a área da habilidade (nula = fica sem área). A imagem não informada continua a da habilidade. */
   area?: AreaMelhoria | null
+  /** Troca quem é afetado. */
+  alvo?: EfeitoEm
+  /** Liga ou desliga a aura. */
+  aura?: boolean
   /** Muda os ajudantes: quantidade soma por vez; nome, imagem e tamanho trocam. */
   ajudante?: Partial<Pick<Invocacao, 'nome' | 'quantidade' | 'tamanho' | 'imagem'>>
 }
@@ -188,7 +203,7 @@ export function melhoriasDe(h: { melhorias?: Melhoria[] | null }): Melhoria[] {
 
 /** Partes da habilidade que o uso leva em conta (as novas são opcionais: antes do 0017 não existem). */
 type Usavel = Pick<Habilidade, 'expression' | 'mp_cost'> &
-  Partial<Pick<Habilidade, 'area_kind' | 'area_size' | 'sprite_url' | 'sprite_mode' | 'sprite_frames' | 'invocacao'>> & {
+  Partial<Pick<Habilidade, 'area_kind' | 'area_size' | 'sprite_url' | 'sprite_mode' | 'sprite_frames' | 'invocacao' | 'efeito_em' | 'aura'>> & {
     melhorias?: Melhoria[] | null
   }
 
@@ -202,6 +217,8 @@ export function montarUso(h: Usavel, qtd: number[]) {
   const nomes: string[] = []
   let custo = h.mp_cost
   let truque = false
+  let em: EfeitoEm = h.efeito_em ?? 'alvo'
+  let aura = Boolean(h.aura)
   let area: { kind: AreaKind; size: number; sprite: AreaSprite | null } | null =
     h.area_kind && h.area_size
       ? {
@@ -217,6 +234,8 @@ export function montarUso(h: Usavel, qtd: number[]) {
     custo += m.custo * n
     nomes.push(n > 1 ? `${m.nome} ×${n}` : m.nome)
     if (m.truque) truque = true
+    if (m.alvo) em = m.alvo
+    if (m.aura !== undefined) aura = m.aura
     if (m.dados_base !== undefined) base = m.dados_base
     if (m.area === null) area = null
     else if (m.area) {
@@ -239,7 +258,7 @@ export function montarUso(h: Usavel, qtd: number[]) {
   })
   const partes = base ? [base, ...extras] : extras
   const expression = partes.length ? partes.map((p, i) => (i === 0 || p.startsWith('-') ? p : `+${p}`)).join('') : null
-  return { expression, custo: truque ? 0 : custo, nomes, area, invocacao }
+  return { expression, custo: truque ? 0 : custo, nomes, area, invocacao, em, aura: aura && !area }
 }
 
 /** Marca a melhoria i com n vezes. Um truque não combina com nada: escolher um tira o resto, e vice-versa. */
@@ -257,6 +276,8 @@ export function extrasTexto(m: Melhoria): string {
   if (m.dados_base !== undefined) p.push(m.dados_base ? `os dados passam a ser ${m.dados_base}` : 'não rola os dados')
   if (m.area === null) p.push('sem área')
   else if (m.area) p.push(`área: ${areaTexto({ area_kind: m.area.kind, area_size: m.area.size })}`)
+  if (m.alvo) p.push(`afeta: ${EFEITO_EM_LABEL[m.alvo].toLowerCase()}`)
+  if (m.aura !== undefined) p.push(m.aura ? 'deixa aura' : 'sem aura')
   if (m.ajudante) {
     const a = m.ajudante
     if (a.quantidade) p.push(`+${a.quantidade} ajudante${a.quantidade === 1 ? '' : 's'}`)

@@ -72,6 +72,7 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 | areas | tudo | sim | não | sim (qualquer uma; a interface limita às próprias) |
 | scene_images | tudo | não | não | não |
 | habilidades | tudo | sim | sim | sim (a interface limita ao próprio personagem) |
+| auras | tudo | sim | não | sim (qualquer uma; a interface limita às que lançou e às que estão nele) |
 | tracks | tudo | não | não | não |
 | music_state | tudo | não | não | não |
 | sessions | não | não | não | não |
@@ -363,7 +364,7 @@ Tabela `scene_images` (`0009_imagens_cena.sql`).
 Arquivos: `src/lib/habilidades.ts` (tipo, validação e textos), `src/components/HabilidadesPanel.tsx` (aba),
 `src/lib/sprites.ts` (padrão das folhas), `src/components/SpellEffectNode.tsx` (animação do projétil),
 `src/hooks/useSpellEffects.ts` (envio a todos), `src/lib/ajudantes.ts` (tokens conjurados: numeração e casas livres)
-e as migrações `0012`, `0013`, `0017` e `0018`. Tabela `habilidades`.
+e as migrações `0012`, `0013`, `0017`, `0018` e `0020`. Tabelas `habilidades` e `auras`; desenho em `src/components/TokenAura.tsx`.
 
 "Habilidade" é o termo do Tormenta20 para o que o personagem sabe fazer (habilidades de classe, poderes, magias),
 por isso combos e magias viraram uma coisa só. Não existem mais magias fixas no código: Bola de Fogo e Consagrar
@@ -399,7 +400,8 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   O rótulo da rolagem lista as melhorias (ex.: `Bola de Fogo · +2d6 de dano ×2 · gastou 7 PM`).
   Uma melhoria pode ainda ter: `descricao` (o que faz, mostrada na escolha), `truque` (a habilidade sai por 0 PM e não
   combina com outras), `dados_base` (troca os dados da habilidade), `area` (troca ou tira a área e a imagem dela) e
-  `ajudante` (soma à quantidade; troca nome, imagem e tamanho). Os três últimos vêm do cadastro das magias (`0018`): o
+  `ajudante` (soma à quantidade; troca nome, imagem e tamanho), `alvo` (troca quem é afetado) e `aura` (liga ou desliga
+  a aura). De `dados_base` em diante, vêm do cadastro das magias (`0018` e `0020`): o
   formulário só os mostra em "Também muda" e os preserva ao salvar.
 - **Usar**: confere o PM atual (precisa estar preenchido e, somado ao PM temporário, ser pelo menos o custo; senão mostra
   o aviso e não faz nada). O custo é debitado (primeiro do PM temporário) e os dados são rolados **junto com a animação**,
@@ -410,7 +412,15 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   com a forma e o tamanho da habilidade (dá para mudar na barra antes de colocar); a pré-visualização já mostra a cor e a
   imagem. Vale **um clique**: depois de colocar, a ferramenta fecha. Esc ou escolher outra forma na barra desiste.
 - **Habilidade sem área** com imagem, projétil ou ajudantes: depois de Usar, o próximo clique no mapa escolhe o alvo
-  (encaixa no centro do token ou da casa; Esc desiste). Com "em quem usa" e o token do personagem na cena, não há clique.
+  (encaixa no centro do token ou da casa; Esc desiste). O campo **Quem é afetado** (`efeito_em`) diz como se escolhe: um
+  alvo clicado; quem usa (com o token do personagem na cena, não há clique); ou **vários alvos**, em que cada clique marca
+  ou desmarca um token e o botão **Lançar em N**, no mapa, lança em todos de uma vez (gasta o PM e rola os dados uma vez).
+- **Aura** (`habilidades.aura`, só sem área): para magias que duram a cena ou são sustentadas. Quem foi afetado fica com
+  fios de luz subindo do token, na cor da habilidade, até alguém remover; o site não encerra sozinho nem conta duração.
+  Fica gravada na tabela `auras` (nome e cor copiados), então todos veem e sobrevive a recarregar a página. Lançar de novo
+  no mesmo alvo não acumula; magias diferentes dividem a aura em cores. Remove-se clicando no token ou em **Efeitos ativos
+  na cena**, na aba Habilidades (um alvo ou **Encerrar** em todos). O mestre remove qualquer uma; o jogador, as que lançou
+  e as que estão no token dele ou nos ajudantes dele. Tirar o token do mapa apaga as auras dele.
 - **Conjurar ajudantes**: Usar abre a escolha com a quantidade (1 a 30, já no número da regra). Os tokens aparecem nas
   casas livres mais próximas do ponto, numerados como os NPCs (Esqueleto, Esqueleto - 2…). O dono e o mestre arrastam e
   tiram. Na aba Habilidades, a caixa **Ajudantes na cena** lista os do personagem, com ✕ e **Dispensar todos**. Eles não
@@ -419,6 +429,7 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
 - A lista mostra o **resumo**; "Ver descrição completa" abre o texto todo. Sem resumo, aparecem as duas primeiras linhas
   da descrição.
 - **Nova habilidade** e **Editar** abrem um modal no meio da tela. Esc, ✕ e Cancelar fecham; se algo mudou, pede confirmação.
+  **Excluir** fica só dentro do modal de editar, com confirmação.
 - Com projétil e o personagem com token na cena, quem usa grava a área (com id gerado ali) e envia o projétil a todos
   na mesma cena pelo **Broadcast** do Supabase Realtime (canal `efeitos:<cena>`, evento `habilidade`). Todas as telas
   escondem a área até o projétil chegar, então ela aparece no mesmo instante em que ele some (0,25 s), sem esperar o
@@ -512,8 +523,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0017_ajudantes_e_alvos.sql` | `tokens.dono_id` (ajudantes; `anon` cria, move e apaga só esses), tamanho 6, `habilidades.invocacao`/`efeito_em`/`efeito_tamanho`, imagem e projétil sem área, descrição até 1000 |
 | `0018_magias_tuk.sql` | dados: 33 magias do Tuk e as melhorias que faltavam na Bola de Fogo |
 | `0019_resumo.sql` | `habilidades.resumo` (texto da lista) e o resumo das 34 magias do Tuk |
+| `0020_auras.sql` | tabela `auras` (efeitos ativos nos tokens), RLS, Realtime; `habilidades.aura`, `efeito_em` = `varios`; aura e alvos nas magias do Tuk |
 
-Para mudar o banco, **crie um arquivo novo** (`0020_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0021_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 
@@ -527,6 +539,7 @@ Relações principais:
 - `areas.scene_id` → `scenes` (apagar cena apaga áreas)
 - `areas.character_id` → `characters` (apagar personagem deixa nulo)
 - `scene_images.scene_id` → `scenes` (apagar cena apaga as imagens)
+- `auras.token_id` → `tokens`, `auras.scene_id` → `scenes`, `auras.character_id` → `characters` (apagar qualquer um apaga a aura)
 - `habilidades.character_id` → `characters` (apagar personagem apaga as habilidades dele)
 
 Storage: bucket público `musicas` (pasta `faixas/`; só o mestre envia; MP3, OGG e M4A até 50 MB).

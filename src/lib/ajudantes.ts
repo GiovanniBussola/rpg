@@ -39,7 +39,7 @@ export function proximosNomes(existentes: Token[], nome: string, quantos: number
  * Casas livres mais próximas de um ponto (pixels do mapa), para tokens de `size` quadrados.
  * O primeiro fica no próprio ponto, se ele estiver livre. Considera o espaço inteiro de cada token.
  */
-export function casasLivres(scene: Scene, tokens: Token[], ponto: { x: number; y: number }, count: number, size: number) {
+export function casasLivres(scene: Scene, tokens: Pick<Token, 'x' | 'y' | 'size'>[], ponto: { x: number; y: number }, count: number, size: number) {
   const cell = Math.max(4, scene.grid_size)
   const lado = Math.max(1, Math.ceil(size))
   const toC = (x: number) => (x - scene.grid_offset_x) / cell

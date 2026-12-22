@@ -52,6 +52,19 @@ export type Token = {
   created_at: string
 }
 
+/** Efeito ativo num token (magia de cena ou sustentada): fica até alguém remover (0020_auras.sql). */
+export type Aura = {
+  id: string
+  scene_id: string
+  token_id: string
+  /** Personagem que lançou. */
+  character_id: string
+  /** Nome da habilidade. */
+  nome: string
+  color: string
+  created_at: string
+}
+
 export type Roll = {
   id: string
   created_at: string

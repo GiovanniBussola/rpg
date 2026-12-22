@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { Arrow, Circle, Group, Image as KImage, Layer, Rect, Shape, Stage, Text, Transformer } from 'react-konva'
 import Konva from 'konva'
 import useImage from 'use-image'
-import type { Area, AreaKind, Character, Scene, SceneImage, Token } from '../lib/types'
+import type { Area, AreaKind, Aura, Character, Scene, SceneImage, Token } from '../lib/types'
 import { KIND_LABEL, areaCells, formatMeters, SQUARE_M, sizeLabel, snapDir8, type AreaShape, type Cell } from '../lib/areas'
 import type { AreaSprite, HabilidadeUse } from '../lib/habilidades'
 import { AREA_FRAME_MS } from '../lib/sprites'
 import { SpellEffectNode } from './SpellEffectNode'
 import type { SpellEffect } from '../hooks/useSpellEffects'
+import { TokenAura } from './TokenAura'
 import { initials } from './Avatar'
 import { AreaToolbar, type AreaUnit, type NavMode } from './AreaToolbar'
 
@@ -40,8 +41,12 @@ type Props = {
   onAddImages: (items: NewImage[]) => void
   onUpdateImage: (id: string, patch: Partial<Pick<SceneImage, 'x' | 'y' | 'width' | 'height'>>) => void
   onDeleteImage: (id: string) => void
-  /** Habilidade sem área: o ponto (pixels do mapa) onde a imagem toca ou os ajudantes aparecem. */
-  onTarget: (hab: HabilidadeUse, point: { x: number; y: number }) => void
+  /** Habilidade sem área: os pontos (pixels do mapa) onde a imagem toca ou os ajudantes aparecem, e o token de cada um. */
+  onTarget: (hab: HabilidadeUse, alvos: Alvo[]) => void
+  /** Efeitos ativos nos tokens da cena. */
+  auras: Aura[]
+  canRemoveAura: (a: Aura) => boolean
+  onRemoveAuras: (ids: string[]) => void
   /** Pedido para abrir a ferramenta de área já com forma e tamanho (habilidade com área). */
   areaRequest?: AreaRequest | null
 }
@@ -51,6 +56,9 @@ type Props = {
  * área é da habilidade. Sem área (kind nulo), o próximo clique escolhe o alvo.
  */
 export type AreaRequest = { kind: AreaKind | null; size: number; n: number; hab: HabilidadeUse }
+
+/** Alvo de uma habilidade sem área. Sem token = casa vazia. */
+export type Alvo = { x: number; y: number; tokenId: string | null }
 
 export type TokenMove = { id: string; x: number; y: number }
 
@@ -116,6 +124,9 @@ export function MapView({
   onUpdateImage,
   onDeleteImage,
   onTarget,
+  auras,
+  canRemoveAura,
+  onRemoveAuras,
   areaRequest = null,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -135,6 +146,9 @@ export function MapView({
   const [held, setHeld] = useState<NavMode | null>(null)
   // Habilidade sem área: falta só clicar no alvo.
   const targeting = tool === null && hab !== null
+  // Vários alvos: tokens marcados até clicar em Lançar.
+  const [marcados, setMarcados] = useState<string[]>([])
+  const varios = targeting && hab?.em === 'varios'
   const mode: NavMode | 'area' = held ?? (tool || targeting ? 'area' : prefs.nav)
   const aiming = mode === 'area'
   // Laço de seleção (pixels do mapa): existe enquanto o botão está apertado.
@@ -322,6 +336,7 @@ export function MapView({
     const { kind, size } = areaRequest
     if (kind) setPrefs((p) => ({ ...p, sizes: { ...p.sizes, [kind]: size } }))
     setTool(kind)
+    setMarcados([])
     setHab(areaRequest.hab)
     setAnchor(null)
   }, [areaRequest])
@@ -420,12 +435,24 @@ export function MapView({
   }
 
   /** Alvo no ponto: o centro do token que está ali (o de cima) ou da casa. */
-  function targetAt(p: { x: number; y: number }) {
+  function targetAt(p: { x: number; y: number }): Alvo & { size: number } {
     const t = tokens.findLast((t) => p.x >= t.x && p.x < t.x + t.size * cell && p.y >= t.y && p.y < t.y + t.size * cell)
-    if (t) return { x: t.x + (t.size * cell) / 2, y: t.y + (t.size * cell) / 2, size: t.size }
+    if (t) return { x: t.x + (t.size * cell) / 2, y: t.y + (t.size * cell) / 2, size: t.size, tokenId: t.id }
     const g = toGrid(p)
-    return { x: offX + (Math.floor(g.c) + 0.5) * cell, y: offY + (Math.floor(g.r) + 0.5) * cell, size: 1 }
+    return { x: offX + (Math.floor(g.c) + 0.5) * cell, y: offY + (Math.floor(g.r) + 0.5) * cell, size: 1, tokenId: null }
   }
+
+  const alvosMarcados = tokens.filter((t) => marcados.includes(t.id))
+  function lancarNosMarcados() {
+    if (!hab || !alvosMarcados.length) return
+    onTarget(hab, alvosMarcados.map((t) => ({ x: t.x + (t.size * cell) / 2, y: t.y + (t.size * cell) / 2, tokenId: t.id })))
+    setHab(null)
+  }
+
+  const nomeToken = (t: Token) => (t.character_id && charById.get(t.character_id)?.name) || t.label || 'Token'
+  // Efeitos do token selecionado, para ver e remover direto no mapa.
+  const tokenSel = selectedIds.length === 1 && !aiming ? tokens.find((t) => t.id === selectedIds[0]) : undefined
+  const aurasSel = tokenSel ? auras.filter((a) => a.token_id === tokenSel.id) : []
 
   function handleMapClick(e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) {
     if ('button' in e.evt && e.evt.button !== 0) return
@@ -440,8 +467,12 @@ export function MapView({
     if (!p) return
     if (!tool) {
       if (!hab) return
-      const { x, y } = targetAt(p)
-      onTarget(hab, { x, y })
+      const { x, y, tokenId } = targetAt(p)
+      if (varios) {
+        if (tokenId) setMarcados((ms) => (ms.includes(tokenId) ? ms.filter((id) => id !== tokenId) : [...ms, tokenId]))
+        return
+      }
+      onTarget(hab, [{ x, y, tokenId }])
       setHab(null)
       return
     }
@@ -577,6 +608,7 @@ export function MapView({
                   key={t.id}
                   token={t}
                   character={character}
+                  auras={auras.filter((a) => a.token_id === t.id)}
                   cell={cell}
                   nodes={tokenNodes}
                   draggable={canMove(t)}
@@ -620,6 +652,10 @@ export function MapView({
                 dash={[6 / view.scale, 4 / view.scale]}
               />
             )}
+            {varios &&
+              alvosMarcados.map((t) => (
+                <TargetMark key={t.id} x={t.x + (t.size * cell) / 2} y={t.y + (t.size * cell) / 2} size={t.size} label="✓" color={hab.color} cell={cell} scale={view.scale} />
+              ))}
             {targeting && aiming && pointer && <TargetMark {...targetAt(pointer)} label={hab.name} color={hab.color} cell={cell} scale={view.scale} />}
             {preview && (
               <AreaNode
@@ -699,9 +735,37 @@ export function MapView({
           )
         }
       />
+      {varios && (
+        <div className="map-box">
+          <span>
+            <strong>{hab.name}</strong>:{' '}
+            {alvosMarcados.length ? alvosMarcados.map(nomeToken).join(', ') : 'clique em cada alvo no mapa'}
+          </span>
+          <button className="primary" disabled={!alvosMarcados.length} onClick={lancarNosMarcados}>
+            Lançar{alvosMarcados.length > 0 && ` em ${alvosMarcados.length}`}
+          </button>
+          <button onClick={() => setHab(null)}>Cancelar</button>
+        </div>
+      )}
+      {tokenSel && aurasSel.length > 0 && (
+        <div className="map-box">
+          <strong>{nomeToken(tokenSel)}</strong>
+          {aurasSel.map((a) => (
+            <span key={a.id} className="efeito">
+              <span className="dot" style={{ background: a.color }} />
+              {a.nome}
+              {canRemoveAura(a) && (
+                <button className="small" title={`Remover ${a.nome}`} onClick={() => onRemoveAuras([a.id])}>
+                  Remover
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="map-hint">
         {targeting && aiming
-          ? `${hab.name}: clique ${hab.invocacao ? 'onde os ajudantes aparecem' : 'no alvo'} · Esc: desistir, sem gastar PM`
+          ? `${hab.name}: clique ${varios ? 'em cada alvo e depois em Lançar' : hab.invocacao && !hab.aura ? 'onde os ajudantes aparecem' : 'no alvo'} · Esc: desistir, sem gastar PM`
           : tool && aiming
           ? `${hab ? `${hab.name}: ` : ''}${
               anchor
@@ -796,6 +860,7 @@ function ImageNode({ image, editable, selected, onSelect, onChange }: ImageNodeP
 type TokenProps = {
   token: Token
   character: Character | null
+  auras: Aura[]
   cell: number
   /** Registro dos nós no mapa, para mover a seleção inteira durante o arraste. */
   nodes: RefObject<Map<string, Konva.Group>>
@@ -809,7 +874,7 @@ type TokenProps = {
   onDragging: (x: number, y: number) => void
 }
 
-function TokenNode({ token, character, cell, nodes, draggable, selected, onPress, onClick, onDrop, onDragging }: TokenProps) {
+function TokenNode({ token, character, auras, cell, nodes, draggable, selected, onPress, onClick, onDrop, onDragging }: TokenProps) {
   const url = token.image_url ?? character?.image_url ?? ''
   const [img] = useImage(url, 'anonymous')
   const d = cell * token.size
@@ -907,6 +972,7 @@ function TokenNode({ token, character, cell, nodes, draggable, selected, onPress
       onDragMove={(e) => onDragging(e.target.x(), e.target.y())}
       onDragEnd={(e) => onDrop(e.target.x(), e.target.y())}
     >
+      <TokenAura auras={auras} d={d} />
       {img && fit ? (
         // Imagem desenhada como está, sem borda nem recorte (as artes já trazem a própria moldura).
         <KImage image={img} x={fit.x} y={fit.y} width={fit.w} height={fit.h} />
@@ -923,6 +989,7 @@ function TokenNode({ token, character, cell, nodes, draggable, selected, onPress
           shadowOpacity={0.6}
         />
       )}
+      <TokenAura auras={auras} d={d} frente />
       {selected && (
         <Rect
           width={d}

@@ -12,6 +12,7 @@ import {
   melhoriasDe,
   montarUso,
   SPRITE_MODE_LABEL,
+  EFEITO_EM_LABEL,
   areaTexto,
   escolherMelhoria,
   extrasTexto,
@@ -24,7 +25,7 @@ import {
   type SpriteMode,
 } from '../lib/habilidades'
 import { useTable } from '../hooks/useTable'
-import type { AreaKind, Character, Token } from '../lib/types'
+import type { AreaKind, Aura, Character, Token } from '../lib/types'
 import { available } from '../lib/vitals'
 import { SizeSelect } from './GmPanel'
 import { Section } from './Section'
@@ -44,6 +45,9 @@ type Props = {
   /** Tokens de ajudante na cena, de todos os personagens. */
   ajudantes: Token[]
   onDismiss: (ids: string[]) => void
+  /** Auras que a pessoa pode remover, com o nome de quem está com elas. */
+  auras: (Aura & { alvo: string })[]
+  onRemoveAuras: (ids: string[]) => void
   onSelectToken: (id: string) => void
 }
 
@@ -51,10 +55,11 @@ type Props = {
 const chave = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 const AREA_KINDS: AreaKind[] = ['esfera', 'cone', 'linha', 'quadrado']
+const EFEITOS_EM: EfeitoEm[] = ['alvo', 'varios', 'voce']
 const SPRITE_MODES: SpriteMode[] = ['quadrado', 'geral']
 
 /** Aba Habilidades: cada jogador vê só as do próprio personagem; o mestre escolhe o personagem. */
-export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSceneIds, ajudantes, onDismiss, onSelectToken }: Props) {
+export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSceneIds, ajudantes, onDismiss, auras, onRemoveAuras, onSelectToken }: Props) {
   const [gmCharId, setGmCharId] = useState('')
   const character = (isGm ? characters.find((c) => c.id === gmCharId) ?? characters[0] : characters[0]) ?? null
   const charId = character?.id ?? ''
@@ -108,6 +113,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
       projectile_url: draft.projectile_url,
       efeito_em: draft.efeito_em,
       efeito_tamanho: draft.efeito_tamanho,
+      aura: draft.aura,
       invocacao: draft.invocacao,
       melhorias: draft.melhorias,
     }
@@ -116,13 +122,16 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
       ? await supabase.from('habilidades').update(fields).eq('id', id).eq('character_id', charId)
       : await supabase.from('habilidades').insert({ ...fields, character_id: charId, sort })
     setBusy(false)
-    if (error) return setError(`${error.message} (a migração 0019 foi aplicada?)`)
+    if (error) return setError(`${error.message} (a migração 0020 foi aplicada?)`)
     setEditing(null)
     table.reload()
   }
 
-  async function remove(h: Habilidade) {
-    if (!confirm(`Apagar a habilidade "${h.name}"?`)) return
+  async function remove(id: string) {
+    const h = habilidades.find((x) => x.id === id)
+    if (!h || !confirm(`Excluir a habilidade "${h.name}"?`)) return
+    setEditing(null)
+    setError(null)
     table.setRows((rs) => rs.filter((x) => x.id !== h.id))
     const { error } = await supabase.from('habilidades').delete().eq('id', h.id).eq('character_id', charId)
     if (error) setError(error.message)
@@ -147,7 +156,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
       }
     }
     setChoosing(null)
-    const { area, invocacao } = uso
+    const { area, invocacao, em, aura } = uso
     // Sem área, a imagem da habilidade toca no alvo; uma melhoria pode tirar a área (truque), e aí não sobra imagem.
     const impacto = !h.area_kind && h.sprite_url ? { url: h.sprite_url, frames: h.sprite_frames, size: h.efeito_tamanho ?? 2 } : null
     const projetil = area || !h.area_kind ? h.projectile_url : null
@@ -158,20 +167,22 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
       projectileUrl: projetil,
       characterId: character.id,
       impacto,
-      em: h.efeito_em ?? 'alvo',
+      em,
+      aura,
       invocacao: invocacao && { ...invocacao, quantidade: ajudantes ?? invocacao.quantidade },
       custo: uso.custo,
       expression: uso.expression,
       rotulo: [h.name, ...uso.nomes].join(' · '),
     }
     // Sem nada para mostrar no mapa, acontece já; senão, os dados e o PM esperam o clique que coloca a habilidade.
-    if (!hasMap || (!area && !impacto && !projetil && !invocacao)) onCast(hab)
+    if (!hasMap || (!area && !impacto && !projetil && !invocacao && !aura)) onCast(hab)
     else onUse(area?.kind ?? null, area?.size ?? 1, hab)
   }
 
   if (!character) return null
   const hasToken = onSceneIds.includes(character.id)
   const meus = ajudantes.filter((t) => t.dono_id === character.id)
+  const efeitos = [...new Set(auras.map((a) => a.nome))].map((nome) => [nome, auras.filter((a) => a.nome === nome)] as const)
   const termo = chave(busca.trim())
   const lista = termo ? habilidades.filter((h) => chave(`${h.name} ${h.resumo ?? ''}`).includes(termo)) : habilidades
 
@@ -233,6 +244,34 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
             ))}
           </ul>
           <p className="muted small-text">{isGm ? `Você e quem joga com ${character.name} podem` : 'Você e o mestre podem'} arrastar esses tokens no mapa.</p>
+        </div>
+      )}
+
+      {efeitos.length > 0 && (
+        <div className="hab-ajudantes">
+          <strong>Efeitos ativos na cena</strong>
+          <ul className="list">
+            {efeitos.map(([nome, lista]) => (
+              <li key={nome}>
+                <span className="dot" style={{ background: lista[0].color }} />
+                <span className="grow hab-efeito">
+                  {nome}
+                  <span className="hab-efeito-alvos">
+                    {lista.map((a) => (
+                      <button key={a.id} className="small" title={`Remover ${nome} de ${a.alvo}`} onClick={() => onRemoveAuras([a.id])}>
+                        {a.alvo} ✕
+                      </button>
+                    ))}
+                  </span>
+                </span>
+                {lista.length > 1 && (
+                  <button className="small danger" onClick={() => onRemoveAuras(lista.map((a) => a.id))}>
+                    Encerrar
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -300,9 +339,6 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
                 >
                   Editar
                 </button>
-                <button className="small danger" onClick={() => remove(h)} title="Apagar">
-                  ✕
-                </button>
               </div>
               <div className="hab-texto">
                 {(mels.length > 0 || h.invocacao) && !aberta && (
@@ -362,6 +398,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
             setError(null)
           }}
           onError={setError}
+          onDelete={remove}
         />
       )}
       {error && !editing && <p className="error">{error}</p>}
@@ -413,6 +450,7 @@ function HabilidadeForm({
   onSubmit,
   onCancel,
   onError,
+  onDelete,
 }: {
   draft: HabilidadeDraft
   busy: boolean
@@ -421,6 +459,7 @@ function HabilidadeForm({
   onSubmit: (e: FormEvent) => void
   onCancel: () => void
   onError: (msg: string | null) => void
+  onDelete: (id: string) => void
 }) {
   const [meters, setMeters] = useState(() => (d.area_size ? String(d.area_size * SQUARE_M).replace('.', ',') : '6'))
   const [pmText, setPmText] = useState(String(d.mp_cost))
@@ -555,31 +594,49 @@ function HabilidadeForm({
             )}
           </div>
           {d.area_kind && d.area_size && (
-            <>
-              <p className="muted small-text">
-                {formatMeters(d.area_size * SQUARE_M)} = {d.area_size} {d.area_size === 1 ? 'quadrado' : 'quadrados'}. Ao usar, a ferramenta de
-                área abre com esse tamanho e a área sai com a imagem e a cor abaixo.
-              </p>
-              <div className="row hab-form-row">
-                <label className="field">
-                  <span>Cor</span>
-                  <input
-                    type="color"
-                    value={d.color ?? '#888888'}
-                    onChange={(e) => onChange({ ...d, color: e.target.value })}
-                    disabled={!d.color}
-                  />
-                </label>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={!d.color}
-                    onChange={(e) => onChange({ ...d, color: e.target.checked ? null : '#f07c1a' })}
-                  />
-                  <span>Cor do personagem</span>
-                </label>
-              </div>
-            </>
+            <p className="muted small-text">
+              {formatMeters(d.area_size * SQUARE_M)} = {d.area_size} {d.area_size === 1 ? 'quadrado' : 'quadrados'}. Ao usar, a ferramenta de
+              área abre com esse tamanho e a área sai com a imagem e a cor abaixo.
+            </p>
+          )}
+          {!d.area_kind && (
+            <label className="check">
+              <input type="checkbox" checked={d.aura} onChange={(e) => onChange({ ...d, aura: e.target.checked })} />
+              <span>Deixa uma aura em quem é afetado (magia de cena ou sustentada), até alguém remover</span>
+            </label>
+          )}
+          {!d.area_kind && (d.sprite_url || d.projectile_url || d.aura || d.invocacao) && (
+            <label className="field">
+              <span>Quem é afetado</span>
+              <select value={d.efeito_em} onChange={(e) => onChange({ ...d, efeito_em: e.target.value as EfeitoEm })}>
+                {EFEITOS_EM.map((k) => (
+                  <option key={k} value={k}>
+                    {EFEITO_EM_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {(d.area_kind || d.aura) && (
+            <div className="row hab-form-row">
+              <label className="field">
+                <span>Cor</span>
+                <input
+                  type="color"
+                  value={d.color ?? '#888888'}
+                  onChange={(e) => onChange({ ...d, color: e.target.value })}
+                  disabled={!d.color}
+                />
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!d.color}
+                  onChange={(e) => onChange({ ...d, color: e.target.checked ? null : '#f07c1a' })}
+                />
+                <span>Cor do personagem</span>
+              </label>
+            </div>
           )}
 
           <fieldset className="hab-sprite">
@@ -601,15 +658,8 @@ function HabilidadeForm({
             {uploading === 'sprite' && <p className="muted small-text">Enviando…</p>}
             {!d.area_kind && d.sprite_url && (
               <div className="row hab-form-row">
-                <label className="field grow">
-                  <span>Aparece</span>
-                  <select value={d.efeito_em} onChange={(e) => onChange({ ...d, efeito_em: e.target.value as EfeitoEm })}>
-                    <option value="alvo">No alvo clicado</option>
-                    <option value="voce">Em quem usa (sem clique)</option>
-                  </select>
-                </label>
                 <label className="field sit">
-                  <span>Quadrados</span>
+                  <span>Tamanho (quadrados)</span>
                   <input
                     type="number"
                     min={0.5}
@@ -682,6 +732,11 @@ function HabilidadeForm({
           <MelhoriasEditor melhorias={melhoriasDe(d)} onChange={(melhorias) => onChange({ ...d, melhorias })} />
         </div>
         <footer className="hab-modal-pe">
+          {d.id && (
+            <button type="button" className="danger hab-excluir" disabled={busy} onClick={() => d.id && onDelete(d.id)}>
+              Excluir
+            </button>
+          )}
           {error && (
             <p className="error" role="alert">
               {error}
@@ -766,8 +821,8 @@ function MelhoriasChooser({
           </button>
         </div>
       )}
-      <div className="row hab-choose-row">
-        <span className="grow small-text">
+      <div className="hab-choose-fim">
+        <span>
           Total: <strong>{uso.custo} PM</strong>
           {uso.expression && (
             <>
@@ -777,7 +832,7 @@ function MelhoriasChooser({
           )}
           {falta && <span className="muted"> · PM atual: {pmTexto}</span>}
         </span>
-        <button type="button" className="small primary" onClick={onUse}>
+        <button type="button" className="primary hab-usar" onClick={onUse}>
           Usar
         </button>
       </div>

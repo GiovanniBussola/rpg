@@ -298,6 +298,14 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
 .hab-modal-topo h2 { margin: 0; font-size: 1.05rem; }
 .hab-modal-corpo { padding: 14px 16px; overflow-y: auto; min-height: 0; }
 .hab-modal-pe { justify-content: flex-end; border-top: 1px solid var(--border); }
+.hab-excluir { margin-right: auto; }
+.hab-choose-fim { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 6px; text-align: center; }
+.hab-usar { min-width: 60%; padding: 10px 24px; font-size: 1.05rem; }
+.hab-efeito { display: flex; flex-direction: column; gap: 4px; }
+.hab-efeito-alvos { display: flex; flex-wrap: wrap; gap: 4px; }
+.map-box { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 5; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; max-width: calc(100% - 24px); padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: rgba(27, 29, 35, 0.94); font-size: 0.9rem; }
+.map-box .dot { flex-shrink: 0; }
+.map-box .efeito { display: inline-flex; align-items: center; gap: 6px; }
 .hab-modal-pe .error { flex: 1; margin: 0; }
 .hab-form-row { align-items: flex-end; flex-wrap: nowrap; }
 .hab-form .field.grow { flex: 1; }
