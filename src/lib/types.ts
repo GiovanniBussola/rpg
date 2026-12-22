@@ -41,6 +41,8 @@ export type Token = {
   scene_id: string
   character_id: string | null
   npc_id: string | null
+  /** Token de ajudante: personagem que conjurou (ele e o mestre controlam). Nulo = personagem ou NPC. */
+  dono_id: string | null
   label: string | null
   color: string
   image_url: string | null

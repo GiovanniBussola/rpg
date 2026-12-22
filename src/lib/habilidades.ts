@@ -4,6 +4,7 @@
 
 import { rollExpression } from './dice'
 import { KIND_LABEL, sizeLabel } from './areas'
+import { MAX_AJUDANTES, TOKEN_SIZES, type Invocacao } from './ajudantes'
 import type { AreaKind } from './types'
 
 /** Como a imagem da área é desenhada: repetida em cada casa (Bola de Fogo) ou uma só cobrindo a área (Consagrar). */
@@ -13,6 +14,11 @@ export const SPRITE_MODE_LABEL: Record<SpriteMode, string> = {
   quadrado: 'Por quadrado',
   geral: 'Geral',
 }
+
+/** Onde toca a imagem de uma habilidade sem área. */
+export type EfeitoEm = 'alvo' | 'voce'
+
+export const DESCRICAO_MAX = 1000
 
 export type Habilidade = {
   id: string
@@ -31,6 +37,12 @@ export type Habilidade = {
   sprite_mode: SpriteMode
   sprite_frames: number
   projectile_url: string | null
+  /** Sem área, a imagem toca uma vez: no alvo clicado ou no token de quem usa (0017_ajudantes_e_alvos.sql). */
+  efeito_em: EfeitoEm
+  /** Lado da imagem no alvo, em quadrados. */
+  efeito_tamanho: number
+  /** Tokens de ajudante que a habilidade põe no mapa. */
+  invocacao: Invocacao | null
   /** Acréscimos escolhidos na hora de usar (0013_melhorias.sql). */
   melhorias: Melhoria[]
   sort: number
@@ -51,6 +63,9 @@ export const EMPTY_HABILIDADE: HabilidadeDraft = {
   sprite_mode: 'quadrado',
   sprite_frames: 1,
   projectile_url: null,
+  efeito_em: 'alvo',
+  efeito_tamanho: 2,
+  invocacao: null,
   melhorias: [],
 }
 
@@ -65,13 +80,21 @@ export type HabilidadeUse = {
   projectileUrl: string | null
   /** Personagem que usa: o projétil sai do token dele na cena. */
   characterId: string
+  /** Sem área: imagem que toca uma vez no alvo (ou em cada ajudante que aparece). */
+  impacto: Impacto | null
+  /** Sem área: 'voce' dispensa o clique e usa o token de quem lança. */
+  em: EfeitoEm
+  invocacao: Invocacao | null
 }
+
+/** Imagem que toca uma vez num ponto do mapa. */
+export type Impacto = { url: string; frames: number; /** Lado, em quadrados. */ size: number }
 
 /** Confere um rascunho antes de salvar. Devolve a mensagem de erro ou null. */
 export function validarHabilidade(d: HabilidadeDraft): string | null {
   if (!d.name.trim()) return 'Dê um nome à habilidade.'
   if (d.name.trim().length > 60) return 'Nome muito longo (até 60 caracteres).'
-  if ((d.description ?? '').length > 300) return 'Descrição muito longa (até 300 caracteres).'
+  if ((d.description ?? '').length > DESCRICAO_MAX) return `Descrição muito longa (até ${DESCRICAO_MAX} caracteres).`
   if (d.expression) {
     if (d.expression.length > 80) return 'Expressão muito longa.'
     try {
@@ -82,7 +105,14 @@ export function validarHabilidade(d: HabilidadeDraft): string | null {
   }
   if (!Number.isInteger(d.mp_cost) || d.mp_cost < 0 || d.mp_cost > 999) return 'O custo em PM precisa ser um número inteiro de 0 a 999.'
   if (!Number.isInteger(d.sprite_frames) || d.sprite_frames < 1 || d.sprite_frames > 60) return 'Quadros da imagem: de 1 a 60.'
-  if ((d.sprite_url || d.projectile_url) && !d.area_kind) return 'Imagem e projétil precisam de uma área de efeito.'
+  if (!(d.efeito_tamanho >= 0.5 && d.efeito_tamanho <= 40)) return 'Tamanho da imagem no alvo: de 0,5 a 40 quadrados.'
+  if (d.invocacao) {
+    const inv = d.invocacao
+    if (!inv.nome.trim()) return 'Ajudantes: dê um nome.'
+    if (inv.nome.trim().length > 40) return 'Ajudantes: nome muito longo (até 40 caracteres).'
+    if (!Number.isInteger(inv.quantidade) || inv.quantidade < 1 || inv.quantidade > MAX_AJUDANTES) return `Ajudantes: de 1 a ${MAX_AJUDANTES}.`
+    if (!TOKEN_SIZES.includes(inv.tamanho)) return 'Ajudantes: escolha um tamanho da lista.'
+  }
   if (d.melhorias.length > 20) return 'No máximo 20 melhorias.'
   for (const [i, m] of d.melhorias.entries()) {
     const quem = m.nome.trim() ? `Melhoria "${m.nome.trim()}"` : `Melhoria ${i + 1}`
@@ -116,9 +146,27 @@ export type Melhoria = {
   dados: string
   /** Pode ser escolhida mais de uma vez no mesmo uso. */
   repetivel: boolean
+  /** O que a melhoria faz, mostrado na hora de escolher. */
+  descricao?: string
+  /** Truque: a magia sai por 0 PM e não aceita outras melhorias. */
+  truque?: boolean
+  /** Troca os dados da habilidade ('' = não rola nada). */
+  dados_base?: string
+  /** Troca a área da habilidade (nula = fica sem área). A imagem não informada continua a da habilidade. */
+  area?: AreaMelhoria | null
+  /** Muda os ajudantes: quantidade soma por vez; nome, imagem e tamanho trocam. */
+  ajudante?: Partial<Pick<Invocacao, 'nome' | 'quantidade' | 'tamanho' | 'imagem'>>
 }
 
-export const MAX_REPETICOES = 10
+export type AreaMelhoria = {
+  kind: AreaKind
+  size: number
+  sprite_url?: string | null
+  sprite_mode?: SpriteMode
+  sprite_frames?: number
+}
+
+export const MAX_REPETICOES = 20
 
 export const EMPTY_MELHORIA: Melhoria = { nome: '', custo: 1, dados: '', repetivel: false }
 
@@ -127,25 +175,82 @@ export function melhoriasDe(h: { melhorias?: Melhoria[] | null }): Melhoria[] {
   return Array.isArray(h.melhorias) ? h.melhorias : []
 }
 
+/** Partes da habilidade que o uso leva em conta (as novas são opcionais: antes do 0017 não existem). */
+type Usavel = Pick<Habilidade, 'expression' | 'mp_cost'> &
+  Partial<Pick<Habilidade, 'area_kind' | 'area_size' | 'sprite_url' | 'sprite_mode' | 'sprite_frames' | 'invocacao'>> & {
+    melhorias?: Melhoria[] | null
+  }
+
 /**
- * Junta os dados da habilidade com os das melhorias escolhidas (quantas vezes cada uma).
+ * Junta a habilidade com as melhorias escolhidas (quantas vezes cada uma): custo, dados, área e ajudantes.
  * Dados simples iguais repetidos viram um grupo só: 2d6 escolhida 3 vezes = 6d6.
  */
-export function montarUso(h: Pick<Habilidade, 'expression' | 'mp_cost'> & { melhorias?: Melhoria[] | null }, qtd: number[]) {
-  const partes: string[] = h.expression ? [h.expression] : []
+export function montarUso(h: Usavel, qtd: number[]) {
+  let base = h.expression ?? ''
+  const extras: string[] = []
   const nomes: string[] = []
   let custo = h.mp_cost
+  let truque = false
+  let area: { kind: AreaKind; size: number; sprite: AreaSprite | null } | null =
+    h.area_kind && h.area_size
+      ? {
+          kind: h.area_kind,
+          size: h.area_size,
+          sprite: h.sprite_url ? { url: h.sprite_url, mode: h.sprite_mode ?? 'quadrado', frames: h.sprite_frames ?? 1 } : null,
+        }
+      : null
+  const invocacao: Invocacao | null = h.invocacao ? { ...h.invocacao } : null
   melhoriasDe(h).forEach((m, i) => {
     const n = qtd[i] ?? 0
     if (n <= 0) return
     custo += m.custo * n
     nomes.push(n > 1 ? `${m.nome} ×${n}` : m.nome)
+    if (m.truque) truque = true
+    if (m.dados_base !== undefined) base = m.dados_base
+    if (m.area === null) area = null
+    else if (m.area) {
+      const url = m.area.sprite_url === undefined ? h.sprite_url : m.area.sprite_url
+      const sprite: AreaSprite | null = url
+        ? { url, mode: m.area.sprite_mode ?? h.sprite_mode ?? 'quadrado', frames: m.area.sprite_frames ?? h.sprite_frames ?? 1 }
+        : null
+      area = { kind: m.area.kind, size: m.area.size, sprite }
+    }
+    if (m.ajudante && invocacao) {
+      const { quantidade, ...troca } = m.ajudante
+      Object.assign(invocacao, troca)
+      invocacao.quantidade += (quantidade ?? 0) * n
+    }
     const dados = m.dados.replace(/\s+/g, '').replace(/^\+/, '')
     if (!dados) return
     const simples = /^(\d*)d(\d+|%)$/i.exec(dados)
-    if (simples) partes.push(`${(Number(simples[1] || 1) * n)}d${simples[2]}`)
-    else for (let k = 0; k < n; k++) partes.push(dados)
+    if (simples) extras.push(`${Number(simples[1] || 1) * n}d${simples[2]}`)
+    else for (let k = 0; k < n; k++) extras.push(dados)
   })
+  const partes = base ? [base, ...extras] : extras
   const expression = partes.length ? partes.map((p, i) => (i === 0 || p.startsWith('-') ? p : `+${p}`)).join('') : null
-  return { expression, custo, nomes }
+  return { expression, custo: truque ? 0 : custo, nomes, area, invocacao }
+}
+
+/** Marca a melhoria i com n vezes. Um truque não combina com nada: escolher um tira o resto, e vice-versa. */
+export function escolherMelhoria(mels: Melhoria[], qtd: number[], i: number, n: number): number[] {
+  return mels.map((m, j) => {
+    if (j === i) return n
+    if (n > 0 && (mels[i].truque || m.truque)) return 0
+    return qtd[j] ?? 0
+  })
+}
+
+/** O que uma melhoria muda além dos campos do formulário (vem do cadastro das magias). Vazio = nada. */
+export function extrasTexto(m: Melhoria): string {
+  const p: string[] = []
+  if (m.dados_base !== undefined) p.push(m.dados_base ? `os dados passam a ser ${m.dados_base}` : 'não rola os dados')
+  if (m.area === null) p.push('sem área')
+  else if (m.area) p.push(`área: ${areaTexto({ area_kind: m.area.kind, area_size: m.area.size })}`)
+  if (m.ajudante) {
+    const a = m.ajudante
+    if (a.quantidade) p.push(`+${a.quantidade} ajudante${a.quantidade === 1 ? '' : 's'}`)
+    if (a.nome) p.push(`ajudante: ${a.nome}`)
+    if (a.tamanho) p.push(`token ${a.tamanho}×${a.tamanho}`)
+  }
+  return p.join(' · ')
 }

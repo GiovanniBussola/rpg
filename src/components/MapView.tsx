@@ -40,12 +40,17 @@ type Props = {
   onAddImages: (items: NewImage[]) => void
   onUpdateImage: (id: string, patch: Partial<Pick<SceneImage, 'x' | 'y' | 'width' | 'height'>>) => void
   onDeleteImage: (id: string) => void
+  /** Habilidade sem área: o ponto (pixels do mapa) onde a imagem toca ou os ajudantes aparecem. */
+  onTarget: (hab: HabilidadeUse, point: { x: number; y: number }) => void
   /** Pedido para abrir a ferramenta de área já com forma e tamanho (habilidade com área). */
   areaRequest?: AreaRequest | null
 }
 
-/** Abre a ferramenta de área com forma e tamanho; `n` muda a cada pedido. Com `hab`, a próxima área é da habilidade. */
-export type AreaRequest = { kind: AreaKind; size: number; n: number; hab: HabilidadeUse | null }
+/**
+ * Habilidade usada no painel; `n` muda a cada pedido. Com área, abre a ferramenta com a forma e o tamanho e a próxima
+ * área é da habilidade. Sem área (kind nulo), o próximo clique escolhe o alvo.
+ */
+export type AreaRequest = { kind: AreaKind | null; size: number; n: number; hab: HabilidadeUse }
 
 export type TokenMove = { id: string; x: number; y: number }
 
@@ -110,6 +115,7 @@ export function MapView({
   onAddImages,
   onUpdateImage,
   onDeleteImage,
+  onTarget,
   areaRequest = null,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -127,7 +133,9 @@ export function MapView({
   const [prefs, setPrefs] = useState(loadToolPrefs)
   // Tecla segurada: espaço = mãozinha, shift = ponteiro. Vale por cima da ferramenta escolhida.
   const [held, setHeld] = useState<NavMode | null>(null)
-  const mode: NavMode | 'area' = held ?? (tool ? 'area' : prefs.nav)
+  // Habilidade sem área: falta só clicar no alvo.
+  const targeting = tool === null && hab !== null
+  const mode: NavMode | 'area' = held ?? (tool || targeting ? 'area' : prefs.nav)
   const aiming = mode === 'area'
   // Laço de seleção (pixels do mapa): existe enquanto o botão está apertado.
   const [marquee, setMarquee] = useState<{ from: { x: number; y: number }; to: { x: number; y: number }; moved: boolean } | null>(null)
@@ -171,7 +179,7 @@ export function MapView({
     }
   }, [])
 
-  const canMove = (t: Token) => isGm || (myCharacterId !== null && t.character_id === myCharacterId)
+  const canMove = (t: Token) => isGm || (myCharacterId !== null && (t.character_id === myCharacterId || t.dono_id === myCharacterId))
 
   // Laço: segue o mouse até fora do mapa e seleciona ao vivo os tokens que ele toca.
   useEffect(() => {
@@ -311,14 +319,15 @@ export function MapView({
   // Habilidade com área: abre a ferramenta com a forma e o tamanho da habilidade.
   useEffect(() => {
     if (!areaRequest) return
-    setPrefs((p) => ({ ...p, sizes: { ...p.sizes, [areaRequest.kind]: areaRequest.size } }))
-    setTool(areaRequest.kind)
+    const { kind, size } = areaRequest
+    if (kind) setPrefs((p) => ({ ...p, sizes: { ...p.sizes, [kind]: size } }))
+    setTool(kind)
     setHab(areaRequest.hab)
     setAnchor(null)
   }, [areaRequest])
 
   useEffect(() => {
-    if (!tool) return
+    if (!tool && !hab) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (anchor) setAnchor(null)
@@ -329,7 +338,7 @@ export function MapView({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [tool, anchor])
+  }, [tool, anchor, hab])
 
   useEffect(() => {
     const el = wrapRef.current
@@ -410,6 +419,14 @@ export function MapView({
     }
   }
 
+  /** Alvo no ponto: o centro do token que está ali (o de cima) ou da casa. */
+  function targetAt(p: { x: number; y: number }) {
+    const t = tokens.findLast((t) => p.x >= t.x && p.x < t.x + t.size * cell && p.y >= t.y && p.y < t.y + t.size * cell)
+    if (t) return { x: t.x + (t.size * cell) / 2, y: t.y + (t.size * cell) / 2, size: t.size }
+    const g = toGrid(p)
+    return { x: offX + (Math.floor(g.c) + 0.5) * cell, y: offY + (Math.floor(g.r) + 0.5) * cell, size: 1 }
+  }
+
   function handleMapClick(e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) {
     if ('button' in e.evt && e.evt.button !== 0) return
     const stage = e.target.getStage()
@@ -418,9 +435,16 @@ export function MapView({
       onSelect([])
       setSelectedImageId(null)
     }
-    if (!tool || !aiming) return
+    if (!aiming) return
     const p = stage?.getRelativePointerPosition()
     if (!p) return
+    if (!tool) {
+      if (!hab) return
+      const { x, y } = targetAt(p)
+      onTarget(hab, { x, y })
+      setHab(null)
+      return
+    }
     const g = toGrid(p)
     const size = prefs.sizes[tool]
     if (tool === 'esfera') {
@@ -594,6 +618,7 @@ export function MapView({
                 dash={[6 / view.scale, 4 / view.scale]}
               />
             )}
+            {targeting && aiming && pointer && <TargetMark {...targetAt(pointer)} label={hab.name} color={hab.color} cell={cell} scale={view.scale} />}
             {preview && (
               <AreaNode
                 shape={preview}
@@ -673,7 +698,9 @@ export function MapView({
         }
       />
       <div className="map-hint">
-        {tool && aiming
+        {targeting && aiming
+          ? `${hab.name}: clique ${hab.invocacao ? 'onde os ajudantes aparecem' : 'no alvo'} · Esc: cancelar`
+          : tool && aiming
           ? `${hab ? `${hab.name}: ` : ''}${
               anchor
                 ? 'Clique para escolher a direção e colocar · Esc ou botão direito: escolher outra casa'
@@ -1019,6 +1046,24 @@ function AreaNode({ shape, color, cell, offX, offY, scale, label, dashed, sprite
             const fw = spriteImg.width / frames
             const fh = spriteImg.height
             const sx = (Math.floor(performance.now() / frameMs) % frames) * fw
+            if (sheet?.mode === 'geral' && shape.kind === 'cone') {
+              // A imagem aponta para a direita: gira com a ponta na borda da casa de quem usa e só aparece nas casas da área.
+              const [dx, dy] = [Math.cos((shape.dir * Math.PI) / 4), Math.sin((shape.dir * Math.PI) / 4)]
+              const diagonal = shape.dir % 2 !== 0
+              const n = shape.size * cell
+              // Na diagonal o cone do livro é um triângulo: mais curto e mais aberto que o reto.
+              const [w, h] = diagonal ? [n * 0.85, n * 1.6] : [n, n * 1.15]
+              const start = diagonal ? cell * Math.SQRT1_2 : cell / 2
+              ctx.save()
+              ctx.beginPath()
+              for (const [c, r] of cells) ctx.rect(X(c), Y(r), cell, cell)
+              ctx.clip()
+              ctx.translate(X(shape.gx + 0.5) + dx * start, Y(shape.gy + 0.5) + dy * start)
+              ctx.rotate((shape.dir * Math.PI) / 4)
+              ctx.drawImage(spriteImg, sx, 0, fw, fh, 0, -h / 2, w, h)
+              ctx.restore()
+              return
+            }
             if (sheet?.mode === 'geral') {
               // Uma imagem só, esticada no quadrado que contém a área (centrado nela).
               const w = right + 1 - left
@@ -1075,6 +1120,29 @@ function AreaNode({ shape, color, cell, offX, offY, scale, label, dashed, sprite
           shadowOpacity={1}
         />
       )}
+    </Group>
+  )
+}
+
+/** Mira de uma habilidade sem área: casa ou token sob o mouse. */
+function TargetMark({ x, y, size, label, color, cell, scale }: { x: number; y: number; size: number; label: string; color: string; cell: number; scale: number }) {
+  const d = size * cell
+  return (
+    <Group>
+      <Rect x={x - d / 2} y={y - d / 2} width={d} height={d} stroke={color} strokeWidth={3 / scale} dash={[8 / scale, 5 / scale]} />
+      <Text
+        text={label}
+        x={x - 150 / scale}
+        y={y - d / 2 - 22 / scale}
+        width={300 / scale}
+        align="center"
+        fontSize={13 / scale}
+        fontStyle="bold"
+        fill="#fff"
+        shadowColor="black"
+        shadowBlur={4}
+        shadowOpacity={1}
+      />
     </Group>
   )
 }

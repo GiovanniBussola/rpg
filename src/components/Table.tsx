@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, uploadImage } from '../lib/supabase'
 import type { Area, AreaKind, Character, Me, Npc, Roll, Scene, SceneImage, Session, Token } from '../lib/types'
-import type { AreaShape } from '../lib/areas'
+import { areaCenter, type AreaShape } from '../lib/areas'
 import { useTable } from '../hooks/useTable'
 import { MapView, type AreaRequest, type NewImage, type TokenMove } from './MapView'
 import { DicePanel } from './DicePanel'
@@ -15,6 +15,7 @@ import { MusicPlayer } from './MusicPlayer'
 import { MusicTab } from './MusicTab'
 import { useMusic } from '../hooks/useMusic'
 import { useSpellEffects } from '../hooks/useSpellEffects'
+import { casasLivres, proximosNomes } from '../lib/ajudantes'
 import type { HabilidadeUse } from '../lib/habilidades'
 
 type Props = { me: Me; onLeave: () => void }
@@ -136,9 +137,78 @@ export function Table({ me, onLeave }: Props) {
   // Com projétil, ele sai do token do personagem dono da habilidade na cena.
   const spellEffects = useSpellEffects(baseScene?.id ?? null)
   const [areaRequest, setAreaRequest] = useState<AreaRequest | null>(null)
-  const requestArea = useCallback((kind: AreaKind, size: number, hab: HabilidadeUse | null) => {
+  const requestArea = useCallback((kind: AreaKind | null, size: number, hab: HabilidadeUse) => {
     setAreaRequest((r) => ({ kind, size, hab, n: (r?.n ?? 0) + 1 }))
   }, [])
+
+  /** Centro de um token, em pixels do mapa. */
+  const tokenCenter = (t: Token) => {
+    const half = (Math.max(4, scene?.grid_size ?? 4) * t.size) / 2
+    return { x: t.x + half, y: t.y + half }
+  }
+  const casterToken = (hab: HabilidadeUse) => tokens.rows.find((t) => t.character_id === hab.characterId)
+
+  /** Habilidade usada no painel: abre a ferramenta de área, pede o alvo ou, se é em quem usa, acontece na hora. */
+  function castOnMap(kind: AreaKind | null, size: number, hab: HabilidadeUse) {
+    const caster = casterToken(hab)
+    if (!kind && hab.em === 'voce' && caster) return hitTarget(hab, tokenCenter(caster))
+    requestArea(kind, size, hab)
+  }
+
+  /** Habilidade sem área no ponto escolhido: toca a imagem ali ou põe os ajudantes em volta. */
+  async function hitTarget(hab: HabilidadeUse, to: { x: number; y: number }) {
+    if (!scene) return
+    if (hab.invocacao) return summon(hab, to)
+    const caster = casterToken(hab)
+    const from = caster ? tokenCenter(caster) : to
+    playImpact(hab, from, to, caster && hab.em === 'alvo' ? hab.projectileUrl : null)
+  }
+
+  function playImpact(hab: HabilidadeUse, from: { x: number; y: number }, to: { x: number; y: number }, projectileUrl: string | null) {
+    if (!scene || (!hab.impacto && !projectileUrl)) return
+    const cell = Math.max(4, scene.grid_size)
+    const gx = Math.floor((to.x - scene.grid_offset_x) / cell)
+    const gy = Math.floor((to.y - scene.grid_offset_y) / cell)
+    spellEffects.cast({ projectileUrl, from, to, shape: { kind: 'quadrado', size: 1, gx, gy, dir: 0 }, color: hab.color, areaId: null, impact: hab.impacto })
+  }
+
+  /** Põe os ajudantes nas casas livres mais perto do ponto. O dono e o mestre passam a controlá-los. */
+  async function summon(hab: HabilidadeUse, at: { x: number; y: number }) {
+    const inv = hab.invocacao
+    if (!inv || !scene) return
+    const dono = characters.rows.find((c) => c.id === hab.characterId)
+    const daCasa = tokens.rows.filter((t) => t.dono_id === hab.characterId)
+    const spots = casasLivres(scene, tokens.rows, at, inv.quantidade, inv.tamanho)
+    const nomes = proximosNomes(daCasa, inv.nome, spots.length)
+    const rows = spots.map((spot, i) => ({
+      id: crypto.randomUUID(),
+      scene_id: scene.id,
+      dono_id: hab.characterId,
+      label: nomes[i],
+      color: inv.cor ?? dono?.color ?? '#888888',
+      image_url: inv.imagem === 'personagem' ? (dono?.image_url ?? null) : inv.imagem,
+      size: inv.tamanho,
+      ...spot,
+    }))
+    const { data, error } = await supabase.from('tokens').insert(rows).select()
+    if (error) {
+      alert(`Não foi possível pôr os ajudantes: ${error.message}`)
+      return
+    }
+    const novos = data as Token[]
+    tokens.setRows((rs) => [...rs, ...novos.filter((t) => !rs.some((x) => x.id === t.id))])
+    for (const t of novos) playImpact(hab, tokenCenter(t), tokenCenter(t), null)
+  }
+
+  async function dismiss(ids: string[]) {
+    if (!ids.length) return
+    tokens.setRows((rs) => rs.filter((t) => !ids.includes(t.id)))
+    const { error } = await supabase.from('tokens').delete().in('id', ids)
+    if (error) {
+      alert(`Não foi possível dispensar: ${error.message}`)
+      tokens.reload()
+    }
+  }
 
   const myColor = isGm ? '#c8102e' : (myCharacter?.color ?? '#e8b04a')
 
@@ -146,14 +216,11 @@ export function Table({ me, onLeave }: Props) {
   async function placeArea(shape: AreaShape, color: string, hab: HabilidadeUse | null) {
     if (!baseScene || !scene) return
     let id: string | undefined
-    const caster = hab?.projectileUrl ? tokens.rows.find((t) => t.character_id === hab.characterId) : undefined
+    const caster = hab?.projectileUrl ? casterToken(hab) : undefined
     if (hab?.projectileUrl && caster) {
       // A área vai ao banco já no lançamento, com id próprio; todas as telas a escondem até o projétil chegar.
       id = crypto.randomUUID()
-      const cell = Math.max(4, scene.grid_size)
-      const half = (cell * caster.size) / 2
-      const from = { x: caster.x + half, y: caster.y + half }
-      spellEffects.cast({ projectileUrl: hab.projectileUrl, from, shape, color, areaId: id })
+      spellEffects.cast({ projectileUrl: hab.projectileUrl, from: tokenCenter(caster), shape, color, areaId: id })
     }
     const row = {
       ...(id ? { id } : {}),
@@ -172,6 +239,11 @@ export function Table({ me, onLeave }: Props) {
       return
     }
     areas.setRows((rs) => (rs.some((a) => a.id === data.id) ? rs : [...rs, data as Area]))
+    if (hab?.invocacao) {
+      const c = areaCenter(shape)
+      const cell = Math.max(4, scene.grid_size)
+      summon(hab, { x: scene.grid_offset_x + c.c * cell, y: scene.grid_offset_y + c.r * cell })
+    }
   }
 
   async function deleteAreas(ids: string[]) {
@@ -270,6 +342,7 @@ export function Table({ me, onLeave }: Props) {
             onAddImages={addImages}
             onUpdateImage={updateImage}
             onDeleteImage={deleteImage}
+            onTarget={hitTarget}
             areaRequest={areaRequest}
           />
         ) : (
@@ -307,8 +380,11 @@ export function Table({ me, onLeave }: Props) {
             isGm={isGm}
             characters={isGm ? characters.rows : myCharacter ? [myCharacter] : []}
             onUpdateCharacter={updateCharacter}
-            onArea={requestArea}
+            onUse={castOnMap}
             hasMap={Boolean(scene)}
+            ajudantes={tokens.rows.filter((t) => t.dono_id)}
+            onDismiss={dismiss}
+            onSelectToken={(id) => setSelectedTokenIds([id])}
             onSceneIds={tokens.rows.flatMap((t) => (t.character_id ? [t.character_id] : []))}
           />
         )}

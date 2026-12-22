@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase, uploadImage } from '../lib/supabase'
 import type { Character, Npc, Scene, SceneImage, Session, Token } from '../lib/types'
 import { ATRIBUTOS, PERICIAS, type Oficio } from '../lib/sheet'
+import { TOKEN_SIZES, npcNumber, proximosNomes } from '../lib/ajudantes'
 import { Avatar } from './Avatar'
 import { Section } from './Section'
 
@@ -14,12 +15,10 @@ function fail(e: unknown) {
   alert((e as Error).message ?? String(e))
 }
 
-const SIZES = [0.5, 1, 2, 3, 4]
-
 export function SizeSelect({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   return (
     <select value={value} onClick={(e) => e.stopPropagation()} onChange={(e) => onChange(Number(e.target.value))} title="Tamanho em quadrados">
-      {SIZES.map((s) => (
+      {TOKEN_SIZES.map((s) => (
         <option key={s} value={s}>
           {s}×{s}
         </option>
@@ -340,12 +339,6 @@ function freeSpots(scene: Scene, tokens: Token[], count: number, size: number) {
   return out
 }
 
-// Número de um token de NPC pelo rótulo: "Troll" = 1, "Troll - 3" (ou o antigo "Troll 3") = 3.
-function npcNumber(label: string | null, name: string): number {
-  const m = label?.startsWith(name) ? /^ (?:- )?(\d+)$/.exec(label.slice(name.length)) : null
-  return m ? Number(m[1]) : 1
-}
-
 function TokensSection(props: {
   scene: Scene
   tokens: Token[]
@@ -390,22 +383,27 @@ function TokensSection(props: {
     const npc = t.npc_id ? npcs.find((n) => n.id === t.npc_id) : null
     if (npc) return placeNpc(npc, 1)
     const [spot] = freeSpots(scene, tokens, 1, t.size)
+    // Ajudante segue a numeração (Esqueleto - 7); o dono continua o mesmo.
+    const label =
+      t.dono_id && t.label ? proximosNomes(tokens.filter((x) => x.dono_id === t.dono_id), t.label.replace(/ - \d+$/, ''), 1)[0] : t.label
     await run(
       supabase.from('tokens').insert({
         scene_id: scene.id,
-        label: t.label,
+        label,
         color: t.color,
         image_url: t.image_url,
         size: t.size,
         npc_id: t.npc_id,
+        dono_id: t.dono_id,
         ...spot,
       }),
     )
   }
 
+  // Os ajudantes dos personagens ficam: saem um a um aqui ou em Habilidades → Dispensar todos.
   async function clearNpcs() {
     if (!confirm('Tirar todos os NPCs desta cena?')) return
-    await run(supabase.from('tokens').delete().eq('scene_id', scene.id).is('character_id', null))
+    await run(supabase.from('tokens').delete().eq('scene_id', scene.id).is('character_id', null).is('dono_id', null))
   }
 
   return (
@@ -444,7 +442,10 @@ function TokensSection(props: {
           return (
             <li key={t.id} className={selectedIds.includes(t.id) ? 'active' : ''} onClick={() => onSelect(t.id)}>
               <span className="dot" style={{ background: c?.color ?? t.color }} />
-              <span className="grow">{c?.name ?? t.label}</span>
+              <span className="grow">
+                {c?.name ?? t.label}
+                {t.dono_id && <span className="muted small-text"> · ajudante de {charById.get(t.dono_id)?.name ?? '?'}</span>}
+              </span>
               <SizeSelect value={t.size} onChange={(size) => run(supabase.from('tokens').update({ size }).eq('id', t.id))} />
               {!c && (
                 <button
@@ -472,7 +473,7 @@ function TokensSection(props: {
           )
         })}
       </ul>
-      {tokens.some((t) => !t.character_id) && (
+      {tokens.some((t) => !t.character_id && !t.dono_id) && (
         <button className="ghost small" onClick={clearNpcs}>
           Tirar todos os NPCs
         </button>

@@ -29,6 +29,17 @@ export function spriteCrop(frame: number, dir8: number) {
 /** Tempo de cada quadro das imagens de área animadas. */
 export const AREA_FRAME_MS = 100
 
+// Imagem no alvo (habilidade sem área): a mesma faixa de quadros, mas tocada uma vez só e centrada no alvo.
+//
+// Cone no modo 'geral': a imagem é desenhada apontando para a direita (ponta no meio da borda esquerda) e gira para
+// a direção escolhida.
+
+/** Tempo de cada quadro da imagem que toca uma vez no alvo. */
+export const EFFECT_FRAME_MS = 66
+
+/** Folhas com quadros maiores que isto não são pixel art: são desenhadas com suavização. */
+export const PIXEL_ART_MAX = 64
+
 /** Duração do voo do projétil (s), a 14 quadrados por segundo, entre 0,35 s e 1,6 s. */
 export function projectileSeconds(distPx: number, cell: number) {
   return Math.min(1.6, Math.max(0.35, distPx / (cell * 14)))

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import type { AreaShape } from '../lib/areas'
+import type { Impacto } from '../lib/habilidades'
 
 /** Habilidade com projétil: efeito visual passageiro, enviado a todos pelo Broadcast do Realtime (não vai ao banco). */
 export type SpellEffect = {
@@ -16,6 +17,10 @@ export type SpellEffect = {
   color: string
   /** Id da área gravada por esta habilidade (fica escondida em todas as telas até o projétil chegar). */
   areaId: string | null
+  /** Ponto exato de chegada, em pixels do mapa. Sem ele, vale o centro da área. */
+  to?: { x: number; y: number }
+  /** Imagem que toca uma vez na chegada (habilidade sem área). */
+  impact?: Impacto | null
 }
 
 type Listener = (e: SpellEffect) => void

@@ -56,7 +56,7 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 - Na aba **Personagem** (`src/components/PlayerPanel.tsx`) o jogador edita o próprio personagem:
   - **Imagem do token**: envia uma imagem (PNG, JPG, WebP ou GIF, até 5 MB) ou remove a atual. É a mesma imagem do
     personagem que o mestre define em Personagens, usada pelos tokens dele em todas as cenas.
-  - **Tamanho do token**: 0,5 a 4 quadrados. Muda os tokens do personagem em **todas as cenas**; quando o mestre coloca o
+  - **Tamanho do token**: 0,5 a 6 quadrados. Muda os tokens do personagem em **todas as cenas**; quando o mestre coloca o
     personagem numa cena nova, o token já entra com esse tamanho. Só aparece quando o token está na cena atual.
   - **Ficha**: o mesmo editor do mestre (ver 3.4), sem o botão Fechar.
 - Na aba **Mesa**, acima dos dados, o jogador edita o **PV atual** e o **PM atual** do próprio personagem (ver 3.4).
@@ -67,7 +67,7 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 | --- | --- | --- | --- | --- |
 | characters | tudo (inclui `sheet`) | não | só `sheet`, `image_url`, `hp`, `hp_max`, `mp` e `mp_max`. A ficha precisa ser um objeto JSON de até 16 KB e a imagem um arquivo do Storage do projeto | não |
 | scenes | tudo | não | não | não |
-| tokens | tudo | não | só `x`, `y` e `size` (0,5, 1, 2, 3 ou 4), e só de tokens com `character_id` | não |
+| tokens | tudo | só de ajudante (`dono_id` preenchido, sem `character_id` nem `npc_id`, imagem do Storage ou de `/sprites/`) | só `x`, `y` e `size` (0,5, 1, 2, 3, 4 ou 6), e só de tokens com `character_id` ou `dono_id` | só de ajudante |
 | rolls | só `is_hidden = false` | só com `is_hidden = false` | não | não |
 | areas | tudo | sim | não | sim (qualquer uma; a interface limita às próprias) |
 | scene_images | tudo | não | não | não |
@@ -195,11 +195,12 @@ Arquivo: `src/components/MapView.tsx`.
 
 **Tokens**
 - Posição `x`, `y` = canto superior esquerdo do token, em pixels da imagem.
-- Tamanho em quadrados: 0,5, 1, 2, 3 ou 4 (ex.: 2 = ocupa 2×2). O mestre muda qualquer token na aba Cena; o jogador muda o do
+- Tamanho em quadrados: 0,5, 1, 2, 3, 4 ou 6 (ex.: 2 = ocupa 2×2; 6 = Colossal, 9 m). O mestre muda qualquer token na aba Cena; o jogador muda o do
   próprio personagem na aba Personagem (em todas as cenas). Um personagem colocado numa cena nova entra com o tamanho dos
   outros tokens dele.
 - Ao soltar um token, ele **encaixa no grid** (arredonda para a célula mais próxima).
-- Quem pode arrastar: o mestre arrasta todos; o jogador só o token do próprio personagem.
+- Quem pode arrastar: o mestre arrasta todos; o jogador só o token do próprio personagem e os **ajudantes** dele.
+- **Ajudantes** (`tokens.dono_id`): tokens que uma habilidade conjurou (ver 3.8). Não são NPCs da biblioteca.
 - Visual: com imagem, a imagem é desenhada **inteira, sem borda nem recorte**, mantendo a proporção
   (as artes já têm moldura). Sem imagem, um círculo na cor com as iniciais. O nome aparece abaixo.
 - Token selecionado ganha um contorno amarelo tracejado (só na tela de quem selecionou).
@@ -298,7 +299,7 @@ Aba **Sessões** (`SessionsTab`). Tabelas `sessions` e `scenes`.
 - Posição inicial: as próximas casas livres do grid, da esquerda para a direita (12 colunas), de cima para baixo,
   começando na coluna 1, linha 1. NPCs maiores pulam casas conforme o tamanho.
 - ⧉ duplica um token de NPC (segue a numeração); ✕ tira o token da cena; "Tirar todos os NPCs" remove todos os
-  tokens que não são de personagens.
+  tokens que não são de personagens nem ajudantes deles (na lista, o ajudante mostra de quem é).
 
 ### 3.7 Áreas de efeito
 
@@ -361,38 +362,56 @@ Tabela `scene_images` (`0009_imagens_cena.sql`).
 
 Arquivos: `src/lib/habilidades.ts` (tipo, validação e textos), `src/components/HabilidadesPanel.tsx` (aba),
 `src/lib/sprites.ts` (padrão das folhas), `src/components/SpellEffectNode.tsx` (animação do projétil),
-`src/hooks/useSpellEffects.ts` (envio a todos) e `supabase/migrations/0012_habilidades.sql`. Tabela `habilidades`.
+`src/hooks/useSpellEffects.ts` (envio a todos), `src/lib/ajudantes.ts` (tokens conjurados: numeração e casas livres)
+e as migrações `0012`, `0013`, `0017` e `0018`. Tabela `habilidades`.
 
 "Habilidade" é o termo do Tormenta20 para o que o personagem sabe fazer (habilidades de classe, poderes, magias),
 por isso combos e magias viraram uma coisa só. Não existem mais magias fixas no código: Bola de Fogo e Consagrar
 foram migradas para habilidades de um personagem (ver o fim do `0012`).
 
 - Aba **Habilidades** no painel lateral, para jogadores e mestre.
-- Uma habilidade tem **nome**, **descrição** (opcional, até 300 caracteres), **dados com modificadores** (opcional, mesma
+- Uma habilidade tem **nome**, **descrição** (opcional, até 1000 caracteres), **dados com modificadores** (opcional, mesma
   sintaxe do rolador, ex.: `6d6`), **custo em PM** (0 a 999) e, opcionalmente, uma **área de efeito** (forma e tamanho em
-  metros, guardado em quadrados de 1,5 m). Com área, pode ter também:
+  metros, guardado em quadrados de 1,5 m). Pode ter também:
   - **Cor** da área (sem escolha, a cor do personagem).
   - **Imagem da área**, enviada do computador (PNG, JPG, WebP ou GIF, até 5 MB, pasta `habilidades/` do bucket `jogadores`),
     com o modo **Por quadrado** (a imagem se repete em cada casa afetada, como o fogo da Bola de Fogo) ou **Geral** (uma
     imagem só, esticada no quadrado que contém a área e centrada nela, como Consagrar: esfera de 9 m = imagem de 12×12
     quadrados), e o número de **quadros**: 1 = imagem parada; mais de 1 = faixa horizontal com os quadros lado a lado
     (largura do quadro = largura da imagem ÷ quadros), tocada em loop a cada 100 ms. Todas as áreas com a mesma imagem
-    ficam sincronizadas.
+    ficam sincronizadas. Num **cone** com imagem Geral, a imagem é desenhada apontando para a direita (ponta no meio da
+    borda esquerda); ela gira para a direção escolhida e só aparece nas casas da área.
+  - **Imagem no alvo** (habilidade **sem área**): a mesma imagem em faixa, mas tocada **uma vez** (66 ms por quadro, no
+    mínimo 1,2 s) e sem ficar no mapa. Aparece no alvo clicado (`efeito_em = 'alvo'`) ou no token de quem usa, sem clique
+    (`'voce'`), com `efeito_tamanho` quadrados de lado.
   - **Projétil**: folha de 9 quadros no padrão abaixo, enviada do mesmo jeito. Voa do token do personagem até o centro
-    da área (interseção da esfera ou meio das casas afetadas).
+    da área (interseção da esfera ou meio das casas afetadas) ou até o alvo.
+  - **Ajudantes** (coluna `invocacao`): nome, quantidade, tamanho e imagem dos tokens que a habilidade põe no mapa. A
+    imagem pode ser a do próprio personagem (Imagem Espelhada).
   Sem limite de habilidades por personagem.
 - **Melhorias** (opcional, até 20 por habilidade, coluna `melhorias`, jsonb): cada uma tem **nome**, **custo em PM a mais**,
-  **dados a mais** (opcional, ex.: `2d6`) e se **pode ser escolhida mais de uma vez** (até 10 vezes por uso). Ex.: Bola de
+  **dados a mais** (opcional, ex.: `2d6`) e se **pode ser escolhida mais de uma vez** (até 20 vezes por uso). Ex.: Bola de
   Fogo, "+2 PM: +2d6 de dano". Numa habilidade com melhorias, **Usar** abre a escolha embaixo dela (caixa para as que valem
   uma vez, − e + para as repetíveis), com o custo total e os dados que vão ser rolados; o segundo **Usar** confirma.
   O custo total é o da habilidade mais o de cada melhoria × vezes. Os dados das melhorias são somados aos da habilidade;
   dados simples iguais repetidos viram um grupo só (`2d6` duas vezes = `4d6`, então `6d6` + 2× `2d6` rola `6d6+4d6`).
   O rótulo da rolagem lista as melhorias (ex.: `Bola de Fogo · +2d6 de dano ×2 · gastou 7 PM`).
+  Uma melhoria pode ainda ter: `descricao` (o que faz, mostrada na escolha), `truque` (a habilidade sai por 0 PM e não
+  combina com outras), `dados_base` (troca os dados da habilidade), `area` (troca ou tira a área e a imagem dela) e
+  `ajudante` (soma à quantidade; troca nome, imagem e tamanho). Os três últimos vêm do cadastro das magias (`0018`): o
+  formulário só os mostra em "Também muda" e os preserva ao salvar.
 - **Usar**: confere o PM atual (precisa estar preenchido e, somado ao PM temporário, ser pelo menos o custo; senão mostra
   o aviso e não faz nada), debita o custo (primeiro do PM temporário), e, se houver dados, rola e grava uma rolagem pública com o rótulo `<nome> · gastou <N> PM`, que aparece
   no histórico e na animação como qualquer rolagem. Se houver área e um mapa de batalha na tela, a ferramenta de área abre
   com a forma e o tamanho da habilidade (dá para mudar na barra antes de colocar); a pré-visualização já mostra a cor e a
   imagem. Vale **um clique**: depois de colocar, a ferramenta fecha. Esc ou escolher outra forma na barra desiste.
+- **Habilidade sem área** com imagem, projétil ou ajudantes: depois de Usar, o próximo clique no mapa escolhe o alvo
+  (encaixa no centro do token ou da casa; Esc desiste). Com "em quem usa" e o token do personagem na cena, não há clique.
+- **Conjurar ajudantes**: Usar abre a escolha com a quantidade (1 a 30, já no número da regra). Os tokens aparecem nas
+  casas livres mais próximas do ponto, numerados como os NPCs (Esqueleto, Esqueleto - 2…). O dono e o mestre arrastam e
+  tiram. Na aba Habilidades, a caixa **Ajudantes na cena** lista os do personagem, com ✕ e **Dispensar todos**. Eles não
+  somem sozinhos quando a magia acaba, e os PV deles não são controlados pelo site.
+- Com 8 habilidades ou mais aparece uma busca por nome. A descrição mostra duas linhas; clicar nela abre o texto todo.
 - Com projétil e o personagem com token na cena, quem usa grava a área (com id gerado ali) e envia o projétil a todos
   na mesma cena pelo **Broadcast** do Supabase Realtime (canal `efeitos:<cena>`, evento `habilidade`). Todas as telas
   escondem a área até o projétil chegar, então ela aparece no mesmo instante em que ele some (0,25 s), sem esperar o
@@ -409,6 +428,9 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   (`/sprites/areas/fogo.png`, 5 quadros de 128 px, GIF "fire field" do Tenor convertido; `/sprites/areas/consagrar.png`,
   selo dourado 768×768; `/sprites/projeteis/bola-de-fogo.png`).
 
+- As **magias do Tuk** (`0018`) usam `public/sprites/magias/`, `projeteis/` e `ajudantes/`. Origem e licença de cada imagem
+  em `public/sprites/CREDITOS.md` (uso não comercial, com crédito).
+
 **Padrão das folhas de projétil** (o mesmo da Bola de Fogo):
 - PNG com fundo transparente, uma linha com **9 quadros quadrados**; o lado do quadro é a altura da imagem
   (288×32 = 9 quadros de 32×32).
@@ -419,7 +441,7 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   | Sentido | ↖ NO | ↑ N | ↗ NE | ← O | (vazio) | → L | ↙ SO | ↓ S | ↘ SE |
 
   O sentido é para onde o projétil vai (a cabeça; o rastro fica do lado oposto).
-- Desenhado sem suavização (pixel art), com cerca de 1,2 quadrado de lado.
+- Desenhado com cerca de 1,2 quadrado de lado. Sem suavização (pixel art) quando o quadro tem até 64 px; acima disso, suave.
 
 ### 3.9 Interface
 
@@ -480,8 +502,10 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0014_temporarios.sql` | `characters.hp_temp` e `mp_temp` (PV/PM temporários, 0 a 9999), `anon` altera |
 | `0015_musica.sql` | bucket `musicas`, tabelas `tracks` e `music_state` (linha única), função `server_now`, RLS (só o mestre altera), Realtime |
 | `0016_remove_apresentacao.sql` | apaga as cenas de apresentação: tabelas `slides`/`slide_notes` e colunas `scenes.kind`/`current_slide_id` |
+| `0017_ajudantes_e_alvos.sql` | `tokens.dono_id` (ajudantes; `anon` cria, move e apaga só esses), tamanho 6, `habilidades.invocacao`/`efeito_em`/`efeito_tamanho`, imagem e projétil sem área, descrição até 1000 |
+| `0018_magias_tuk.sql` | dados: 33 magias do Tuk e as melhorias que faltavam na Bola de Fogo |
 
-Para mudar o banco, **crie um arquivo novo** (`0017_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0019_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 
@@ -489,6 +513,7 @@ Relações principais:
 - `tokens.scene_id` → `scenes` (apagar cena apaga tokens)
 - `tokens.character_id` → `characters` (apagar personagem apaga tokens)
 - `tokens.npc_id` → `npcs` (apagar NPC deixa nulo)
+- `tokens.dono_id` → `characters` (apagar personagem apaga os ajudantes dele)
 - `scenes.session_id` → `sessions` (apagar sessão deixa nulo; a interface apaga as cenas antes)
 - `rolls.character_id` → `characters` (apagar personagem deixa nulo)
 - `areas.scene_id` → `scenes` (apagar cena apaga áreas)
@@ -520,6 +545,7 @@ src/
     sheet.ts ............. ficha para testes: listas de atributos e perícias, testes preenchidos
     habilidades.ts ....... tipo Habilidade, validação, textos e o que vai para o mapa ao usar
     sprites.ts ........... padrão das folhas (projétil de 9 quadros, faixa da imagem de área)
+    ajudantes.ts ......... tokens conjurados: tamanhos, numeração e casas livres perto de um ponto
     vitals.ts ............ PV/PM temporários: perdas e gastos saem primeiro do temporário
   hooks/
     useTable.ts .......... lê uma tabela e relê a cada mudança vinda do Realtime
@@ -532,7 +558,7 @@ src/
     MapView.tsx .......... mapa, grid, imagens livres, tokens, áreas, zoom e pan (react-konva)
     AreaToolbar.tsx ...... barra de ferramentas: mãozinha/ponteiro e áreas (forma, tamanho, unidade)
     HabilidadesPanel.tsx . aba Habilidades: lista, formulário (com envio das imagens) e Usar
-    SpellEffectNode.tsx .. animação do projétil
+    SpellEffectNode.tsx .. animação do projétil e da imagem no alvo
     DicePanel.tsx ........ modos teste/comum, campo de rolagem, botões rápidos, histórico Minhas/Todos
     DiceOverlay.tsx ...... animação 3D sobre o mapa
     GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab (com SheetEditor)
