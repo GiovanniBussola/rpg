@@ -76,6 +76,8 @@ export type Roll = {
   detail: string
   nat: 'crit' | 'fumble' | null
   is_hidden: boolean
+  /** Total de cada tipo de dano (0021_tipos_de_dano.sql). Ler com danosRolados. */
+  danos?: unknown
 }
 
 export type Session = {

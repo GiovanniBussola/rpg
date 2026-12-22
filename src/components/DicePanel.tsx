@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { rollExpression } from '../lib/dice'
+import { DanosRolados } from './DanosRolados'
 import { sinal, testesDaFicha } from '../lib/sheet'
 import type { Character, Roll } from '../lib/types'
 import { Section } from './Section'
@@ -254,6 +255,7 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
               <span className="detail">{r.detail}</span>
               <span className="total">{r.total}</span>
             </div>
+            <DanosRolados roll={r} />
             {r.nat === 'crit' && <div className="nat">20 natural!</div>}
             {r.nat === 'fumble' && <div className="nat">1 natural</div>}
           </li>

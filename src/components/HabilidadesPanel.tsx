@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { PLAYERS_BUCKET, PLAYER_IMAGE_MAX_BYTES, supabase, uploadImage } from '../lib/supabase'
+import { danosDe, danosTexto, juntarDados, limparDanos, type Dano } from '../lib/danos'
 import { rollExpression } from '../lib/dice'
+import { DanosEditor } from './DanosEditor'
 import { KIND_LABEL, SQUARE_M, formatMeters, metersToSquares } from '../lib/areas'
 import { EMPTY_INVOCACAO, MAX_AJUDANTES, TOKEN_SIZES, type Invocacao } from '../lib/ajudantes'
 import {
@@ -82,14 +84,17 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
   async function save(e: FormEvent) {
     e.preventDefault()
     if (!editing) return
-    const expr = (editing.expression ?? '').replace(/\s+/g, '')
+    const danos = danosSalvos(danosDe(editing.expression, editing.danos))
     const draft: HabilidadeDraft = {
       ...editing,
       name: editing.name.trim(),
       resumo: editing.resumo?.trim() || null,
       description: editing.description?.trim() || null,
-      expression: expr || null,
-      melhorias: melhoriasDe(editing).map((m) => ({ ...m, nome: m.nome.trim(), dados: m.dados.replace(/\s+/g, '').replace(/^\+/, '') })),
+      ...danos,
+      melhorias: melhoriasDe(editing).map((m) => {
+        const d = danosSalvos(danosDe(m.dados, m.danos))
+        return { ...m, nome: m.nome.trim(), dados: d.expression ?? '', danos: d.danos ?? undefined }
+      }),
     }
     if (!draft.area_kind) draft.area_size = null
     if (draft.invocacao) draft.invocacao = { ...draft.invocacao, nome: draft.invocacao.nome.trim() }
@@ -103,6 +108,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
       resumo: draft.resumo,
       description: draft.description,
       expression: draft.expression,
+      danos: draft.danos,
       mp_cost: draft.mp_cost,
       color: draft.color,
       area_kind: draft.area_kind,
@@ -122,7 +128,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
       ? await supabase.from('habilidades').update(fields).eq('id', id).eq('character_id', charId)
       : await supabase.from('habilidades').insert({ ...fields, character_id: charId, sort })
     setBusy(false)
-    if (error) return setError(`${error.message} (a migração 0020 foi aplicada?)`)
+    if (error) return setError(`${error.message} (a migração 0021 foi aplicada?)`)
     setEditing(null)
     table.reload()
   }
@@ -172,6 +178,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
       invocacao: invocacao && { ...invocacao, quantidade: ajudantes ?? invocacao.quantidade },
       custo: uso.custo,
       expression: uso.expression,
+      danos: uso.danos,
       rotulo: [h.name, ...uso.nomes].join(' · '),
     }
     // Sem nada para mostrar no mapa, acontece já; senão, os dados e o PM esperam o clique que coloca a habilidade.
@@ -290,7 +297,8 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
         {lista.map((h) => {
           const area = areaTexto(h)
           const semPm = h.mp_cost > 0 && (character.mp === null || pmTotal(character) < h.mp_cost)
-          const custo = [h.expression && <code key="e">{h.expression}</code>, h.mp_cost > 0 && `${h.mp_cost} PM`].filter(Boolean)
+          const dados = danosTexto(danosDe(h.expression, h.danos))
+          const custo = [dados && <code key="e">{dados}</code>, h.mp_cost > 0 && `${h.mp_cost} PM`].filter(Boolean)
           const mels = melhoriasDe(h)
           const aberta = choosing?.id === h.id
           const escolhe = mels.length > 0 || Boolean(h.invocacao)
@@ -326,7 +334,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
                       ? 'Escolher as opções e usar'
                       : semPm
                         ? 'PM insuficiente'
-                        : [h.expression && `Rola ${h.expression}`, h.mp_cost > 0 && `gasta ${h.mp_cost} PM`, area && 'depois de escolher a área no mapa']
+                        : [dados && `Rola ${dados}`, h.mp_cost > 0 && `gasta ${h.mp_cost} PM`, area && 'depois de escolher a área no mapa']
                             .filter(Boolean)
                             .join(', ')
                   }
@@ -552,15 +560,16 @@ function HabilidadeForm({
             />
           </label>
           <div className="row hab-form-row">
-            <label className="field grow">
-              <span>Dados (opcional)</span>
-              <input
-                value={d.expression ?? ''}
+            <div className="field grow">
+              <span>Dados e tipo de dano (opcional)</span>
+              <DanosEditor
+                danos={danosDe(d.expression, d.danos)}
                 maxLength={80}
-                onChange={(e) => onChange({ ...d, expression: e.target.value })}
                 placeholder="6d6"
+                semTipo="Sem tipo"
+                onChange={(danos) => onChange({ ...d, danos, expression: juntarDados(danos) || null })}
               />
-            </label>
+            </div>
             <label className="field sit">
               <span>Custo em PM</span>
               <input
@@ -827,7 +836,7 @@ function MelhoriasChooser({
           {uso.expression && (
             <>
               {' '}
-              · <code>{uso.expression}</code>
+              · <code>{uso.dadosTexto}</code>
             </>
           )}
           {falta && <span className="muted"> · PM atual: {pmTexto}</span>}
@@ -909,6 +918,12 @@ function InvocacaoEditor({
   )
 }
 
+/** Dados prontos para gravar: tudo junto na expressão e, se algum tipo foi escolhido, separado por tipo. */
+function danosSalvos(danos: Dano[]) {
+  const limpos = limparDanos(danos)
+  return { expression: juntarDados(limpos) || null, danos: limpos.some((d) => d.tipo) ? limpos : null }
+}
+
 /** Lista editável de melhorias no formulário da habilidade. */
 function MelhoriasEditor({ melhorias, onChange }: { melhorias: Melhoria[]; onChange: (m: Melhoria[]) => void }) {
   const set = (i: number, patch: Partial<Melhoria>) => onChange(melhorias.map((m, j) => (j === i ? { ...m, ...patch } : m)))
@@ -934,10 +949,16 @@ function MelhoriasEditor({ melhorias, onChange }: { melhorias: Melhoria[]; onCha
               <span>+ PM</span>
               <NumberInput value={m.custo} onChange={(custo) => set(i, { custo })} />
             </label>
-            <label className="field grow">
+            <div className="field grow">
               <span>+ Dados (opcional)</span>
-              <input value={m.dados} maxLength={40} placeholder="2d6" onChange={(e) => set(i, { dados: e.target.value })} />
-            </label>
+              <DanosEditor
+                danos={danosDe(m.dados, m.danos)}
+                maxLength={40}
+                placeholder="2d6"
+                semTipo="O da habilidade"
+                onChange={(danos) => set(i, { danos, dados: juntarDados(danos) })}
+              />
+            </div>
           </div>
           <label className="check">
             <input type="checkbox" checked={m.repetivel} onChange={(e) => set(i, { repetivel: e.target.checked })} />

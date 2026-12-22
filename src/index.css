@@ -127,6 +127,13 @@ input[type='number'] { width: 70px; }
 .roll-body { display: flex; align-items: center; gap: 8px; }
 .roll-body .detail { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem; color: var(--muted); word-break: break-word; }
 .roll-body .total { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.danos { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.dano { padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); font-size: 0.8rem; }
+.dice-banner .danos { justify-content: center; }
+.danos-editor { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.hab-form-row:has(> .field > .danos-editor) { align-items: flex-start; }
+.danos-editor .row { width: 100%; }
+.danos-editor input, .danos-editor select { flex: 1; min-width: 0; }
 .roll.crit .total { color: var(--accent-2); }
 .roll.fumble .total { color: #ff6b6b; }
 .nat { font-size: 0.75rem; font-weight: 700; color: var(--accent-2); }

@@ -2,6 +2,8 @@ export type RollResult = {
   total: number
   detail: string
   nat: 'crit' | 'fumble' | null
+  /** Resultado de cada termo, com sinal: 2d6+3 = [7, 3]. */
+  termos: number[]
 }
 
 /** Inteiro uniforme em [1, sides], usando o gerador criptográfico do navegador. */
@@ -26,7 +28,7 @@ export function rollExpression(input: string, rng: (sides: number) => number = r
   const parts = expr.match(/[+-]?[^+-]+/g)
   if (!parts || parts.join('') !== expr) throw new Error('Expressão inválida')
 
-  let total = 0
+  const termos: number[] = []
   let nat: RollResult['nat'] = null
   let d20Groups = 0
   const out: string[] = []
@@ -51,7 +53,7 @@ export function rollExpression(input: string, rng: (sides: number) => number = r
       }
       const kept = new Set(keptIdx)
       const sum = keptIdx.reduce((s, j) => s + rolls[j], 0)
-      total += sign * sum
+      termos.push(sign * sum)
       out.push(`${signStr}${body} [${rolls.map((r, j) => (kept.has(j) ? `${r}` : `(${r})`)).join(', ')}]`)
       if (sides === 20) {
         d20Groups++
@@ -63,7 +65,7 @@ export function rollExpression(input: string, rng: (sides: number) => number = r
       return
     }
     if (/^\d+$/.test(body)) {
-      total += sign * Number(body)
+      termos.push(sign * Number(body))
       out.push(`${signStr}${body}`)
       return
     }
@@ -71,5 +73,6 @@ export function rollExpression(input: string, rng: (sides: number) => number = r
   })
 
   if (d20Groups !== 1) nat = null
-  return { total, detail: out.join(''), nat }
+  const total = termos.reduce((s, t) => s + t, 0)
+  return { total, termos, detail: out.join(''), nat }
 }

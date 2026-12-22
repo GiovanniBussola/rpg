@@ -2,6 +2,7 @@
 // e docs/DOCUMENTACAO.md 3.8). A interface só mostra e altera as habilidades do personagem escolhido;
 // o banco não impede mais que isso.
 
+import { danosDe, danosTexto, juntarDados, type Dano } from './danos'
 import { rollExpression } from './dice'
 import { KIND_LABEL, sizeLabel } from './areas'
 import { MAX_AJUDANTES, TOKEN_SIZES, type Invocacao } from './ajudantes'
@@ -37,6 +38,8 @@ export type Habilidade = {
   description: string | null
   /** Dados com modificadores (sintaxe do rolador). Nulo = não rola nada. */
   expression: string | null
+  /** Os mesmos dados separados por tipo de dano (0021_tipos_de_dano.sql). Ler com danosDe. */
+  danos: Dano[] | null
   mp_cost: number
   /** Cor da área. Nula = cor do personagem. */
   color: string | null
@@ -68,6 +71,7 @@ export const EMPTY_HABILIDADE: HabilidadeDraft = {
   resumo: null,
   description: null,
   expression: null,
+  danos: null,
   mp_cost: 0,
   color: null,
   area_kind: null,
@@ -104,6 +108,8 @@ export type HabilidadeUse = {
   /** PM a gastar e dados a rolar no momento em que a habilidade acontece (no clique final, não no botão Usar). */
   custo: number
   expression: string | null
+  /** Os dados separados por tipo de dano. Nulo = nenhum tipo informado. */
+  danos: Dano[] | null
   /** Rótulo da rolagem: nome e melhorias. */
   rotulo: string
 }
@@ -166,6 +172,8 @@ export type Melhoria = {
   custo: number
   /** Dados somados por vez (mesma sintaxe do rolador, sem o "+" inicial). Vazio = não muda a rolagem. */
   dados: string
+  /** Os mesmos dados separados por tipo. Sem tipo = o da habilidade, quando ela só tem um. */
+  danos?: Dano[] | null
   /** Pode ser escolhida mais de uma vez no mesmo uso. */
   repetivel: boolean
   /** O que a melhoria faz, mostrado na hora de escolher. */
@@ -203,17 +211,19 @@ export function melhoriasDe(h: { melhorias?: Melhoria[] | null }): Melhoria[] {
 
 /** Partes da habilidade que o uso leva em conta (as novas são opcionais: antes do 0017 não existem). */
 type Usavel = Pick<Habilidade, 'expression' | 'mp_cost'> &
-  Partial<Pick<Habilidade, 'area_kind' | 'area_size' | 'sprite_url' | 'sprite_mode' | 'sprite_frames' | 'invocacao' | 'efeito_em' | 'aura'>> & {
+  Partial<Pick<Habilidade, 'area_kind' | 'area_size' | 'sprite_url' | 'sprite_mode' | 'sprite_frames' | 'invocacao' | 'efeito_em' | 'aura' | 'danos'>> & {
     melhorias?: Melhoria[] | null
   }
 
 /**
  * Junta a habilidade com as melhorias escolhidas (quantas vezes cada uma): custo, dados, área e ajudantes.
- * Dados simples iguais repetidos viram um grupo só: 2d6 escolhida 3 vezes = 6d6.
+ * Dados simples iguais repetidos viram um grupo só: 2d6 escolhida 3 vezes = 6d6. Os dados do mesmo tipo de dano ficam juntos.
  */
 export function montarUso(h: Usavel, qtd: number[]) {
-  let base = h.expression ?? ''
-  const extras: string[] = []
+  let base = danosDe(h.expression, h.danos)
+  const tipos = new Set(base.map((d) => d.tipo))
+  const tipoPadrao = tipos.size === 1 ? [...tipos][0] : null
+  const extras: Dano[] = []
   const nomes: string[] = []
   let custo = h.mp_cost
   let truque = false
@@ -236,7 +246,7 @@ export function montarUso(h: Usavel, qtd: number[]) {
     if (m.truque) truque = true
     if (m.alvo) em = m.alvo
     if (m.aura !== undefined) aura = m.aura
-    if (m.dados_base !== undefined) base = m.dados_base
+    if (m.dados_base !== undefined) base = m.dados_base ? [{ dados: m.dados_base, tipo: tipoPadrao }] : []
     if (m.area === null) area = null
     else if (m.area) {
       const url = m.area.sprite_url === undefined ? h.sprite_url : m.area.sprite_url
@@ -250,15 +260,17 @@ export function montarUso(h: Usavel, qtd: number[]) {
       Object.assign(invocacao, troca)
       invocacao.quantidade += (quantidade ?? 0) * n
     }
-    const dados = m.dados.replace(/\s+/g, '').replace(/^\+/, '')
-    if (!dados) return
-    const simples = /^(\d*)d(\d+|%)$/i.exec(dados)
-    if (simples) extras.push(`${Number(simples[1] || 1) * n}d${simples[2]}`)
-    else for (let k = 0; k < n; k++) extras.push(dados)
+    for (const { dados, tipo: proprio } of danosDe(m.dados, m.danos)) {
+      const tipo = proprio ?? tipoPadrao
+      const simples = /^(\d*)d(\d+|%)$/i.exec(dados)
+      if (simples) extras.push({ dados: `${Number(simples[1] || 1) * n}d${simples[2]}`, tipo })
+      else for (let k = 0; k < n; k++) extras.push({ dados, tipo })
+    }
   })
-  const partes = base ? [base, ...extras] : extras
-  const expression = partes.length ? partes.map((p, i) => (i === 0 || p.startsWith('-') ? p : `+${p}`)).join('') : null
-  return { expression, custo: truque ? 0 : custo, nomes, area, invocacao, em, aura: aura && !area }
+  const porTipo = new Map<string | null, Dano[]>()
+  for (const d of [...base, ...extras]) porTipo.set(d.tipo, [...(porTipo.get(d.tipo) ?? []), d])
+  const danos = [...porTipo].map(([tipo, ds]) => ({ dados: juntarDados(ds), tipo }))
+  return { expression: juntarDados(danos) || null, danos: danos.some((d) => d.tipo) ? danos : null, dadosTexto: danosTexto(danos), custo: truque ? 0 : custo, nomes, area, invocacao, em, aura: aura && !area }
 }
 
 /** Marca a melhoria i com n vezes. Um truque não combina com nada: escolher um tira o resto, e vice-versa. */

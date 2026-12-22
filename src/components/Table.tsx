@@ -16,6 +16,7 @@ import { MusicPlayer } from './MusicPlayer'
 import { MusicTab } from './MusicTab'
 import { useMusic } from '../hooks/useMusic'
 import { useSpellEffects } from '../hooks/useSpellEffects'
+import { totaisPorTipo } from '../lib/danos'
 import { rollExpression } from '../lib/dice'
 import { available, spend } from '../lib/vitals'
 import { casasLivres, proximosNomes } from '../lib/ajudantes'
@@ -169,11 +170,12 @@ export function Table({ me, onLeave }: Props) {
       void updateCharacter(c.id, { mp: pago.value, mp_temp: pago.temp })
     }
     if (hab.expression) {
-      const { total, detail, nat } = rollExpression(hab.expression)
+      const { total, detail, nat, termos } = rollExpression(hab.expression)
+      const danos = hab.danos && totaisPorTipo(hab.danos, termos)
       const label = hab.custo > 0 ? `${hab.rotulo} · gastou ${hab.custo} PM` : hab.rotulo
       void supabase
         .from('rolls')
-        .insert({ author: c.name, character_id: c.id, expression: hab.expression, label, total, detail, nat, is_hidden: false })
+        .insert({ author: c.name, character_id: c.id, expression: hab.expression, label, total, detail, nat, danos, is_hidden: false })
         .then(({ error }) => {
           if (error) alert(`A rolagem não foi para o chat: ${error.message}`)
         })

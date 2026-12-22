@@ -403,6 +403,12 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   `ajudante` (soma à quantidade; troca nome, imagem e tamanho), `alvo` (troca quem é afetado) e `aura` (liga ou desliga
   a aura). De `dados_base` em diante, vêm do cadastro das magias (`0018` e `0020`): o
   formulário só os mostra em "Também muda" e os preserva ao salvar.
+- **Tipo de dano**: cada linha de dados pode ter um tipo (ácido, corte, eletricidade, essência, fogo, frio, impacto, luz,
+  perfuração, psíquico ou trevas), e uma habilidade pode ter várias linhas (Lança Ígnea: `4d6` perfuração + `4d6` fogo). O
+  chat e a animação mostram o total geral e o total de cada tipo. Uma melhoria sem tipo segue o da habilidade, quando ela
+  só tem um. Fica em `habilidades.danos` e em `danos` de cada melhoria; `expression`/`dados` continuam com tudo junto e
+  valem se os dois não baterem. A rolagem grava os totais em `rolls.danos`. É só informação: o site não aplica resistência
+  nem desconta PV. Na Lança Ígnea, o `+2d6` da melhoria foi dividido em `1d6` de cada tipo.
 - **Usar**: confere o PM atual (precisa estar preenchido e, somado ao PM temporário, ser pelo menos o custo; senão mostra
   o aviso e não faz nada). O custo é debitado (primeiro do PM temporário) e os dados são rolados **junto com a animação**,
   no clique que coloca a habilidade no mapa (no cone e na linha, o segundo clique), e não no botão Usar. Desistir antes
@@ -524,8 +530,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0018_magias_tuk.sql` | dados: 33 magias do Tuk e as melhorias que faltavam na Bola de Fogo |
 | `0019_resumo.sql` | `habilidades.resumo` (texto da lista) e o resumo das 34 magias do Tuk |
 | `0020_auras.sql` | tabela `auras` (efeitos ativos nos tokens), RLS, Realtime; `habilidades.aura`, `efeito_em` = `varios`; aura e alvos nas magias do Tuk |
+| `0021_tipos_de_dano.sql` | `habilidades.danos` e `rolls.danos` (tipos de dano) e os tipos das magias do Tuk |
 
-Para mudar o banco, **crie um arquivo novo** (`0021_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0022_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 
@@ -564,6 +571,7 @@ src/
     diceAnim.ts .......... converte o detalhe da rolagem em notação para a animação
     areas.ts ............. regras de área de efeito: casas de esfera, cone, linha e quadrado
     sheet.ts ............. ficha para testes: listas de atributos e perícias, testes preenchidos
+    danos.ts ............. tipos de dano: junta, separa e soma os dados de cada tipo
     habilidades.ts ....... tipo Habilidade, validação, textos e o que vai para o mapa ao usar
     sprites.ts ........... padrão das folhas (projétil de 9 quadros, faixa da imagem de área)
     ajudantes.ts ......... tokens conjurados: tamanhos, numeração e casas livres perto de um ponto
