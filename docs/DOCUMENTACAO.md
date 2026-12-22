@@ -160,7 +160,10 @@ Arquivos: `src/components/DiceOverlay.tsx` e `src/lib/diceAnim.ts`. Biblioteca: 
   As rolagens que já existiam quando a página abriu não são animadas.
 - Os dados param **nos valores reais** da rolagem (notação predeterminada `2d20+1d6@17,4,3`).
   Todos veem o mesmo resultado; a animação não sorteia nada.
-- Só são animados d4, d6, d8, d10, d12, d20 e d100, até 20 dados por rolagem. Outros dados (ex.: d3) e
+- O **d100 cai como dois dados**: o de dezenas (00 a 90) e um d10 de unidades (0 a 9). Ex.: 47 = 40 e 7,
+  7 = 00 e 7, 100 = 00 e 0. O histórico continua mostrando só o resultado final.
+- Só são animados d4, d6, d8, d10, d12, d20 e d100, até 20 dados na tela por rolagem (cada d100 conta como dois).
+  Outros dados (ex.: d3) e
   rolagens maiores aparecem só no histórico.
 - Os dados saem na cor do personagem que rolou; as rolagens do mestre usam vermelho.
 - Os dados aparecem **apenas sobre a área do mapa** (incluindo as faixas pretas laterais), nunca sobre o painel.
