@@ -25,7 +25,7 @@ import {
 } from '../lib/habilidades'
 import { useTable } from '../hooks/useTable'
 import type { AreaKind, Character, Token } from '../lib/types'
-import { available, spend } from '../lib/vitals'
+import { available } from '../lib/vitals'
 import { SizeSelect } from './GmPanel'
 import { Section } from './Section'
 
@@ -33,7 +33,8 @@ type Props = {
   isGm: boolean
   /** Jogador: só o próprio personagem. Mestre: todos (escolhe na lista). */
   characters: Character[]
-  onUpdateCharacter: (id: string, patch: Partial<Character>) => void
+  /** Gasta o PM e rola os dados na hora (habilidade que não passa pelo mapa). */
+  onCast: (hab: HabilidadeUse) => void
   /** Leva a habilidade ao mapa: abre a ferramenta de área dela ou, sem área (kind nulo), pede o alvo. */
   onUse: (kind: AreaKind | null, size: number, hab: HabilidadeUse) => void
   /** O mapa atual é de batalha (dá para colocar área). */
@@ -53,7 +54,7 @@ const AREA_KINDS: AreaKind[] = ['esfera', 'cone', 'linha', 'quadrado']
 const SPRITE_MODES: SpriteMode[] = ['quadrado', 'geral']
 
 /** Aba Habilidades: cada jogador vê só as do próprio personagem; o mestre escolhe o personagem. */
-export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, hasMap, onSceneIds, ajudantes, onDismiss, onSelectToken }: Props) {
+export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSceneIds, ajudantes, onDismiss, onSelectToken }: Props) {
   const [gmCharId, setGmCharId] = useState('')
   const character = (isGm ? characters.find((c) => c.id === gmCharId) ?? characters[0] : characters[0]) ?? null
   const charId = character?.id ?? ''
@@ -129,7 +130,7 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, h
   }
 
   /** Usa a habilidade com as melhorias escolhidas (qtd[i] = quantas vezes a melhoria i) e, se conjura, quantos ajudantes. */
-  async function use(h: Habilidade, qtd: number[] = [], ajudantes: number | null = null) {
+  function use(h: Habilidade, qtd: number[] = [], ajudantes: number | null = null) {
     if (!character) return
     setError(null)
     const uso = montarUso(h, qtd)
@@ -138,41 +139,19 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, h
       if (character.mp === null) return setError('Preencha o PM atual (em PV e PM, na aba Mesa) antes de usar uma habilidade que gasta PM.')
       if (pmTotal(character) < uso.custo) return setError(`PM insuficiente: ${uso.nomes.length ? 'com as melhorias, ' : ''}a habilidade custa ${uso.custo} PM e ${quem} ${pmTexto(character)}.`)
     }
-    let result = null
     if (uso.expression) {
       try {
-        result = rollExpression(uso.expression)
+        rollExpression(uso.expression, () => 1)
       } catch (e) {
         return setError(`Dados da habilidade: ${(e as Error).message}`)
       }
     }
     setChoosing(null)
-    if (uso.custo > 0 && character.mp !== null) {
-      const pago = spend({ value: character.mp, temp: character.mp_temp ?? 0 }, uso.custo)
-      onUpdateCharacter(character.id, { mp: pago.value, mp_temp: pago.temp })
-    }
-    if (result && uso.expression) {
-      const parts = [h.name, ...uso.nomes]
-      if (uso.custo > 0) parts.push(`gastou ${uso.custo} PM`)
-      const { error } = await supabase.from('rolls').insert({
-        author: character.name,
-        character_id: character.id,
-        expression: uso.expression,
-        label: parts.join(' · '),
-        total: result.total,
-        detail: result.detail,
-        nat: result.nat,
-        is_hidden: false,
-      })
-      if (error) setError(`${uso.custo > 0 ? 'O PM foi gasto, mas a' : 'A'} rolagem não foi para o chat: ${error.message}`)
-    }
-    if (!hasMap) return
     const { area, invocacao } = uso
     // Sem área, a imagem da habilidade toca no alvo; uma melhoria pode tirar a área (truque), e aí não sobra imagem.
     const impacto = !h.area_kind && h.sprite_url ? { url: h.sprite_url, frames: h.sprite_frames, size: h.efeito_tamanho ?? 2 } : null
     const projetil = area || !h.area_kind ? h.projectile_url : null
-    if (!area && !impacto && !projetil && !invocacao) return
-    onUse(area?.kind ?? null, area?.size ?? 1, {
+    const hab: HabilidadeUse = {
       name: h.name,
       color: h.color ?? character.color,
       sprite: area?.sprite ?? null,
@@ -181,7 +160,13 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, h
       impacto,
       em: h.efeito_em ?? 'alvo',
       invocacao: invocacao && { ...invocacao, quantidade: ajudantes ?? invocacao.quantidade },
-    })
+      custo: uso.custo,
+      expression: uso.expression,
+      rotulo: [h.name, ...uso.nomes].join(' · '),
+    }
+    // Sem nada para mostrar no mapa, acontece já; senão, os dados e o PM esperam o clique que coloca a habilidade.
+    if (!hasMap || (!area && !impacto && !projetil && !invocacao)) onCast(hab)
+    else onUse(area?.kind ?? null, area?.size ?? 1, hab)
   }
 
   if (!character) return null
@@ -302,7 +287,7 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, h
                       ? 'Escolher as opções e usar'
                       : semPm
                         ? 'PM insuficiente'
-                        : [h.expression && `Rola ${h.expression}`, h.mp_cost > 0 && `gasta ${h.mp_cost} PM`, area && 'coloca a área no mapa']
+                        : [h.expression && `Rola ${h.expression}`, h.mp_cost > 0 && `gasta ${h.mp_cost} PM`, area && 'depois de escolher a área no mapa']
                             .filter(Boolean)
                             .join(', ')
                   }

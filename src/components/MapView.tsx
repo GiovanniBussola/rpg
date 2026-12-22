@@ -460,6 +460,8 @@ export function MapView({
     }
   }
 
+  const sair = hab ? 'Esc: desistir, sem gastar PM' : 'Esc: sair da ferramenta'
+
   return (
     <div
       ref={wrapRef}
@@ -699,14 +701,14 @@ export function MapView({
       />
       <div className="map-hint">
         {targeting && aiming
-          ? `${hab.name}: clique ${hab.invocacao ? 'onde os ajudantes aparecem' : 'no alvo'} · Esc: cancelar`
+          ? `${hab.name}: clique ${hab.invocacao ? 'onde os ajudantes aparecem' : 'no alvo'} · Esc: desistir, sem gastar PM`
           : tool && aiming
           ? `${hab ? `${hab.name}: ` : ''}${
               anchor
                 ? 'Clique para escolher a direção e colocar · Esc ou botão direito: escolher outra casa'
                 : tool === 'cone' || tool === 'linha'
-                  ? 'Clique na casa de quem usa a habilidade · Esc: sair da ferramenta'
-                  : 'Clique para colocar · Esc: sair da ferramenta · Arraste o fundo: mover o mapa'
+                  ? `Clique na casa de quem usa a habilidade · ${sair}`
+                  : `Clique para colocar · ${sair} · Arraste o fundo: mover o mapa`
             }`
           : selectedImage
             ? 'Imagem: arraste para mover, puxe os cantos para redimensionar · Delete: tirar · Esc: soltar'

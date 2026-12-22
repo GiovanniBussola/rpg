@@ -402,8 +402,11 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   `ajudante` (soma à quantidade; troca nome, imagem e tamanho). Os três últimos vêm do cadastro das magias (`0018`): o
   formulário só os mostra em "Também muda" e os preserva ao salvar.
 - **Usar**: confere o PM atual (precisa estar preenchido e, somado ao PM temporário, ser pelo menos o custo; senão mostra
-  o aviso e não faz nada), debita o custo (primeiro do PM temporário), e, se houver dados, rola e grava uma rolagem pública com o rótulo `<nome> · gastou <N> PM`, que aparece
-  no histórico e na animação como qualquer rolagem. Se houver área e um mapa de batalha na tela, a ferramenta de área abre
+  o aviso e não faz nada). O custo é debitado (primeiro do PM temporário) e os dados são rolados **junto com a animação**,
+  no clique que coloca a habilidade no mapa (no cone e na linha, o segundo clique), e não no botão Usar. Desistir antes
+  disso não gasta nem rola nada. O PM é conferido de novo nesse clique. Sem clique (em quem usa, sem mapa ou sem nada para
+  mostrar), acontece direto no Usar. A rolagem é pública, com o rótulo `<nome> · gastou <N> PM`, e aparece no histórico e
+  na animação como qualquer outra. Se houver área e um mapa de batalha na tela, a ferramenta de área abre
   com a forma e o tamanho da habilidade (dá para mudar na barra antes de colocar); a pré-visualização já mostra a cor e a
   imagem. Vale **um clique**: depois de colocar, a ferramenta fecha. Esc ou escolher outra forma na barra desiste.
 - **Habilidade sem área** com imagem, projétil ou ajudantes: depois de Usar, o próximo clique no mapa escolhe o alvo

@@ -15,6 +15,8 @@ import { MusicPlayer } from './MusicPlayer'
 import { MusicTab } from './MusicTab'
 import { useMusic } from '../hooks/useMusic'
 import { useSpellEffects } from '../hooks/useSpellEffects'
+import { rollExpression } from '../lib/dice'
+import { available, spend } from '../lib/vitals'
 import { casasLivres, proximosNomes } from '../lib/ajudantes'
 import type { HabilidadeUse } from '../lib/habilidades'
 
@@ -148,6 +150,35 @@ export function Table({ me, onLeave }: Props) {
   }
   const casterToken = (hab: HabilidadeUse) => tokens.rows.find((t) => t.character_id === hab.characterId)
 
+  /**
+   * A habilidade acontece: gasta o PM e rola os dados, junto com a animação. Falso = faltou PM (pode ter mudado entre o
+   * Usar e o clique no mapa) e nada deve acontecer.
+   */
+  function lancar(hab: HabilidadeUse): boolean {
+    const c = characters.rows.find((x) => x.id === hab.characterId)
+    if (!c) return false
+    if (hab.custo > 0) {
+      const pool = { value: c.mp, temp: c.mp_temp ?? 0 }
+      if ((available(pool) ?? 0) < hab.custo) {
+        alert(`PM insuficiente: ${hab.name} custa ${hab.custo} PM. Nada foi gasto.`)
+        return false
+      }
+      const pago = spend(pool, hab.custo)
+      void updateCharacter(c.id, { mp: pago.value, mp_temp: pago.temp })
+    }
+    if (hab.expression) {
+      const { total, detail, nat } = rollExpression(hab.expression)
+      const label = hab.custo > 0 ? `${hab.rotulo} · gastou ${hab.custo} PM` : hab.rotulo
+      void supabase
+        .from('rolls')
+        .insert({ author: c.name, character_id: c.id, expression: hab.expression, label, total, detail, nat, is_hidden: false })
+        .then(({ error }) => {
+          if (error) alert(`A rolagem não foi para o chat: ${error.message}`)
+        })
+    }
+    return true
+  }
+
   /** Habilidade usada no painel: abre a ferramenta de área, pede o alvo ou, se é em quem usa, acontece na hora. */
   function castOnMap(kind: AreaKind | null, size: number, hab: HabilidadeUse) {
     const caster = casterToken(hab)
@@ -156,9 +187,9 @@ export function Table({ me, onLeave }: Props) {
   }
 
   /** Habilidade sem área no ponto escolhido: toca a imagem ali ou põe os ajudantes em volta. */
-  async function hitTarget(hab: HabilidadeUse, to: { x: number; y: number }) {
-    if (!scene) return
-    if (hab.invocacao) return summon(hab, to)
+  function hitTarget(hab: HabilidadeUse, to: { x: number; y: number }) {
+    if (!scene || !lancar(hab)) return
+    if (hab.invocacao) return void summon(hab, to)
     const caster = casterToken(hab)
     const from = caster ? tokenCenter(caster) : to
     playImpact(hab, from, to, caster && hab.em === 'alvo' ? hab.projectileUrl : null)
@@ -215,6 +246,7 @@ export function Table({ me, onLeave }: Props) {
   // A área só vai para o banco no clique que a coloca; antes disso existe apenas na tela de quem posiciona.
   async function placeArea(shape: AreaShape, color: string, hab: HabilidadeUse | null) {
     if (!baseScene || !scene) return
+    if (hab && !lancar(hab)) return
     let id: string | undefined
     const caster = hab?.projectileUrl ? casterToken(hab) : undefined
     if (hab?.projectileUrl && caster) {
@@ -379,7 +411,7 @@ export function Table({ me, onLeave }: Props) {
           <HabilidadesPanel
             isGm={isGm}
             characters={isGm ? characters.rows : myCharacter ? [myCharacter] : []}
-            onUpdateCharacter={updateCharacter}
+            onCast={(hab) => void lancar(hab)}
             onUse={castOnMap}
             hasMap={Boolean(scene)}
             ajudantes={tokens.rows.filter((t) => t.dono_id)}

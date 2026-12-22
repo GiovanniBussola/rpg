@@ -90,6 +90,11 @@ export type HabilidadeUse = {
   /** Sem área: 'voce' dispensa o clique e usa o token de quem lança. */
   em: EfeitoEm
   invocacao: Invocacao | null
+  /** PM a gastar e dados a rolar no momento em que a habilidade acontece (no clique final, não no botão Usar). */
+  custo: number
+  expression: string | null
+  /** Rótulo da rolagem: nome e melhorias. */
+  rotulo: string
 }
 
 /** Imagem que toca uma vez num ponto do mapa. */
