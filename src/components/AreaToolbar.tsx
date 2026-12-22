@@ -4,7 +4,7 @@ import type { AreaKind } from '../lib/types'
 
 export type AreaUnit = 'm' | 'q'
 
-/** Sem área: a mãozinha move o mapa, o ponteiro seleciona e arrasta tokens. */
+/** Sem área: a mãozinha move o mapa, o ponteiro seleciona vários tokens; os dois arrastam tokens. */
 export type NavMode = 'mao' | 'ponteiro'
 
 type Props = {

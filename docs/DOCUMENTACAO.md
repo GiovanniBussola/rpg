@@ -178,7 +178,8 @@ Arquivo: `src/components/MapView.tsx`.
 - Roda do mouse dá zoom (de 5% a 800%) em torno do cursor.
   Zoom e posição são de cada pessoa e não são sincronizados.
 - **Mãozinha e ponteiro** (barra à esquerda do mapa, salvo no navegador; o padrão é o ponteiro):
-  - **Mãozinha**: arrastar em qualquer lugar move o mapa, mesmo em cima de um token ou imagem.
+  - **Mãozinha**: arrastar o fundo (ou uma imagem livre, ou um token que a pessoa não pode mover) move o mapa. Arrastar um
+    token que a pessoa pode mover move o token (e a seleção, se ele fizer parte dela), como no ponteiro.
   - **Ponteiro**: arrasta tokens (e, para o mestre, imagens livres); arrastar no fundo abre o laço de seleção.
   - Segurar **Espaço** vale como mãozinha e segurar **Shift** vale como ponteiro, qualquer que seja a ferramenta
     escolhida (inclusive a de área); ao soltar, volta a anterior. Não vale enquanto se digita num campo, e o espaço
@@ -204,7 +205,7 @@ Arquivo: `src/components/MapView.tsx`.
 - Token selecionado ganha um contorno amarelo tracejado (só na tela de quem selecionou).
 - **Seleção de vários:** com o ponteiro, arrastar a partir do fundo (ou de uma área de efeito) desenha um retângulo que
   seleciona todos os tokens que ele toca. Só tokens (nunca imagens nem áreas) e só os que a pessoa pode mover. Para
-  começar o laço em cima de uma imagem livre, segure Shift. Clicar no fundo limpa a seleção; clicar num token seleciona só ele.
+  começar o laço em cima de uma imagem livre, segure Shift. Clicar no fundo limpa a seleção (nas duas ferramentas); clicar num token seleciona só ele.
 - **Arraste em grupo:** arrastar um token selecionado leva todos os selecionados, mantendo a formação: o arrastado encaixa no
   grid e os outros andam a mesma distância (e encaixam também). A régua mostra a distância do token arrastado. O mestre
   grava o grupo num comando só (upsert), para as outras telas receberem todos juntos.

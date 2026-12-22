@@ -411,9 +411,14 @@ export function MapView({
   }
 
   function handleMapClick(e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) {
-    if (!tool || !aiming) return
     if ('button' in e.evt && e.evt.button !== 0) return
     const stage = e.target.getStage()
+    // Na mãozinha, clicar no fundo (sem arrastar) também limpa a seleção.
+    if (mode === 'mao' && (e.target === stage || e.target.findAncestor('.area', true))) {
+      onSelect([])
+      setSelectedImageId(null)
+    }
+    if (!tool || !aiming) return
     const p = stage?.getRelativePointerPosition()
     if (!p) return
     const g = toGrid(p)
@@ -538,7 +543,7 @@ export function MapView({
               />
             ))}
           </Layer>
-          <Layer listening={mode === 'ponteiro'}>
+          <Layer listening={!aiming}>
             {tokens.map((t) => {
               const character = t.character_id ? (charById.get(t.character_id) ?? null) : null
               return (
@@ -679,7 +684,7 @@ export function MapView({
           : selectedImage
             ? 'Imagem: arraste para mover, puxe os cantos para redimensionar · Delete: tirar · Esc: soltar'
             : mode === 'mao'
-              ? 'Mãozinha: arraste para mover o mapa · Segure Shift: selecionar tokens · Roda do mouse: zoom'
+              ? 'Mãozinha: arraste o fundo para mover o mapa, ou um token para movê-lo · Segure Shift: selecionar tokens · Roda do mouse: zoom'
               : 'Ponteiro: arraste no fundo para selecionar tokens · Segure Espaço: mover o mapa · Roda do mouse: zoom'}
       </div>
     </div>
