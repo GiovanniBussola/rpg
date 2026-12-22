@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { PLAYERS_BUCKET, PLAYER_IMAGE_MAX_BYTES, supabase, uploadImage } from '../lib/supabase'
 import { rollExpression } from '../lib/dice'
 import { KIND_LABEL, SQUARE_M, formatMeters, metersToSquares } from '../lib/areas'
 import { EMPTY_INVOCACAO, MAX_AJUDANTES, TOKEN_SIZES, type Invocacao } from '../lib/ajudantes'
 import {
   DESCRICAO_MAX,
+  RESUMO_MAX,
   EMPTY_HABILIDADE,
   EMPTY_MELHORIA,
   MAX_REPETICOES,
@@ -45,9 +46,6 @@ type Props = {
   onSelectToken: (id: string) => void
 }
 
-/** A partir de quantas habilidades aparece a busca. */
-const BUSCA_MIN = 8
-
 /** Sem acento e em minúsculas, para buscar. */
 const chave = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
@@ -82,6 +80,7 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, h
     const draft: HabilidadeDraft = {
       ...editing,
       name: editing.name.trim(),
+      resumo: editing.resumo?.trim() || null,
       description: editing.description?.trim() || null,
       expression: expr || null,
       melhorias: melhoriasDe(editing).map((m) => ({ ...m, nome: m.nome.trim(), dados: m.dados.replace(/\s+/g, '').replace(/^\+/, '') })),
@@ -95,6 +94,7 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, h
     const id = draft.id
     const fields = {
       name: draft.name,
+      resumo: draft.resumo,
       description: draft.description,
       expression: draft.expression,
       mp_cost: draft.mp_cost,
@@ -115,7 +115,7 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, h
       ? await supabase.from('habilidades').update(fields).eq('id', id).eq('character_id', charId)
       : await supabase.from('habilidades').insert({ ...fields, character_id: charId, sort })
     setBusy(false)
-    if (error) return setError(`${error.message} (a migração 0017 foi aplicada?)`)
+    if (error) return setError(`${error.message} (a migração 0019 foi aplicada?)`)
     setEditing(null)
     table.reload()
   }
@@ -187,8 +187,14 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, h
   if (!character) return null
   const hasToken = onSceneIds.includes(character.id)
   const meus = ajudantes.filter((t) => t.dono_id === character.id)
-  const temBusca = habilidades.length >= BUSCA_MIN
-  const lista = temBusca && busca.trim() ? habilidades.filter((h) => chave(h.name).includes(chave(busca.trim()))) : habilidades
+  const termo = chave(busca.trim())
+  const lista = termo ? habilidades.filter((h) => chave(`${h.name} ${h.resumo ?? ''}`).includes(termo)) : habilidades
+
+  function editar(d: HabilidadeDraft) {
+    setError(null)
+    setChoosing(null)
+    setEditing(d)
+  }
 
   return (
     <Section id="habilidades" title="Habilidades" className="habilidades">
@@ -202,6 +208,8 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, h
               setChoosing(null)
               setEditing(null)
               setError(null)
+              setBusca('')
+              setAberto(null)
             }}
           >
             {characters.map((c) => (
@@ -243,10 +251,16 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, h
         </div>
       )}
 
-      {temBusca && (
-        <input type="search" className="hab-busca" value={busca} placeholder="Buscar habilidade" aria-label="Buscar habilidade" onChange={(e) => setBusca(e.target.value)} />
+      {habilidades.length > 0 && (
+        <label className="hab-busca">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-4-4" />
+          </svg>
+          <input type="search" value={busca} placeholder="Buscar habilidade" aria-label="Buscar habilidade" onChange={(e) => setBusca(e.target.value)} />
+        </label>
       )}
-      {temBusca && lista.length === 0 && <p className="muted small-text">Nenhuma habilidade com esse nome.</p>}
+      {termo && lista.length === 0 && <p className="muted small-text">Nenhuma habilidade encontrada.</p>}
       {habilidades.length === 0 && !editing && !table.loading && <p className="muted small-text">Nenhuma habilidade ainda.</p>}
       <ul className="spell-list hab-list">
         {lista.map((h) => {
@@ -256,7 +270,7 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, h
           const mels = melhoriasDe(h)
           const aberta = choosing?.id === h.id
           const escolhe = mels.length > 0 || Boolean(h.invocacao)
-          const inteira = aberta || aberto === h.id
+          const inteira = aberto === h.id
           return (
             <li key={h.id} style={{ borderLeftColor: h.color ?? character.color }}>
               {h.sprite_url && <SpriteThumb url={h.sprite_url} frames={h.sprite_frames} />}
@@ -297,10 +311,7 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, h
                 </button>
                 <button
                   className="small"
-                  onClick={() => {
-                    setChoosing(null)
-                    setEditing({ ...h, melhorias: mels, invocacao: h.invocacao ?? null })
-                  }}
+                  onClick={() => editar({ ...h, melhorias: mels, invocacao: h.invocacao ?? null })}
                 >
                   Editar
                 </button>
@@ -309,27 +320,23 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, h
                 </button>
               </div>
               <div className="hab-texto">
-                {mels.length > 0 && !aberta && (
+                {(mels.length > 0 || h.invocacao) && !aberta && (
                   <span className="muted">
-                    {mels.length <= 3
-                      ? `Melhorias: ${mels.map((m) => `${m.nome} (${custoTexto(m)})`).join(', ')}`
-                      : `${mels.length} melhorias`}
+                    {[
+                      mels.length > 0 && `${mels.length} ${mels.length === 1 ? 'melhoria' : 'melhorias'}`,
+                      h.invocacao && `põe ${h.invocacao.quantidade} ${h.invocacao.quantidade === 1 ? 'token' : 'tokens'} de ${h.invocacao.nome}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </span>
                 )}
-                {h.invocacao && (
-                  <span className="muted">
-                    Põe {h.invocacao.quantidade} {h.invocacao.quantidade === 1 ? 'token' : 'tokens'} de {h.invocacao.nome}
-                  </span>
+                {h.resumo && <span>{h.resumo}</span>}
+                {h.description && (inteira || !h.resumo) && (
+                  <span className={inteira ? 'hab-desc aberta' : 'hab-desc'}>{h.description}</span>
                 )}
                 {h.description && (
-                  <button
-                    type="button"
-                    className={inteira ? 'hab-desc aberta' : 'hab-desc'}
-                    aria-expanded={inteira}
-                    title={inteira ? 'Mostrar menos' : 'Mostrar tudo'}
-                    onClick={() => setAberto(aberto === h.id ? null : h.id)}
-                  >
-                    {h.description}
+                  <button type="button" className="hab-ver" aria-expanded={inteira} onClick={() => setAberto(inteira ? null : h.id)}>
+                    {inteira ? 'Esconder descrição' : 'Ver descrição completa'}
                   </button>
                 )}
               </div>
@@ -353,10 +360,16 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, h
         </p>
       )}
 
-      {editing ? (
+      <div className="row hab-foot">
+        <button className="small" onClick={() => editar({ ...EMPTY_HABILIDADE })}>
+          + Nova habilidade
+        </button>
+      </div>
+      {editing && (
         <HabilidadeForm
           draft={editing}
           busy={busy}
+          error={error}
           onChange={setEditing}
           onSubmit={save}
           onCancel={() => {
@@ -365,14 +378,8 @@ export function HabilidadesPanel({ isGm, characters, onUpdateCharacter, onUse, h
           }}
           onError={setError}
         />
-      ) : (
-        <div className="row hab-foot">
-          <button className="small" onClick={() => setEditing({ ...EMPTY_HABILIDADE })}>
-            + Nova habilidade
-          </button>
-        </div>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && !editing && <p className="error">{error}</p>}
     </Section>
   )
 }
@@ -412,9 +419,11 @@ function SpriteThumb({ url, frames }: { url: string; frames: number }) {
 
 type Envio = 'sprite' | 'projetil' | 'ajudante'
 
+/** Criar ou editar uma habilidade, num modal no meio da tela. */
 function HabilidadeForm({
   draft: d,
   busy,
+  error,
   onChange,
   onSubmit,
   onCancel,
@@ -422,6 +431,7 @@ function HabilidadeForm({
 }: {
   draft: HabilidadeDraft
   busy: boolean
+  error: string | null
   onChange: (d: HabilidadeDraft) => void
   onSubmit: (e: FormEvent) => void
   onCancel: () => void
@@ -431,6 +441,19 @@ function HabilidadeForm({
   const [pmText, setPmText] = useState(String(d.mp_cost))
   const [framesText, setFramesText] = useState(String(d.sprite_frames))
   const [uploading, setUploading] = useState<Envio | null>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const [inicial] = useState(() => JSON.stringify(d))
+
+  useEffect(() => {
+    const el = dialogRef.current
+    if (el && !el.open) el.showModal()
+    return () => el?.close()
+  }, [])
+
+  function fechar() {
+    if (JSON.stringify(d) !== inicial && !confirm('Fechar sem salvar as mudanças?')) return
+    onCancel()
+  }
 
   function setArea(kind: string) {
     if (!kind) return onChange({ ...d, area_kind: null, area_size: null })
@@ -456,205 +479,238 @@ function HabilidadeForm({
       else if (which === 'projetil') onChange({ ...d, projectile_url: url })
       else onChange({ ...d, invocacao: { ...(d.invocacao ?? EMPTY_INVOCACAO), imagem: url } })
     } catch (e) {
-      onError(`Não foi possível enviar: ${(e as Error).message ?? String(e)} `)
+      onError(`Não foi possível enviar: ${(e as Error).message ?? String(e)}`)
     } finally {
       setUploading(null)
     }
   }
 
   return (
-    <form className="hab-form stack" onSubmit={onSubmit}>
-      <strong className="small-text">{d.id ? 'Editar habilidade' : 'Nova habilidade'}</strong>
-      <label className="field">
-        <span>Nome</span>
-        <input value={d.name} maxLength={60} onChange={(e) => onChange({ ...d, name: e.target.value })} placeholder="Bola de Fogo" autoFocus />
-      </label>
-      <label className="field">
-        <span>Descrição (opcional)</span>
-        <textarea
-          rows={3}
-          maxLength={DESCRICAO_MAX}
-          value={d.description ?? ''}
-          onChange={(e) => onChange({ ...d, description: e.target.value })}
-        />
-      </label>
-      <div className="row hab-form-row">
-        <label className="field grow">
-          <span>Dados (opcional)</span>
-          <input
-            value={d.expression ?? ''}
-            maxLength={80}
-            onChange={(e) => onChange({ ...d, expression: e.target.value })}
-            placeholder="6d6"
-          />
-        </label>
-        <label className="field sit">
-          <span>Custo em PM</span>
-          <input
-            inputMode="numeric"
-            value={pmText}
-            onChange={(e) => {
-              setPmText(e.target.value)
-              const n = e.target.value.trim() === '' ? 0 : Number(e.target.value)
-              onChange({ ...d, mp_cost: Number.isFinite(n) ? n : NaN })
-            }}
-          />
-        </label>
-      </div>
-      <div className="row hab-form-row">
-        <label className="field grow">
-          <span>Área de efeito</span>
-          <select value={d.area_kind ?? ''} onChange={(e) => setArea(e.target.value)}>
-            <option value="">Nenhuma</option>
-            {AREA_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {KIND_LABEL[k]}
-              </option>
-            ))}
-          </select>
-        </label>
-        {d.area_kind && (
-          <label className="field sit">
-            <span>{d.area_kind === 'esfera' ? 'Raio (m)' : d.area_kind === 'quadrado' ? 'Lado (m)' : 'Tamanho (m)'}</span>
-            <input inputMode="decimal" value={meters} onChange={(e) => setSize(e.target.value)} />
+    <dialog
+      ref={dialogRef}
+      className="hab-modal"
+      aria-labelledby="hab-modal-titulo"
+      onCancel={(e) => {
+        // Esc. Fechar a janela de escolher arquivo dispara o mesmo evento, vindo do campo: esse não conta.
+        if (e.target !== e.currentTarget) return
+        e.preventDefault()
+        fechar()
+      }}
+    >
+      <form className="hab-form" onSubmit={onSubmit}>
+        <header className="hab-modal-topo">
+          <h2 id="hab-modal-titulo">{d.id ? 'Editar habilidade' : 'Nova habilidade'}</h2>
+          <button type="button" className="small" onClick={fechar} aria-label="Fechar">
+            ✕
+          </button>
+        </header>
+        <div className="hab-modal-corpo stack">
+          <label className="field">
+            <span>Nome</span>
+            <input value={d.name} maxLength={60} onChange={(e) => onChange({ ...d, name: e.target.value })} placeholder="Bola de Fogo" autoFocus />
           </label>
-        )}
-      </div>
-      {d.area_kind && d.area_size && (
-        <>
-          <p className="muted small-text">
-            {formatMeters(d.area_size * SQUARE_M)} = {d.area_size} {d.area_size === 1 ? 'quadrado' : 'quadrados'}. Ao usar, a ferramenta de
-            área abre com esse tamanho e a área sai com a imagem e a cor abaixo.
-          </p>
-          <div className="row hab-form-row">
-            <label className="field">
-              <span>Cor</span>
-              <input
-                type="color"
-                value={d.color ?? '#888888'}
-                onChange={(e) => onChange({ ...d, color: e.target.value })}
-                disabled={!d.color}
-              />
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={!d.color}
-                onChange={(e) => onChange({ ...d, color: e.target.checked ? null : '#f07c1a' })}
-              />
-              <span>Cor do personagem</span>
-            </label>
-          </div>
-        </>
-      )}
-
-      <fieldset className="hab-sprite">
-        <legend>{d.area_kind ? 'Imagem da área' : 'Imagem no alvo (opcional)'}</legend>
-        {d.sprite_url ? (
-          <div className="row">
-            <SpriteThumb url={d.sprite_url} frames={d.sprite_frames} />
-            <button type="button" className="small" onClick={() => onChange({ ...d, sprite_url: null })}>
-              Remover
-            </button>
-          </div>
-        ) : (
-          <p className="muted small-text">{d.area_kind ? 'Sem imagem: a área aparece só colorida.' : 'Sem área, a imagem toca uma vez no alvo e some.'}</p>
-        )}
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={uploading !== null} onChange={(e) => {
-          upload(e.target.files?.[0], 'sprite')
-          e.target.value = ''
-        }} />
-        {uploading === 'sprite' && <p className="muted small-text">Enviando…</p>}
-        {!d.area_kind && d.sprite_url && (
+          <label className="field">
+            <span>Resumo (aparece na lista)</span>
+            <input
+              value={d.resumo ?? ''}
+              maxLength={RESUMO_MAX}
+              onChange={(e) => onChange({ ...d, resumo: e.target.value })}
+              placeholder="Explosão de fogo que causa 6d6 em todos na área."
+            />
+          </label>
+          <label className="field">
+            <span>Descrição completa (opcional)</span>
+            <textarea
+              rows={6}
+              maxLength={DESCRICAO_MAX}
+              value={d.description ?? ''}
+              onChange={(e) => onChange({ ...d, description: e.target.value })}
+            />
+          </label>
           <div className="row hab-form-row">
             <label className="field grow">
-              <span>Aparece</span>
-              <select value={d.efeito_em} onChange={(e) => onChange({ ...d, efeito_em: e.target.value as EfeitoEm })}>
-                <option value="alvo">No alvo clicado</option>
-                <option value="voce">Em quem usa (sem clique)</option>
-              </select>
+              <span>Dados (opcional)</span>
+              <input
+                value={d.expression ?? ''}
+                maxLength={80}
+                onChange={(e) => onChange({ ...d, expression: e.target.value })}
+                placeholder="6d6"
+              />
             </label>
             <label className="field sit">
-              <span>Quadrados</span>
+              <span>Custo em PM</span>
               <input
-                type="number"
-                min={0.5}
-                max={40}
-                step={0.5}
-                value={Number.isNaN(d.efeito_tamanho) ? '' : d.efeito_tamanho}
-                onChange={(e) => onChange({ ...d, efeito_tamanho: e.target.valueAsNumber })}
+                inputMode="numeric"
+                value={pmText}
+                onChange={(e) => {
+                  setPmText(e.target.value)
+                  const n = e.target.value.trim() === '' ? 0 : Number(e.target.value)
+                  onChange({ ...d, mp_cost: Number.isFinite(n) ? n : NaN })
+                }}
               />
             </label>
           </div>
-        )}
-        {d.area_kind && (
-          <>
-            <div className="row hab-modes">
-              {SPRITE_MODES.map((m) => (
-                <label key={m} className="check">
-                  <input type="radio" name="sprite_mode" checked={d.sprite_mode === m} onChange={() => onChange({ ...d, sprite_mode: m })} />
-                  <span>{SPRITE_MODE_LABEL[m]}</span>
-                </label>
-              ))}
-            </div>
-            <p className="muted small-text">
-              Por quadrado: a imagem se repete em cada casa (como o fogo da Bola de Fogo). Geral: uma imagem só cobre a área inteira (como
-              Consagrar). Num cone, a imagem geral aponta para a direita e gira para a direção escolhida.
-            </p>
-          </>
-        )}
-        <label className="field sit">
-          <span>Quadros</span>
-          <input
-            inputMode="numeric"
-            value={framesText}
-            onChange={(e) => {
-              setFramesText(e.target.value)
-              const n = e.target.value.trim() === '' ? 1 : Number(e.target.value)
-              onChange({ ...d, sprite_frames: Number.isFinite(n) ? n : NaN })
-            }}
-          />
-        </label>
-        <p className="muted small-text">1 = imagem parada. Para animar, use uma faixa com os quadros lado a lado e diga quantos são.</p>
-      </fieldset>
-
-      <fieldset className="hab-sprite">
-        <legend>Projétil (opcional)</legend>
-        {d.projectile_url ? (
-          <div className="row">
-            <span className="hab-thumb" style={{ backgroundImage: `url("${d.projectile_url}")`, backgroundSize: '900% 100%' }} />
-            <button type="button" className="small" onClick={() => onChange({ ...d, projectile_url: null })}>
-              Remover
-            </button>
+          <div className="row hab-form-row">
+            <label className="field grow">
+              <span>Área de efeito</span>
+              <select value={d.area_kind ?? ''} onChange={(e) => setArea(e.target.value)}>
+                <option value="">Nenhuma</option>
+                {AREA_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {KIND_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {d.area_kind && (
+              <label className="field sit">
+                <span>{d.area_kind === 'esfera' ? 'Raio (m)' : d.area_kind === 'quadrado' ? 'Lado (m)' : 'Tamanho (m)'}</span>
+                <input inputMode="decimal" value={meters} onChange={(e) => setSize(e.target.value)} />
+              </label>
+            )}
           </div>
-        ) : (
-          <p className="muted small-text">Sem projétil: {d.area_kind ? 'a área' : 'a imagem'} aparece na hora.</p>
-        )}
-        <input type="file" accept="image/png,image/webp,image/gif" disabled={uploading !== null} onChange={(e) => {
-          upload(e.target.files?.[0], 'projetil')
-          e.target.value = ''
-        }} />
-        {uploading === 'projetil' && <p className="muted small-text">Enviando…</p>}
-        <p className="muted small-text">
-          Voa do token do personagem até {d.area_kind ? 'a área' : 'o alvo'}. Faixa de 9 quadros quadrados no padrão da Bola de Fogo: ↖ ↑ ↗ ← (vazio) → ↙ ↓ ↘.
-        </p>
-      </fieldset>
-      <InvocacaoEditor
-        invocacao={d.invocacao}
-        uploading={uploading}
-        onUpload={(f) => upload(f, 'ajudante')}
-        onChange={(invocacao) => onChange({ ...d, invocacao })}
-      />
-      <MelhoriasEditor melhorias={melhoriasDe(d)} onChange={(melhorias) => onChange({ ...d, melhorias })} />
-      <div className="row">
-        <button className="primary small" disabled={busy || uploading !== null}>
-          {busy ? 'Salvando…' : 'Salvar'}
-        </button>
-        <button type="button" className="small" onClick={onCancel}>
-          Cancelar
-        </button>
-      </div>
-    </form>
+          {d.area_kind && d.area_size && (
+            <>
+              <p className="muted small-text">
+                {formatMeters(d.area_size * SQUARE_M)} = {d.area_size} {d.area_size === 1 ? 'quadrado' : 'quadrados'}. Ao usar, a ferramenta de
+                área abre com esse tamanho e a área sai com a imagem e a cor abaixo.
+              </p>
+              <div className="row hab-form-row">
+                <label className="field">
+                  <span>Cor</span>
+                  <input
+                    type="color"
+                    value={d.color ?? '#888888'}
+                    onChange={(e) => onChange({ ...d, color: e.target.value })}
+                    disabled={!d.color}
+                  />
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!d.color}
+                    onChange={(e) => onChange({ ...d, color: e.target.checked ? null : '#f07c1a' })}
+                  />
+                  <span>Cor do personagem</span>
+                </label>
+              </div>
+            </>
+          )}
+
+          <fieldset className="hab-sprite">
+            <legend>{d.area_kind ? 'Imagem da área' : 'Imagem no alvo (opcional)'}</legend>
+            {d.sprite_url ? (
+              <div className="row">
+                <SpriteThumb url={d.sprite_url} frames={d.sprite_frames} />
+                <button type="button" className="small" onClick={() => onChange({ ...d, sprite_url: null })}>
+                  Remover
+                </button>
+              </div>
+            ) : (
+              <p className="muted small-text">{d.area_kind ? 'Sem imagem: a área aparece só colorida.' : 'Sem área, a imagem toca uma vez no alvo e some.'}</p>
+            )}
+            <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={uploading !== null} onChange={(e) => {
+              upload(e.target.files?.[0], 'sprite')
+              e.target.value = ''
+            }} />
+            {uploading === 'sprite' && <p className="muted small-text">Enviando…</p>}
+            {!d.area_kind && d.sprite_url && (
+              <div className="row hab-form-row">
+                <label className="field grow">
+                  <span>Aparece</span>
+                  <select value={d.efeito_em} onChange={(e) => onChange({ ...d, efeito_em: e.target.value as EfeitoEm })}>
+                    <option value="alvo">No alvo clicado</option>
+                    <option value="voce">Em quem usa (sem clique)</option>
+                  </select>
+                </label>
+                <label className="field sit">
+                  <span>Quadrados</span>
+                  <input
+                    type="number"
+                    min={0.5}
+                    max={40}
+                    step={0.5}
+                    value={Number.isNaN(d.efeito_tamanho) ? '' : d.efeito_tamanho}
+                    onChange={(e) => onChange({ ...d, efeito_tamanho: e.target.valueAsNumber })}
+                  />
+                </label>
+              </div>
+            )}
+            {d.area_kind && (
+              <>
+                <div className="row hab-modes">
+                  {SPRITE_MODES.map((m) => (
+                    <label key={m} className="check">
+                      <input type="radio" name="sprite_mode" checked={d.sprite_mode === m} onChange={() => onChange({ ...d, sprite_mode: m })} />
+                      <span>{SPRITE_MODE_LABEL[m]}</span>
+                    </label>
+                  ))}
+                </div>
+                <p className="muted small-text">
+                  Por quadrado: a imagem se repete em cada casa (como o fogo da Bola de Fogo). Geral: uma imagem só cobre a área inteira (como
+                  Consagrar). Num cone, a imagem geral aponta para a direita e gira para a direção escolhida.
+                </p>
+              </>
+            )}
+            <label className="field sit">
+              <span>Quadros</span>
+              <input
+                inputMode="numeric"
+                value={framesText}
+                onChange={(e) => {
+                  setFramesText(e.target.value)
+                  const n = e.target.value.trim() === '' ? 1 : Number(e.target.value)
+                  onChange({ ...d, sprite_frames: Number.isFinite(n) ? n : NaN })
+                }}
+              />
+            </label>
+            <p className="muted small-text">1 = imagem parada. Para animar, use uma faixa com os quadros lado a lado e diga quantos são.</p>
+          </fieldset>
+
+          <fieldset className="hab-sprite">
+            <legend>Projétil (opcional)</legend>
+            {d.projectile_url ? (
+              <div className="row">
+                <span className="hab-thumb" style={{ backgroundImage: `url("${d.projectile_url}")`, backgroundSize: '900% 100%' }} />
+                <button type="button" className="small" onClick={() => onChange({ ...d, projectile_url: null })}>
+                  Remover
+                </button>
+              </div>
+            ) : (
+              <p className="muted small-text">Sem projétil: {d.area_kind ? 'a área' : 'a imagem'} aparece na hora.</p>
+            )}
+            <input type="file" accept="image/png,image/webp,image/gif" disabled={uploading !== null} onChange={(e) => {
+              upload(e.target.files?.[0], 'projetil')
+              e.target.value = ''
+            }} />
+            {uploading === 'projetil' && <p className="muted small-text">Enviando…</p>}
+            <p className="muted small-text">
+              Voa do token do personagem até {d.area_kind ? 'a área' : 'o alvo'}. Faixa de 9 quadros quadrados no padrão da Bola de Fogo: ↖ ↑ ↗ ← (vazio) → ↙ ↓ ↘.
+            </p>
+          </fieldset>
+          <InvocacaoEditor
+            invocacao={d.invocacao}
+            uploading={uploading}
+            onUpload={(f) => upload(f, 'ajudante')}
+            onChange={(invocacao) => onChange({ ...d, invocacao })}
+          />
+          <MelhoriasEditor melhorias={melhoriasDe(d)} onChange={(melhorias) => onChange({ ...d, melhorias })} />
+        </div>
+        <footer className="hab-modal-pe">
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <button type="button" onClick={fechar}>
+            Cancelar
+          </button>
+          <button className="primary" disabled={busy || uploading !== null}>
+            {busy ? 'Salvando…' : 'Salvar'}
+          </button>
+        </footer>
+      </form>
+    </dialog>
   )
 }
 

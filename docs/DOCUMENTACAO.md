@@ -370,7 +370,8 @@ por isso combos e magias viraram uma coisa só. Não existem mais magias fixas n
 foram migradas para habilidades de um personagem (ver o fim do `0012`).
 
 - Aba **Habilidades** no painel lateral, para jogadores e mestre.
-- Uma habilidade tem **nome**, **descrição** (opcional, até 1000 caracteres), **dados com modificadores** (opcional, mesma
+- Uma habilidade tem **nome**, **resumo** (opcional, até 140 caracteres, o texto que aparece na lista),
+  **descrição** completa (opcional, até 1000 caracteres), **dados com modificadores** (opcional, mesma
   sintaxe do rolador, ex.: `6d6`), **custo em PM** (0 a 999) e, opcionalmente, uma **área de efeito** (forma e tamanho em
   metros, guardado em quadrados de 1,5 m). Pode ter também:
   - **Cor** da área (sem escolha, a cor do personagem).
@@ -411,7 +412,10 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   casas livres mais próximas do ponto, numerados como os NPCs (Esqueleto, Esqueleto - 2…). O dono e o mestre arrastam e
   tiram. Na aba Habilidades, a caixa **Ajudantes na cena** lista os do personagem, com ✕ e **Dispensar todos**. Eles não
   somem sozinhos quando a magia acaba, e os PV deles não são controlados pelo site.
-- Com 8 habilidades ou mais aparece uma busca por nome. A descrição mostra duas linhas; clicar nela abre o texto todo.
+- A **busca** (lupa) no topo da lista procura no nome e no resumo, sem ligar para acentos nem maiúsculas.
+- A lista mostra o **resumo**; "Ver descrição completa" abre o texto todo. Sem resumo, aparecem as duas primeiras linhas
+  da descrição.
+- **Nova habilidade** e **Editar** abrem um modal no meio da tela. Esc, ✕ e Cancelar fecham; se algo mudou, pede confirmação.
 - Com projétil e o personagem com token na cena, quem usa grava a área (com id gerado ali) e envia o projétil a todos
   na mesma cena pelo **Broadcast** do Supabase Realtime (canal `efeitos:<cena>`, evento `habilidade`). Todas as telas
   escondem a área até o projétil chegar, então ela aparece no mesmo instante em que ele some (0,25 s), sem esperar o
@@ -504,8 +508,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0016_remove_apresentacao.sql` | apaga as cenas de apresentação: tabelas `slides`/`slide_notes` e colunas `scenes.kind`/`current_slide_id` |
 | `0017_ajudantes_e_alvos.sql` | `tokens.dono_id` (ajudantes; `anon` cria, move e apaga só esses), tamanho 6, `habilidades.invocacao`/`efeito_em`/`efeito_tamanho`, imagem e projétil sem área, descrição até 1000 |
 | `0018_magias_tuk.sql` | dados: 33 magias do Tuk e as melhorias que faltavam na Bola de Fogo |
+| `0019_resumo.sql` | `habilidades.resumo` (texto da lista) e o resumo das 34 magias do Tuk |
 
-Para mudar o banco, **crie um arquivo novo** (`0019_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0020_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 

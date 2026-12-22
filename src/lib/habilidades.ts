@@ -19,11 +19,15 @@ export const SPRITE_MODE_LABEL: Record<SpriteMode, string> = {
 export type EfeitoEm = 'alvo' | 'voce'
 
 export const DESCRICAO_MAX = 1000
+/** O resumo cabe em duas ou três linhas da lista. */
+export const RESUMO_MAX = 140
 
 export type Habilidade = {
   id: string
   character_id: string
   name: string
+  /** Frase curta mostrada na lista (0019_resumo.sql). */
+  resumo: string | null
   description: string | null
   /** Dados com modificadores (sintaxe do rolador). Nulo = não rola nada. */
   expression: string | null
@@ -53,6 +57,7 @@ export type HabilidadeDraft = Omit<Habilidade, 'id' | 'character_id' | 'sort' | 
 
 export const EMPTY_HABILIDADE: HabilidadeDraft = {
   name: '',
+  resumo: null,
   description: null,
   expression: null,
   mp_cost: 0,
@@ -94,6 +99,7 @@ export type Impacto = { url: string; frames: number; /** Lado, em quadrados. */ 
 export function validarHabilidade(d: HabilidadeDraft): string | null {
   if (!d.name.trim()) return 'Dê um nome à habilidade.'
   if (d.name.trim().length > 60) return 'Nome muito longo (até 60 caracteres).'
+  if ((d.resumo ?? '').length > RESUMO_MAX) return `Resumo muito longo (até ${RESUMO_MAX} caracteres).`
   if ((d.description ?? '').length > DESCRICAO_MAX) return `Descrição muito longa (até ${DESCRICAO_MAX} caracteres).`
   if (d.expression) {
     if (d.expression.length > 80) return 'Expressão muito longa.'

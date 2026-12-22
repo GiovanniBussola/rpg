@@ -290,7 +290,15 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
 .hab-list { margin-bottom: 8px; }
 .hab-list code { font-size: 0.85rem; }
 .hab-actions { display: flex; gap: 4px; flex-shrink: 0; }
-.hab-form { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.hab-modal { width: min(720px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); overflow: hidden; }
+.hab-modal::backdrop { background: rgba(0, 0, 0, 0.65); }
+.hab-form { display: flex; flex-direction: column; max-height: calc(100dvh - 34px); }
+.hab-modal-topo, .hab-modal-pe { display: flex; align-items: center; gap: 8px; padding: 12px 16px; flex-shrink: 0; }
+.hab-modal-topo { justify-content: space-between; border-bottom: 1px solid var(--border); }
+.hab-modal-topo h2 { margin: 0; font-size: 1.05rem; }
+.hab-modal-corpo { padding: 14px 16px; overflow-y: auto; min-height: 0; }
+.hab-modal-pe { justify-content: flex-end; border-top: 1px solid var(--border); }
+.hab-modal-pe .error { flex: 1; margin: 0; }
 .hab-form-row { align-items: flex-end; flex-wrap: nowrap; }
 .hab-form .field.grow { flex: 1; }
 .hab-form textarea { font: inherit; font-size: 0.9rem; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; resize: vertical; }
@@ -310,11 +318,14 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
 .hab-texto { flex-basis: 100%; display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; }
 .hab-texto:empty { display: none; }
 .hab-mel-desc { display: block; color: var(--muted); font-size: 0.8rem; line-height: 1.35; }
-.hab-busca { width: 100%; margin-bottom: 8px; }
-.hab-desc { all: unset; color: var(--muted); cursor: pointer; line-height: 1.4; white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.hab-busca { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; padding: 6px 0 8px; background: var(--panel); color: var(--muted); }
+.hab-busca svg { position: absolute; left: 10px; pointer-events: none; }
+.hab-busca input { width: 100%; padding-left: 36px; }
+.hab-desc { color: var(--muted); line-height: 1.4; white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .hab-desc.aberta { display: block; }
-.hab-desc:hover { color: var(--text); }
-.hab-desc:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; border-radius: 2px; }
+.hab-ver { all: unset; align-self: flex-start; color: var(--muted); font-size: 0.8rem; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.hab-ver:hover { color: var(--text); }
+.hab-ver:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; border-radius: 2px; }
 .hab-ajudantes { margin-bottom: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; gap: 6px; }
 .hab-ajudantes .list { max-height: 180px; overflow: auto; }
 .hab-ajudantes p { margin: 0; }
