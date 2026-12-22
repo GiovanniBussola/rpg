@@ -72,7 +72,10 @@ input[type='number'] { width: 70px; }
 /* Mesa */
 .table { display: grid; grid-template-columns: 1fr 380px; height: 100vh; }
 .map-area { position: relative; min-width: 0; background: #0b0c0f; }
-.map-wrap { position: absolute; inset: 0; overflow: hidden; }
+.map-wrap { position: absolute; inset: 0; overflow: hidden; user-select: none; }
+.map-wrap canvas { touch-action: none; }
+.map-wrap.mao canvas { cursor: grab; }
+.map-wrap.mao canvas:active { cursor: grabbing; }
 .map-hint { position: absolute; left: 10px; bottom: 8px; font-size: 0.75rem; color: var(--muted); pointer-events: none; }
 .sidebar { display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--panel); min-height: 0; overflow-y: auto; }
 .sidebar-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--border); }
@@ -216,7 +219,8 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
   background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
 }
-.area-tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+.area-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+.area-tools.nav { grid-template-columns: repeat(2, 1fr); }
 .area-tools button {
   display: flex; align-items: center; justify-content: center; padding: 4px 0;
   background: var(--panel-2); color: var(--muted);

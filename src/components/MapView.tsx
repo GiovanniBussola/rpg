@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Arrow, Circle, Group, Image as KImage, Layer, Rect, Shape, Stage, Text, Transformer } from 'react-konva'
 import Konva from 'konva'
 import useImage from 'use-image'
@@ -9,7 +9,7 @@ import { AREA_FRAME_MS } from '../lib/sprites'
 import { SpellEffectNode } from './SpellEffectNode'
 import type { SpellEffect } from '../hooks/useSpellEffects'
 import { initials } from './Avatar'
-import { AreaToolbar, type AreaUnit } from './AreaToolbar'
+import { AreaToolbar, type AreaUnit, type NavMode } from './AreaToolbar'
 
 // Área usada quando a cena não tem imagem de mapa.
 const BLANK_W = 2100
@@ -21,9 +21,10 @@ type Props = {
   characters: Character[]
   isGm: boolean
   myCharacterId: string | null
-  selectedId: string | null
-  onSelect: (id: string | null) => void
-  onMove: (id: string, x: number, y: number) => void
+  selectedIds: string[]
+  onSelect: (ids: string[]) => void
+  /** Um ou vários tokens (seleção) soltos no lugar novo. */
+  onMove: (moves: TokenMove[]) => void
   areas: Area[]
   myColor: string
   /** Coloca a área. Com habilidade, a área sai com a imagem dela (e o projétil, se houver). */
@@ -45,6 +46,8 @@ type Props = {
 
 /** Abre a ferramenta de área com forma e tamanho; `n` muda a cada pedido. Com `hab`, a próxima área é da habilidade. */
 export type AreaRequest = { kind: AreaKind; size: number; n: number; hab: HabilidadeUse | null }
+
+export type TokenMove = { id: string; x: number; y: number }
 
 /** Imagem escolhida pelo mestre, já com posição e tamanho no mapa; o envio fica com quem chama. */
 export type NewImage = { file: File; x: number; y: number; width: number; height: number }
@@ -70,15 +73,19 @@ function imageSize(file: File): Promise<{ w: number; h: number }> {
 const DEFAULT_SIZES: Record<AreaKind, number> = { esfera: 4, cone: 6, linha: 20, quadrado: 2 }
 const TOOL_KEY = 'rpg.areaTool'
 
-type ToolPrefs = { sizes: Record<AreaKind, number>; unit: AreaUnit; color: string | null }
+type ToolPrefs = { sizes: Record<AreaKind, number>; unit: AreaUnit; color: string | null; nav: NavMode }
+
+/** A pessoa está digitando num campo: os atalhos do mapa não valem. */
+const typing = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
 
 function loadToolPrefs(): ToolPrefs {
   try {
     const raw = JSON.parse(localStorage.getItem(TOOL_KEY) ?? '{}')
     const color = typeof raw.color === 'string' && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : null
-    return { sizes: { ...DEFAULT_SIZES, ...(raw.sizes ?? {}) }, unit: raw.unit === 'q' ? 'q' : 'm', color }
+    return { sizes: { ...DEFAULT_SIZES, ...(raw.sizes ?? {}) }, unit: raw.unit === 'q' ? 'q' : 'm', color, nav: raw.nav === 'mao' ? 'mao' : 'ponteiro' }
   } catch {
-    return { sizes: DEFAULT_SIZES, unit: 'm', color: null }
+    return { sizes: DEFAULT_SIZES, unit: 'm', color: null, nav: 'ponteiro' }
   }
 }
 
@@ -88,7 +95,7 @@ export function MapView({
   characters,
   isGm,
   myCharacterId,
-  selectedId,
+  selectedIds,
   onSelect,
   onMove,
   areas,
@@ -117,8 +124,15 @@ export function MapView({
   const [tool, setTool] = useState<AreaKind | null>(null)
   // Habilidade sendo usada: a próxima área colocada é dela (cor, imagem e projétil). Vale para um clique só.
   const [hab, setHab] = useState<HabilidadeUse | null>(null)
-  const aiming = tool !== null
   const [prefs, setPrefs] = useState(loadToolPrefs)
+  // Tecla segurada: espaço = mãozinha, shift = ponteiro. Vale por cima da ferramenta escolhida.
+  const [held, setHeld] = useState<NavMode | null>(null)
+  const mode: NavMode | 'area' = held ?? (tool ? 'area' : prefs.nav)
+  const aiming = mode === 'area'
+  // Laço de seleção (pixels do mapa): existe enquanto o botão está apertado.
+  const [marquee, setMarquee] = useState<{ from: { x: number; y: number }; to: { x: number; y: number }; moved: boolean } | null>(null)
+  const overMap = useRef(false) // mouse sobre o mapa
+  const tokenNodes = useRef(new Map<string, Konva.Group>())
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
   const [anchor, setAnchor] = useState<Cell | null>(null) // casa de origem do cone/linha
   const [hoverArea, setHoverArea] = useState<string | null>(null)
@@ -128,6 +142,112 @@ export function MapView({
   useEffect(() => {
     localStorage.setItem(TOOL_KEY, JSON.stringify(prefs))
   }, [prefs])
+
+  // Espaço e shift segurados. O espaço só é capturado com o mouse sobre o mapa: fora dele, continua
+  // acionando botões e rolando a página.
+  useEffect(() => {
+    const onDown = (e: KeyboardEvent) => {
+      if (typing(e.target)) return
+      if (e.code === 'Space' && overMap.current) {
+        e.preventDefault()
+        setHeld('mao')
+      } else if (e.key === 'Shift') setHeld((h) => h ?? 'ponteiro')
+    }
+    const onUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        // Sem isto, soltar o espaço clicaria no último botão usado.
+        if (!typing(e.target) && overMap.current) e.preventDefault()
+        setHeld((h) => (h === 'mao' ? null : h))
+      } else if (e.key === 'Shift') setHeld((h) => (h === 'ponteiro' ? null : h))
+    }
+    const release = () => setHeld(null)
+    window.addEventListener('keydown', onDown)
+    window.addEventListener('keyup', onUp)
+    window.addEventListener('blur', release)
+    return () => {
+      window.removeEventListener('keydown', onDown)
+      window.removeEventListener('keyup', onUp)
+      window.removeEventListener('blur', release)
+    }
+  }, [])
+
+  const canMove = (t: Token) => isGm || (myCharacterId !== null && t.character_id === myCharacterId)
+
+  // Laço: segue o mouse até fora do mapa e seleciona ao vivo os tokens que ele toca.
+  useEffect(() => {
+    if (!marquee) return
+    const onPointerMove = (e: PointerEvent) => {
+      const r = wrapRef.current?.getBoundingClientRect()
+      if (!e.isPrimary || !r) return
+      const to = { x: (e.clientX - r.left - view.x) / view.scale, y: (e.clientY - r.top - view.y) / view.scale }
+      const { from } = marquee
+      // Um clique com tremor de poucos pixels não vira laço.
+      if (!marquee.moved && Math.hypot(to.x - from.x, to.y - from.y) * view.scale < 4) return
+      setMarquee({ from, to, moved: true })
+      const ids = tokens
+        .filter((t) => {
+          const d = Math.max(4, scene.grid_size) * t.size
+          return (
+            canMove(t) &&
+            t.x < Math.max(from.x, to.x) &&
+            t.x + d > Math.min(from.x, to.x) &&
+            t.y < Math.max(from.y, to.y) &&
+            t.y + d > Math.min(from.y, to.y)
+          )
+        })
+        .map((t) => t.id)
+      if (ids.join() !== selectedIds.join()) onSelect(ids)
+    }
+    const onEnd = (e: PointerEvent) => {
+      if (e.isPrimary) setMarquee(null)
+    }
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onEnd)
+    window.addEventListener('pointercancel', onEnd)
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onEnd)
+      window.removeEventListener('pointercancel', onEnd)
+    }
+  })
+
+  /** Começa o laço quando o ponteiro aperta o fundo (ou uma área, que cobre o fundo). */
+  function onStagePointerDown(e: Konva.KonvaEventObject<PointerEvent>) {
+    if (mode !== 'ponteiro' || !e.evt.isPrimary || e.evt.button !== 0) return
+    const stage = e.target.getStage()
+    if (e.target !== stage && !e.target.findAncestor('.area', true)) return
+    const p = stage?.getRelativePointerPosition()
+    if (!p) return
+    onSelect([])
+    setSelectedImageId(null)
+    setMarquee({ from: { x: p.x, y: p.y }, to: { x: p.x, y: p.y }, moved: false })
+  }
+
+  const snap = (x: number, y: number) => ({
+    x: offX + Math.round((x - offX) / cell) * cell,
+    y: offY + Math.round((y - offY) / cell) * cell,
+  })
+
+  /** Os outros tokens que andam junto com o arrastado (só se ele faz parte da seleção). */
+  const companions = (lead: Token) =>
+    selectedIds.includes(lead.id) ? tokens.filter((t) => t.id !== lead.id && selectedIds.includes(t.id) && canMove(t)) : []
+
+  function dragTokens(lead: Token, x: number, y: number, color: string) {
+    for (const t of companions(lead)) tokenNodes.current.get(t.id)?.position({ x: t.x + x - lead.x, y: t.y + y - lead.y })
+    setDrag({ from: { x: lead.x, y: lead.y }, to: snap(x, y), d: cell * lead.size, color })
+  }
+
+  /** Solta: o arrastado encaixa no grid e os outros andam a mesma distância, mantendo a formação. */
+  function dropTokens(lead: Token, x: number, y: number) {
+    setDrag(null)
+    const to = snap(x, y)
+    const moves: TokenMove[] = [
+      { id: lead.id, ...to },
+      ...companions(lead).map((t) => ({ id: t.id, ...snap(t.x + to.x - lead.x, t.y + to.y - lead.y) })),
+    ]
+    for (const m of moves) tokenNodes.current.get(m.id)?.position({ x: m.x, y: m.y })
+    onMove(moves)
+  }
 
   // Imagens livres: seleção local do mestre (para mover, redimensionar e apagar).
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null)
@@ -159,8 +279,6 @@ export function MapView({
   // Mestre: Delete apaga a imagem selecionada; Ctrl+V cola uma imagem no centro da tela.
   useEffect(() => {
     if (!isGm) return
-    const typing = (t: EventTarget | null) =>
-      t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
     const onKey = (e: KeyboardEvent) => {
       if (!selectedImageId || typing(e.target)) return
       if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -268,7 +386,7 @@ export function MapView({
   let originOnly: Cell | null = null
   // Cor da área: a da habilidade em uso ou a escolhida na barra.
   const placeColor = hab ? hab.color : areaColor
-  if (tool && pointer) {
+  if (tool && aiming && pointer) {
     const size = prefs.sizes[tool]
     const g = toGrid(pointer)
     if (tool === 'esfera') {
@@ -293,7 +411,7 @@ export function MapView({
   }
 
   function handleMapClick(e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) {
-    if (!tool) return
+    if (!tool || !aiming) return
     if ('button' in e.evt && e.evt.button !== 0) return
     const stage = e.target.getStage()
     const p = stage?.getRelativePointerPosition()
@@ -316,7 +434,13 @@ export function MapView({
   return (
     <div
       ref={wrapRef}
-      className="map-wrap"
+      className={`map-wrap ${mode}`}
+      onPointerEnter={() => {
+        overMap.current = true
+      }}
+      onPointerLeave={() => {
+        overMap.current = false
+      }}
       onDragOver={(e) => {
         if (isGm && e.dataTransfer.types.includes('Files')) e.preventDefault()
       }}
@@ -336,15 +460,10 @@ export function MapView({
           y={view.y}
           scaleX={view.scale}
           scaleY={view.scale}
-          draggable
+          draggable={mode !== 'ponteiro'}
           onWheel={onWheel}
           onDragEnd={onStageDragEnd}
-          onMouseDown={(e) => {
-            if (e.target === e.target.getStage() && !aiming) {
-              onSelect(null)
-              setSelectedImageId(null)
-            }
-          }}
+          onPointerDown={onStagePointerDown}
           onMouseMove={(e) => {
             if (!aiming) return
             const p = e.target.getStage()?.getRelativePointerPosition()
@@ -386,7 +505,7 @@ export function MapView({
             )}
           </Layer>
           {/* Imagens livres: abaixo das áreas e dos tokens; só o mestre clica nelas. */}
-          <Layer listening={isGm && !aiming}>
+          <Layer listening={isGm && mode === 'ponteiro' && held === null}>
             {images.map((im) => (
               <ImageNode
                 key={im.id}
@@ -395,7 +514,7 @@ export function MapView({
                 selected={im.id === selectedImage?.id}
                 onSelect={() => {
                   setSelectedImageId(im.id)
-                  onSelect(null)
+                  onSelect([])
                 }}
                 onChange={(patch) => onUpdateImage(im.id, patch)}
               />
@@ -419,7 +538,7 @@ export function MapView({
               />
             ))}
           </Layer>
-          <Layer listening={!tool}>
+          <Layer listening={mode === 'ponteiro'}>
             {tokens.map((t) => {
               const character = t.character_id ? (charById.get(t.character_id) ?? null) : null
               return (
@@ -428,26 +547,36 @@ export function MapView({
                   token={t}
                   character={character}
                   cell={cell}
-                  offX={offX}
-                  offY={offY}
-                  draggable={isGm || (myCharacterId !== null && t.character_id === myCharacterId)}
-                  selected={t.id === selectedId}
-                  onSelect={(id) => {
+                  nodes={tokenNodes}
+                  draggable={canMove(t)}
+                  selected={selectedIds.includes(t.id)}
+                  onPress={() => {
                     setSelectedImageId(null)
-                    onSelect(id)
+                    // Apertar um token já selecionado mantém o grupo, para poder arrastar todos.
+                    if (!selectedIds.includes(t.id)) onSelect([t.id])
                   }}
-                  onMove={(id, x, y) => {
-                    setDrag(null)
-                    onMove(id, x, y)
+                  onClick={() => {
+                    setSelectedImageId(null)
+                    onSelect([t.id])
                   }}
-                  onDragging={(from, to) =>
-                    setDrag({ from, to, d: cell * t.size, color: character?.color ?? t.color })
-                  }
+                  onDrop={(x, y) => dropTokens(t, x, y)}
+                  onDragging={(x, y) => dragTokens(t, x, y, character?.color ?? t.color)}
                 />
               )
             })}
           </Layer>
           <Layer listening={false}>
+            {marquee?.moved && (
+              <Rect
+                x={Math.min(marquee.from.x, marquee.to.x)}
+                y={Math.min(marquee.from.y, marquee.to.y)}
+                width={Math.abs(marquee.to.x - marquee.from.x)}
+                height={Math.abs(marquee.to.y - marquee.from.y)}
+                fill="rgba(255, 210, 63, 0.15)"
+                stroke="#ffd23f"
+                strokeWidth={1.5 / view.scale}
+              />
+            )}
             {drag && <MoveRuler {...drag} cell={cell} scale={view.scale} />}
             {originOnly && (
               <Rect
@@ -498,6 +627,11 @@ export function MapView({
       <AreaToolbar
         tool={tool}
         onTool={chooseTool}
+        mode={mode}
+        onNav={(nav) => {
+          chooseTool(null)
+          setPrefs((p) => ({ ...p, nav }))
+        }}
         size={tool ? prefs.sizes[tool] : 1}
         onSize={(n) => tool && setPrefs((p) => ({ ...p, sizes: { ...p.sizes, [tool]: n } }))}
         unit={prefs.unit}
@@ -534,7 +668,7 @@ export function MapView({
         }
       />
       <div className="map-hint">
-        {tool
+        {tool && aiming
           ? `${hab ? `${hab.name}: ` : ''}${
               anchor
                 ? 'Clique para escolher a direção e colocar · Esc ou botão direito: escolher outra casa'
@@ -544,7 +678,9 @@ export function MapView({
             }`
           : selectedImage
             ? 'Imagem: arraste para mover, puxe os cantos para redimensionar · Delete: tirar · Esc: soltar'
-            : 'Roda do mouse: zoom · Arraste o fundo: mover o mapa'}
+            : mode === 'mao'
+              ? 'Mãozinha: arraste para mover o mapa · Segure Shift: selecionar tokens · Roda do mouse: zoom'
+              : 'Ponteiro: arraste no fundo para selecionar tokens · Segure Espaço: mover o mapa · Roda do mouse: zoom'}
       </div>
     </div>
   )
@@ -627,16 +763,19 @@ type TokenProps = {
   token: Token
   character: Character | null
   cell: number
-  offX: number
-  offY: number
+  /** Registro dos nós no mapa, para mover a seleção inteira durante o arraste. */
+  nodes: RefObject<Map<string, Konva.Group>>
   draggable: boolean
   selected: boolean
-  onSelect: (id: string) => void
-  onMove: (id: string, x: number, y: number) => void
-  onDragging: (from: { x: number; y: number }, to: { x: number; y: number }) => void
+  /** Botão apertado no token (antes de saber se é clique ou arraste). */
+  onPress: () => void
+  /** Clique sem arrastar. */
+  onClick: () => void
+  onDrop: (x: number, y: number) => void
+  onDragging: (x: number, y: number) => void
 }
 
-function TokenNode({ token, character, cell, offX, offY, draggable, selected, onSelect, onMove, onDragging }: TokenProps) {
+function TokenNode({ token, character, cell, nodes, draggable, selected, onPress, onClick, onDrop, onDragging }: TokenProps) {
   const url = token.image_url ?? character?.image_url ?? ''
   const [img] = useImage(url, 'anonymous')
   const d = cell * token.size
@@ -647,6 +786,15 @@ function TokenNode({ token, character, cell, offX, offY, draggable, selected, on
   // Posição controlada aqui (e não pela prop x/y) para animar quando o token muda de lugar em outra tela.
   const groupRef = useRef<Konva.Group>(null)
   const placed = useRef(false)
+  useLayoutEffect(() => {
+    const node = groupRef.current
+    if (!node) return
+    const map = nodes.current
+    map.set(token.id, node)
+    return () => {
+      map.delete(token.id)
+    }
+  }, [nodes, token.id])
   useLayoutEffect(() => {
     const node = groupRef.current
     if (!node) return
@@ -672,19 +820,25 @@ function TokenNode({ token, character, cell, offX, offY, draggable, selected, on
     const mid = { x: from.x + Math.sign(dx) * diag * cell, y: from.y + Math.sign(dy) * diag * cell }
     const leg1 = (2 * diag) / steps
     let tween: Konva.Tween | null = null
+    // Terminada a animação, não há o que desfazer: senão o próximo movimento partiria daqui, e não de onde o token está.
+    const finish = () => {
+      tween?.destroy()
+      tween = null
+    }
     const second = () => {
-      tween = new Konva.Tween({ node, ...to, duration: total * (1 - leg1), easing: Konva.Easings.EaseOut })
+      tween = new Konva.Tween({ node, ...to, duration: total * (1 - leg1), easing: Konva.Easings.EaseOut, onFinish: finish })
       tween.play()
     }
     if (diag > 0 && (mid.x !== to.x || mid.y !== to.y)) {
       tween = new Konva.Tween({ node, ...mid, duration: total * leg1, easing: Konva.Easings.EaseIn, onFinish: second })
       tween.play()
     } else {
-      tween = new Konva.Tween({ node, ...to, duration: total, easing: Konva.Easings.EaseInOut })
+      tween = new Konva.Tween({ node, ...to, duration: total, easing: Konva.Easings.EaseInOut, onFinish: finish })
       tween.play()
     }
     return () => {
-      tween?.destroy()
+      if (!tween) return
+      tween.destroy()
       node.position(to)
     }
   }, [token.x, token.y, cell])
@@ -703,8 +857,11 @@ function TokenNode({ token, character, cell, offX, offY, draggable, selected, on
     <Group
       ref={groupRef}
       draggable={draggable}
-      onMouseDown={() => onSelect(token.id)}
-      onTap={() => onSelect(token.id)}
+      onMouseDown={onPress}
+      onClick={(e) => {
+        if (e.evt.button === 0) onClick()
+      }}
+      onTap={onClick}
       onMouseEnter={(e) => {
         const c = e.target.getStage()?.container()
         if (c && draggable) c.style.cursor = 'grab'
@@ -713,19 +870,8 @@ function TokenNode({ token, character, cell, offX, offY, draggable, selected, on
         const c = e.target.getStage()?.container()
         if (c) c.style.cursor = ''
       }}
-      onDragMove={(e) => {
-        const node = e.target
-        const nx = offX + Math.round((node.x() - offX) / cell) * cell
-        const ny = offY + Math.round((node.y() - offY) / cell) * cell
-        onDragging({ x: token.x, y: token.y }, { x: nx, y: ny })
-      }}
-      onDragEnd={(e) => {
-        const node = e.target
-        const nx = offX + Math.round((node.x() - offX) / cell) * cell
-        const ny = offY + Math.round((node.y() - offY) / cell) * cell
-        node.position({ x: nx, y: ny })
-        onMove(token.id, nx, ny)
-      }}
+      onDragMove={(e) => onDragging(e.target.x(), e.target.y())}
+      onDragEnd={(e) => onDrop(e.target.x(), e.target.y())}
     >
       {img && fit ? (
         // Imagem desenhada como está, sem borda nem recorte (as artes já trazem a própria moldura).
@@ -833,7 +979,7 @@ function AreaNode({ shape, color, cell, offX, offY, scale, label, dashed, sprite
   const right = cells.reduce((m, [c]) => Math.max(m, c), -Infinity)
 
   return (
-    <Group visible={!hidden}>
+    <Group name="area" visible={!hidden}>
       <Shape
         fill={color}
         opacity={spriteImg ? (sheet?.mode === 'geral' ? 0.1 : 0.15) : dashed ? 0.3 : 0.35}

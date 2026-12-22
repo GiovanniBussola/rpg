@@ -3,7 +3,7 @@ import { supabase, uploadImage } from '../lib/supabase'
 import type { Area, AreaKind, Character, Me, Npc, Roll, Scene, SceneImage, Session, Token } from '../lib/types'
 import type { AreaShape } from '../lib/areas'
 import { useTable } from '../hooks/useTable'
-import { MapView, type AreaRequest, type NewImage } from './MapView'
+import { MapView, type AreaRequest, type NewImage, type TokenMove } from './MapView'
 import { DicePanel } from './DicePanel'
 import { CharactersTab, NpcsTab, SceneTab, SessionsTab } from './GmPanel'
 import { DiceOverlay } from './DiceOverlay'
@@ -58,7 +58,7 @@ export function Table({ me, onLeave }: Props) {
   function editScene(id: string) {
     setGmSceneId(id)
     localStorage.setItem(GM_SCENE_KEY, id)
-    setSelectedTokenId(null)
+    setSelectedTokenIds([])
   }
   const baseScene = (isGm && scenes.rows.find((s) => s.id === gmSceneId)) || activeScene
 
@@ -67,7 +67,7 @@ export function Table({ me, onLeave }: Props) {
   const images = useTable<SceneImage>('scene_images', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
 
   const [tab, setTab] = useState<Tab>('mesa')
-  const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null)
+  const [selectedTokenIds, setSelectedTokenIds] = useState<string[]>([])
 
   // Ajustes de grid aparecem na hora para o mestre e são gravados com um pequeno atraso.
   const [gridDraft, setGridDraft] = useState<{ sceneId: string; patch: Partial<Scene> } | null>(null)
@@ -90,11 +90,21 @@ export function Table({ me, onLeave }: Props) {
     pending.current = p
   }
 
-  async function moveToken(id: string, x: number, y: number) {
-    tokens.setRows((rs) => rs.map((t) => (t.id === id ? { ...t, x, y } : t)))
-    const { error } = await supabase.from('tokens').update({ x, y }).eq('id', id)
+  async function moveTokens(moves: TokenMove[]) {
+    const to = new Map(moves.map(({ id, x, y }) => [id, { x, y }]))
+    tokens.setRows((rs) => rs.map((t) => ({ ...t, ...to.get(t.id) })))
+    let error: { message: string } | null | undefined
+    if (isGm && baseScene && moves.length > 1) {
+      // Num comando só: todos mudam juntos, e nenhuma tela relê a mesa com o grupo pela metade.
+      const rows = moves.map((m) => ({ ...m, scene_id: baseScene.id }))
+      error = (await supabase.from('tokens').upsert(rows)).error
+    } else {
+      // O jogador só pode alterar (não inserir), então o upsert não serve para ele.
+      const results = await Promise.all(moves.map(({ id, x, y }) => supabase.from('tokens').update({ x, y }).eq('id', id)))
+      error = results.find((r) => r.error)?.error
+    }
     if (error) {
-      alert(`Não foi possível mover o token: ${error.message}`)
+      alert(`Não foi possível mover: ${error.message}`)
       tokens.reload()
     }
   }
@@ -245,9 +255,9 @@ export function Table({ me, onLeave }: Props) {
             characters={characters.rows}
             isGm={isGm}
             myCharacterId={myCharacterId}
-            selectedId={selectedTokenId}
-            onSelect={setSelectedTokenId}
-            onMove={moveToken}
+            selectedIds={selectedTokenIds}
+            onSelect={setSelectedTokenIds}
+            onMove={moveTokens}
             areas={areas.rows}
             myColor={myColor}
             onPlaceArea={placeArea}
@@ -345,8 +355,8 @@ export function Table({ me, onLeave }: Props) {
             onDeleteImage={deleteImage}
             characters={characters.rows}
             npcs={npcs.rows}
-            selectedId={selectedTokenId}
-            onSelect={setSelectedTokenId}
+            selectedIds={selectedTokenIds}
+            onSelect={(id) => setSelectedTokenIds([id])}
             onGridChange={updateGrid}
           />
         )}

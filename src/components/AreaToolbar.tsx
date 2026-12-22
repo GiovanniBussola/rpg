@@ -4,9 +4,15 @@ import type { AreaKind } from '../lib/types'
 
 export type AreaUnit = 'm' | 'q'
 
+/** Sem área: a mãozinha move o mapa, o ponteiro seleciona e arrasta tokens. */
+export type NavMode = 'mao' | 'ponteiro'
+
 type Props = {
   tool: AreaKind | null
   onTool: (tool: AreaKind | null) => void
+  /** O que vale agora, contando a tecla segurada (espaço ou shift). */
+  mode: NavMode | 'area'
+  onNav: (nav: NavMode) => void
   size: number // em quadrados
   onSize: (squares: number) => void
   unit: AreaUnit
@@ -35,10 +41,17 @@ const HELP: Record<AreaKind, string> = {
   quadrado: 'Clique para colocar.',
 }
 
-function Icon({ kind }: { kind: AreaKind | 'mover' }) {
+function Icon({ kind }: { kind: AreaKind | NavMode }) {
   const common = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }
   switch (kind) {
-    case 'mover':
+    case 'mao':
+      return (
+        <svg {...common} strokeLinecap="round" strokeLinejoin="round">
+          <path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8" />
+          <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
+        </svg>
+      )
+    case 'ponteiro':
       return (
         <svg {...common}>
           <path d="M5 3l6 16 2.2-6.8L20 10z" fill="currentColor" stroke="none" />
@@ -76,6 +89,8 @@ function Icon({ kind }: { kind: AreaKind | 'mover' }) {
 export function AreaToolbar({
   tool,
   onTool,
+  mode,
+  onNav,
   size,
   onSize,
   unit,
@@ -108,12 +123,17 @@ export function AreaToolbar({
 
   return (
     <div className="area-toolbar" onMouseDown={(e) => e.stopPropagation()}>
-      <div className="area-tools">
-        <button className={tool === null ? 'active' : ''} title="Mover (sem área)" onClick={() => onTool(null)}>
-          <Icon kind="mover" />
+      <div className="area-tools nav">
+        <button className={mode === 'mao' ? 'active' : ''} title="Mãozinha: mover o mapa (segure Espaço)" onClick={() => onNav('mao')}>
+          <Icon kind="mao" />
         </button>
+        <button className={mode === 'ponteiro' ? 'active' : ''} title="Ponteiro: selecionar e mover tokens (segure Shift)" onClick={() => onNav('ponteiro')}>
+          <Icon kind="ponteiro" />
+        </button>
+      </div>
+      <div className="area-tools">
         {TOOLS.map((k) => (
-          <button key={k} className={tool === k ? 'active' : ''} title={KIND_LABEL[k]} onClick={() => onTool(tool === k ? null : k)}>
+          <button key={k} className={mode === 'area' && tool === k ? 'active' : ''} title={KIND_LABEL[k]} onClick={() => onTool(tool === k ? null : k)}>
             <Icon kind={k} />
           </button>
         ))}

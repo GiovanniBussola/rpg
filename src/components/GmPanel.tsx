@@ -228,12 +228,12 @@ type SceneTabProps = {
   onDeleteImage: (id: string) => void
   characters: Character[]
   npcs: Npc[]
-  selectedId: string | null
-  onSelect: (id: string | null) => void
+  selectedIds: string[]
+  onSelect: (id: string) => void
   onGridChange: (patch: Partial<Scene>) => void
 }
 
-export function SceneTab({ scene, tokens, images, onDeleteImage, characters, npcs, selectedId, onSelect, onGridChange }: SceneTabProps) {
+export function SceneTab({ scene, tokens, images, onDeleteImage, characters, npcs, selectedIds, onSelect, onGridChange }: SceneTabProps) {
   if (!scene) return <p className="panel muted">Abra uma cena na aba Sessões.</p>
   return (
     <div className="gm">
@@ -247,7 +247,7 @@ export function SceneTab({ scene, tokens, images, onDeleteImage, characters, npc
           </button>
         )}
       </div>
-      <TokensSection scene={scene} tokens={tokens} characters={characters} npcs={npcs} selectedId={selectedId} onSelect={onSelect} />
+      <TokensSection scene={scene} tokens={tokens} characters={characters} npcs={npcs} selectedIds={selectedIds} onSelect={onSelect} />
       <ImagesSection images={images} onDelete={onDeleteImage} />
       <GridSection scene={scene} onChange={onGridChange} />
     </div>
@@ -351,10 +351,10 @@ function TokensSection(props: {
   tokens: Token[]
   characters: Character[]
   npcs: Npc[]
-  selectedId: string | null
-  onSelect: (id: string | null) => void
+  selectedIds: string[]
+  onSelect: (id: string) => void
 }) {
-  const { scene, tokens, characters, npcs, selectedId, onSelect } = props
+  const { scene, tokens, characters, npcs, selectedIds, onSelect } = props
   const [npcId, setNpcId] = useState('')
   const [qty, setQty] = useState(1)
   const charById = new Map(characters.map((c) => [c.id, c]))
@@ -442,7 +442,7 @@ function TokensSection(props: {
         {tokens.map((t) => {
           const c = t.character_id ? charById.get(t.character_id) : null
           return (
-            <li key={t.id} className={t.id === selectedId ? 'active' : ''} onClick={() => onSelect(t.id)}>
+            <li key={t.id} className={selectedIds.includes(t.id) ? 'active' : ''} onClick={() => onSelect(t.id)}>
               <span className="dot" style={{ background: c?.color ?? t.color }} />
               <span className="grow">{c?.name ?? t.label}</span>
               <SizeSelect value={t.size} onChange={(size) => run(supabase.from('tokens').update({ size }).eq('id', t.id))} />

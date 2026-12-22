@@ -175,8 +175,14 @@ Arquivo: `src/components/MapView.tsx`.
 - A imagem da cena é desenhada no tamanho original; as coordenadas de tudo são em **pixels da imagem**.
 - Cena sem imagem usa uma área cinza de 2100 × 1400.
 - Ao abrir uma cena, o mapa é enquadrado inteiro na tela.
-- Roda do mouse dá zoom (de 5% a 800%) em torno do cursor; arrastar o fundo move o mapa.
+- Roda do mouse dá zoom (de 5% a 800%) em torno do cursor.
   Zoom e posição são de cada pessoa e não são sincronizados.
+- **Mãozinha e ponteiro** (barra à esquerda do mapa, salvo no navegador; o padrão é o ponteiro):
+  - **Mãozinha**: arrastar em qualquer lugar move o mapa, mesmo em cima de um token ou imagem.
+  - **Ponteiro**: arrasta tokens (e, para o mestre, imagens livres); arrastar no fundo abre o laço de seleção.
+  - Segurar **Espaço** vale como mãozinha e segurar **Shift** vale como ponteiro, qualquer que seja a ferramenta
+    escolhida (inclusive a de área); ao soltar, volta a anterior. Não vale enquanto se digita num campo, e o espaço
+    só é capturado com o mouse sobre o mapa.
 
 **Grid** (configurado por cena)
 - `grid_size`: tamanho da célula em pixels da imagem (10 a 300, passo 0,5).
@@ -195,7 +201,13 @@ Arquivo: `src/components/MapView.tsx`.
 - Quem pode arrastar: o mestre arrasta todos; o jogador só o token do próprio personagem.
 - Visual: com imagem, a imagem é desenhada **inteira, sem borda nem recorte**, mantendo a proporção
   (as artes já têm moldura). Sem imagem, um círculo na cor com as iniciais. O nome aparece abaixo.
-- Token selecionado pelo mestre ganha um contorno amarelo tracejado.
+- Token selecionado ganha um contorno amarelo tracejado (só na tela de quem selecionou).
+- **Seleção de vários:** com o ponteiro, arrastar a partir do fundo (ou de uma área de efeito) desenha um retângulo que
+  seleciona todos os tokens que ele toca. Só tokens (nunca imagens nem áreas) e só os que a pessoa pode mover. Para
+  começar o laço em cima de uma imagem livre, segure Shift. Clicar no fundo limpa a seleção; clicar num token seleciona só ele.
+- **Arraste em grupo:** arrastar um token selecionado leva todos os selecionados, mantendo a formação: o arrastado encaixa no
+  grid e os outros andam a mesma distância (e encaixam também). A régua mostra a distância do token arrastado. O mestre
+  grava o grupo num comando só (upsert), para as outras telas receberem todos juntos.
 - **Régua de movimento:** enquanto o token é arrastado, uma seta na cor do token vai da casa de origem até a
   casa onde ele vai encaixar, com a distância em quadrados e metros. Segue a regra da linha de área: o caminho
   é desenhado só reto ou a 45° (diagonal primeiro, depois reto) e cada passo na diagonal custa o dobro
@@ -314,7 +326,7 @@ Interpretações escolhidas onde o livro não é explícito:
 - Barreiras e linha de efeito **não** são verificadas: o sistema mostra o modelo, o mestre decide.
 
 **Uso**
-- A barra fica no canto superior esquerdo do mapa: seta (sem área), esfera, cone, linha e quadrado.
+- A barra fica no canto superior esquerdo do mapa: mãozinha e ponteiro (ver 3.3), esfera, cone, linha e quadrado.
 - Tamanho em **metros** ou **quadrados** (botões − e + mudam 1 quadrado). Metros são arredondados para o
   múltiplo de 1,5 m mais próximo, com "≈" quando não é exato. Tamanho e unidade ficam salvos no navegador
   (`rpg.areaTool`). Limite: 1 a 100 quadrados.
@@ -517,7 +529,7 @@ src/
     Home.tsx ............. escolha de personagem e login do mestre
     Table.tsx ............ tela da mesa: estado geral, abas, cena ativa x em edição, gravação do grid
     MapView.tsx .......... mapa, grid, imagens livres, tokens, áreas, zoom e pan (react-konva)
-    AreaToolbar.tsx ...... barra de ferramentas de áreas (forma, tamanho, unidade)
+    AreaToolbar.tsx ...... barra de ferramentas: mãozinha/ponteiro e áreas (forma, tamanho, unidade)
     HabilidadesPanel.tsx . aba Habilidades: lista, formulário (com envio das imagens) e Usar
     SpellEffectNode.tsx .. animação do projétil
     DicePanel.tsx ........ modos teste/comum, campo de rolagem, botões rápidos, histórico Minhas/Todos
@@ -550,7 +562,7 @@ e desfaz relendo o banco se der erro.
 | `rpg.diceAnim` | animação 3D ligada/desligada |
 | `rpg.diceMode` | modo da seção Dados: teste de perícia/atributo ou rolagem comum |
 | `rpg.volume` | volume da música neste navegador (0 a 1) |
-| `rpg.areaTool` | tamanho de cada forma de área, unidade (metros/quadrados) e cor escolhida |
+| `rpg.areaTool` | tamanho de cada forma de área, unidade (metros/quadrados), cor escolhida e mãozinha/ponteiro |
 
 ## 6. Configuração e ambiente
 
