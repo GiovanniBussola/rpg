@@ -32,7 +32,7 @@ export function NpcVitalsPanel({ tokens, vitals, selectedIds, onSelect, onUpdate
   }
 
   return (
-    <aside className={`npc-box ${open ? '' : 'fechada'}`} aria-label="PV e PM dos NPCs">
+    <section className={`npc-box ${open ? '' : 'fechada'}`} aria-label="PV e PM dos NPCs">
       <button className="section-head" onClick={toggle} aria-expanded={open} title={open ? 'Recolher' : 'Mostrar PV e PM dos NPCs'}>
         <span className="chevron">{open ? '◂' : '▸'}</span>
         <h3>NPCs ({npcs.length})</h3>
@@ -73,6 +73,6 @@ export function NpcVitalsPanel({ tokens, vitals, selectedIds, onSelect, onUpdate
           ))}
         </div>
       )}
-    </aside>
+    </section>
   )
 }

@@ -18,6 +18,7 @@ O foco é rolar dados à vista de todos e mover tokens num mapa com grid.
 | Áreas de efeito | Esfera, cone, linha e quadrado no grid, seguindo os modelos do livro |
 | Sessões | Grupos de cenas preparadas com antecedência |
 | NPCs | Biblioteca de NPCs reutilizáveis (nome, tamanho, foto, cor, PV e PM) e box do mestre com o PV/PM de cada um na cena |
+| Turnos | Box com a ordem dos turnos, de quem é a vez e em qual turno a mesa está |
 | Personagens | Os personagens dos jogadores (nome, cor, foto), a ficha mínima (PV/PM máximos e testes) e o PV/PM atuais |
 | Habilidades | Magias, combos e poderes de cada personagem: dados, custo em PM, área de efeito com imagem e projétil |
 
@@ -78,6 +79,7 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 | sessions | não | não | não | não |
 | npcs | não | não | não | não |
 | npc_vitals | não | não | não | não |
+| turnos | tudo | não | não (a iniciativa dele entra por um gatilho em `rolls`) | não |
 | função `set_active_scene` | não executa | | | |
 | função `server_now` | executa (relógio do servidor, para a música) | | | |
 | storage `musicas` | leitura pública por URL | não | não | não |
@@ -301,6 +303,23 @@ Aba **NPCs** (`NpcsTab`). Tabela `npcs`.
   leem essa tabela inteira.
 - Clicar no nome seleciona o token no mapa. A seta recolhe a box (salvo no navegador, `rpg.npcBox`).
 
+### 3.5.1 Turnos e iniciativa
+
+Box **Turnos** à esquerda do mapa, para todos (`src/components/TurnosPanel.tsx`, `src/lib/turnos.ts`, tabela `turnos`, uma linha por cena).
+- A lista tem sempre os personagens com token na cena e o **Mestre**, que joga por todos os NPCs. Quem entra na cena depois vai
+  para o fim; quem sai some da lista e, se voltar, retoma o lugar. Ajudantes conjurados não têm turno próprio.
+- **Iniciativa** (só o mestre): apaga a ordem e passa a esperar as rolagens. A **primeira** rolagem de iniciativa de cada um entra
+  na lista, do maior para o menor; no empate, quem rolou antes fica na frente. Fora dessa espera, rolar iniciativa não muda nada.
+- Conta como iniciativa toda rolagem cuja descrição começa com "Iniciativa": o teste da ficha ou uma rolagem comum com essa
+  descrição. Se o texto do teste mudar, ajuste o gatilho `rolls_iniciativa` (`0025`).
+- A do mestre vale para o Mestre: pelo campo "Minha", que aparece na box, ou pela seção Dados. Se ele usar a ficha de um personagem da
+  cena ("Iniciativa · Tuk"), vale para o personagem. Rolagem escondida entra na posição certa, com "?" no lugar do valor.
+- Quando todos rolaram, a vez vai para o primeiro, no turno 1. **Começar sem esperar** adianta isso.
+- O nome de quem está na vez fica circulado. Só o mestre passa a vez (**Passar a vez** e **Voltar**). Do último para o primeiro,
+  o número do turno aumenta em um.
+- O mestre muda a ordem com ▲ e ▼, a qualquer momento, menos enquanto espera as rolagens.
+- A espera vale para uma cena por vez: a que o mestre está vendo quando clica em Iniciativa.
+
 ### 3.6 Sessões e cenas
 
 Aba **Sessões** (`SessionsTab`). Tabelas `sessions` e `scenes`.
@@ -506,7 +525,7 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
 ### 3.9 Interface
 
 - Painel lateral à direita com 380 px; em telas com menos de 900 px o painel vai para baixo do mapa.
-- Para o mestre, box dos NPCs à esquerda do mapa com 290 px (ver 3.5); em telas com menos de 900 px, entre o mapa e o painel.
+- Coluna à esquerda do mapa com 290 px: box de turnos (todos, ver 3.5.1) e, para o mestre, box dos NPCs (ver 3.5). Com todas recolhidas, vira uma faixa estreita; em telas com menos de 900 px, entre o mapa e o painel.
 - Abas do mestre: **Mesa** (PV/PM e dados), **Habilidades**, **Sessões**, **Cena**, **NPCs**, **Personagens**, **Música**. Jogadores veem **Mesa**, **Habilidades** e **Personagem**.
 - Seções com título podem ser recolhidas; o estado fica salvo no navegador (`rpg.sections`).
 - Logo abaixo do cabeçalho do painel (em todas as abas) fica o player de música: controle completo para o mestre, só o volume para os jogadores (ver 3.10).
@@ -571,8 +590,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0022_pv_pm_npcs.sql` | `npcs.hp_max`/`mp_max`; tabela `npc_vitals` (PV/PM de cada token de NPC, só o mestre), RLS, Realtime e gatilhos |
 | `0023_poder_de_magia.sql` | `characters.poder_magia` (metade dos PM, bônus e dados de dano) e o valor do Tuk |
 | `0024_magia_acelerada.sql` | melhoria "Magia Acelerada" (+4 PM, sem outro efeito) em todas as magias |
+| `0025_turnos.sql` | tabela `turnos` (ordem, vez e turno de cada cena), RLS, Realtime e o gatilho que põe a iniciativa na ordem |
 
-Para mudar o banco, **crie um arquivo novo** (`0025_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0026_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 
@@ -582,6 +602,7 @@ Relações principais:
 - `tokens.npc_id` → `npcs` (apagar NPC deixa nulo)
 - `tokens.dono_id` → `characters` (apagar personagem apaga os ajudantes dele)
 - `npc_vitals.token_id` → `tokens`, `npc_vitals.scene_id` → `scenes` (apagar qualquer um apaga o PV/PM)
+- `turnos.scene_id` → `scenes` (apagar cena apaga os turnos)
 - `scenes.session_id` → `sessions` (apagar sessão deixa nulo; a interface apaga as cenas antes)
 - `rolls.character_id` → `characters` (apagar personagem deixa nulo)
 - `areas.scene_id` → `scenes` (apagar cena apaga áreas)
@@ -616,6 +637,7 @@ src/
     habilidades.ts ....... tipo Habilidade, validação, textos e o que vai para o mapa ao usar
     sprites.ts ........... padrão das folhas (projétil de 9 quadros, faixa da imagem de área)
     ajudantes.ts ......... tokens conjurados: tamanhos, numeração e casas livres perto de um ponto
+    turnos.ts ............ ordem dos turnos: quem está na cena, passar a vez e mudar de lugar
     vitals.ts ............ PV/PM temporários: perdas e gastos saem primeiro do temporário
   hooks/
     useTable.ts .......... lê uma tabela e relê a cada mudança vinda do Realtime
@@ -635,6 +657,7 @@ src/
     PlayerPanel.tsx ...... aba Personagem do jogador: imagem e tamanho do token, ficha (reusa SheetEditor)
     VitalsPanel.tsx ...... PV e PM atuais e temporários na aba Mesa, com o máximo da ficha ao lado
     NpcVitalsPanel.tsx ... box à esquerda do mapa com PV e PM dos NPCs da cena (só mestre)
+    TurnosPanel.tsx ...... box de turnos à esquerda do mapa (ações só para o mestre)
     MusicPlayer.tsx ...... player fixo no topo do painel: completo (mestre) ou só volume (jogador)
     MusicTab.tsx ......... aba Música do mestre: envio, playlist, repetição, aleatório, crossfade
     MusicLoader.tsx ...... tela cheia de download das músicas ao entrar
@@ -658,6 +681,7 @@ e desfaz relendo o banco se der erro.
 | `rpg.gmScene` | cena que o mestre está editando |
 | `rpg.sections` | seções recolhidas |
 | `rpg.npcBox` | box dos NPCs aberta ou recolhida |
+| `rpg.turnosBox` | box de turnos aberta ou recolhida |
 | `rpg.diceAnim` | animação 3D ligada/desligada |
 | `rpg.diceMode` | modo da seção Dados: teste de perícia/atributo ou rolagem comum |
 | `rpg.volume` | volume da música neste navegador (0 a 1) |

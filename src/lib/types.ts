@@ -1,5 +1,6 @@
 import type { PoderMagia } from './habilidades'
 import type { Sheet } from './sheet'
+import type { Participante } from './turnos'
 
 export type Character = {
   id: string
@@ -112,6 +113,17 @@ export type NpcVitals = {
   mp_max: number | null
   mp: number | null
   mp_temp: number
+}
+
+/** Ordem dos turnos de uma cena (0025_turnos.sql). Só o mestre altera; a iniciativa entra por um gatilho em rolls. */
+export type Turnos = {
+  scene_id: string
+  ordem: Participante[]
+  /** Id do personagem ou 'mestre'. Nulo = o combate não começou. */
+  vez: string | null
+  rodada: number
+  /** Esperando as rolagens de iniciativa. */
+  coletando: boolean
 }
 
 export type Me = { role: 'gm' } | { role: 'player'; characterId: string }

@@ -71,10 +71,25 @@ input[type='number'] { width: 70px; }
 
 /* Mesa */
 .table { display: grid; grid-template-columns: auto minmax(0, 1fr) 380px; height: 100vh; }
-.npc-box { grid-column: 1; display: flex; flex-direction: column; gap: 10px; width: 290px; padding: 12px; min-height: 0; overflow-y: auto; border-right: 1px solid var(--border); background: var(--panel); }
-.npc-box.fechada { width: 36px; padding: 12px 8px; }
-.npc-box.fechada .section-head { flex-direction: column; }
-.npc-box.fechada h3 { writing-mode: vertical-rl; }
+.esquerda { grid-column: 1; width: 290px; min-height: 0; overflow-y: auto; border-right: 1px solid var(--border); background: var(--panel); }
+.npc-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-bottom: 1px solid var(--border); }
+/* Com todas as boxes recolhidas, a coluna vira uma faixa estreita com os títulos em pé. */
+.esquerda:not(:has(.npc-box:not(.fechada))) { width: 36px; }
+.esquerda:not(:has(.npc-box:not(.fechada))) .npc-box { padding: 12px 8px; }
+.esquerda:not(:has(.npc-box:not(.fechada))) .section-head { flex-direction: column; }
+.esquerda:not(:has(.npc-box:not(.fechada))) :is(h3, .turno-numero) { writing-mode: vertical-rl; margin: 0; }
+.turno-numero { margin-left: auto; font-weight: 700; color: var(--accent-2); }
+.turnos-aviso { margin: 0; }
+.turnos-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.turnos-lista li { display: flex; align-items: center; gap: 6px; min-height: 32px; }
+.turno-nome { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.turno-nome .da-vez { display: inline-block; margin-left: -4px; padding: 2px 12px; border: 2px solid var(--accent-2); border-radius: 999px; }
+.turno-valor { min-width: 24px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.turno-mover { display: flex; gap: 2px; }
+.turno-mover button { padding: 2px 6px; font-size: 0.7rem; }
+.turno-mover button:disabled { opacity: 0.3; }
+.turnos-acoes { display: flex; gap: 6px; }
+.turnos-acoes .primary { flex: 1; }
 .npc-box .vital { grid-template-columns: 24px 1fr 52px 52px; gap: 6px; }
 .npc-box input[type='number'], .char-edit .mini input { appearance: textfield; -moz-appearance: textfield; }
 .vital-temp input::-webkit-inner-spin-button { appearance: none; margin: 0; }
@@ -183,11 +198,13 @@ button.small.active { border-color: var(--accent-2); color: var(--accent-2); }
 
 @media (max-width: 900px) {
   .table { grid-template-columns: minmax(0, 1fr); grid-template-rows: 55vh auto 1fr; height: auto; min-height: 100vh; }
-  .map-area, .npc-box, .sidebar { grid-column: 1; }
+  .map-area, .esquerda, .sidebar { grid-column: 1; }
   .map-area { grid-row: 1; }
-  .npc-box, .npc-box.fechada { grid-row: 2; width: auto; max-height: 45vh; padding: 12px; border-right: none; border-bottom: 1px solid var(--border); }
-  .npc-box.fechada .section-head { flex-direction: row; }
-  .npc-box.fechada h3 { writing-mode: initial; }
+  .esquerda, .esquerda:not(:has(.npc-box:not(.fechada))) { grid-row: 2; width: auto; max-height: 45vh; border-right: none; }
+  .esquerda:not(:has(.npc-box:not(.fechada))) .npc-box { padding: 12px; }
+  .esquerda:not(:has(.npc-box:not(.fechada))) .section-head { flex-direction: row; }
+  .esquerda:not(:has(.npc-box:not(.fechada))) :is(h3, .turno-numero) { writing-mode: initial; }
+  .esquerda:not(:has(.npc-box:not(.fechada))) .turno-numero { margin-left: auto; }
   .sidebar { grid-row: 3; }
   .map-area { min-height: 55vh; }
 }

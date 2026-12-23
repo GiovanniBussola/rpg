@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, uploadImage } from '../lib/supabase'
-import type { Area, AreaKind, Aura, Character, Me, Npc, NpcVitals, Roll, Scene, SceneImage, Session, Token } from '../lib/types'
+import type { Area, AreaKind, Aura, Character, Me, Npc, NpcVitals, Roll, Scene, SceneImage, Session, Token, Turnos } from '../lib/types'
 import { areaCenter, type AreaShape } from '../lib/areas'
 import { useTable } from '../hooks/useTable'
 import { projectileSeconds } from '../lib/sprites'
@@ -12,6 +12,7 @@ import { HabilidadesPanel } from './HabilidadesPanel'
 import { PlayerPanel } from './PlayerPanel'
 import { VitalsPanel } from './VitalsPanel'
 import { NpcVitalsPanel } from './NpcVitalsPanel'
+import { TurnosPanel } from './TurnosPanel'
 import { MusicLoader } from './MusicLoader'
 import { MusicPlayer } from './MusicPlayer'
 import { MusicTab } from './MusicTab'
@@ -19,6 +20,7 @@ import { useMusic } from '../hooks/useMusic'
 import { useSpellEffects } from '../hooks/useSpellEffects'
 import { totaisPorTipo } from '../lib/danos'
 import { rollExpression } from '../lib/dice'
+import { sinal } from '../lib/sheet'
 import { available, spend } from '../lib/vitals'
 import { casasLivres, proximosNomes } from '../lib/ajudantes'
 import type { HabilidadeUse } from '../lib/habilidades'
@@ -74,6 +76,7 @@ export function Table({ me, onLeave }: Props) {
     order: ['token_id', true],
     enabled: isGm && Boolean(baseScene),
   })
+  const turnos = useTable<Turnos>('turnos', { eq: ['scene_id', baseScene?.id ?? ''], order: ['scene_id', true], enabled: Boolean(baseScene) })
   const areas = useTable<Area>('areas', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
   const auras = useTable<Aura>('auras', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
   const images = useTable<SceneImage>('scene_images', { eq: ['scene_id', baseScene?.id ?? ''], enabled: Boolean(baseScene) })
@@ -137,6 +140,34 @@ export function Table({ me, onLeave }: Props) {
       alert(`Não foi possível salvar: ${error.message}`)
       npcVitals.reload()
     }
+  }
+
+  async function updateTurnos(patch: Partial<Turnos>) {
+    if (!baseScene) return
+    const vazio: Turnos = { scene_id: baseScene.id, ordem: [], vez: null, rodada: 1, coletando: false }
+    turnos.setRows((rs) => [{ ...vazio, ...rs[0], ...patch }])
+    const { error } = await supabase.from('turnos').upsert({ scene_id: baseScene.id, ...patch })
+    if (error) {
+      alert(`Não foi possível salvar os turnos: ${error.message}`)
+      turnos.reload()
+    }
+  }
+
+  /** As próximas rolagens de iniciativa passam a montar a ordem desta cena (e de nenhuma outra). */
+  async function pedirIniciativa() {
+    if (!baseScene) return
+    const { error } = await supabase.from('turnos').update({ coletando: false }).neq('scene_id', baseScene.id).eq('coletando', true)
+    if (error) return alert(`Não foi possível pedir as iniciativas: ${error.message}`)
+    await updateTurnos({ ordem: [], vez: null, rodada: 1, coletando: true })
+  }
+
+  async function rolarIniciativaMestre(mod: number) {
+    const expression = `1d20${sinal(mod)}`
+    const { total, detail, nat } = rollExpression(expression)
+    const { error } = await supabase
+      .from('rolls')
+      .insert({ author: 'Mestre', character_id: null, expression, label: 'Iniciativa', total, detail, nat, is_hidden: false })
+    if (error) alert(`Não foi possível rolar: ${error.message}`)
   }
 
   const myCharacter = characters.rows.find((c) => c.id === myCharacterId) ?? null
@@ -406,14 +437,27 @@ export function Table({ me, onLeave }: Props) {
   return (
     <div className="table">
       <MusicLoader music={music} />
-      {isGm && (
-        <NpcVitalsPanel
-          tokens={tokens.rows}
-          vitals={npcVitals.rows}
-          selectedIds={selectedTokenIds}
-          onSelect={(id) => setSelectedTokenIds([id])}
-          onUpdate={updateNpcVitals}
-        />
+      {scene && (
+        <aside className="esquerda">
+          <TurnosPanel
+            characters={characters.rows}
+            tokens={tokens.rows}
+            turnos={turnos.rows[0] ?? null}
+            isGm={isGm}
+            onIniciativa={pedirIniciativa}
+            onUpdate={updateTurnos}
+            onRolarMestre={rolarIniciativaMestre}
+          />
+          {isGm && (
+            <NpcVitalsPanel
+              tokens={tokens.rows}
+              vitals={npcVitals.rows}
+              selectedIds={selectedTokenIds}
+              onSelect={(id) => setSelectedTokenIds([id])}
+              onUpdate={updateNpcVitals}
+            />
+          )}
+        </aside>
       )}
       <main className="map-area">
         <DiceOverlay rolls={rolls.rows} characters={characters.rows} loaded={!rolls.loading} />
