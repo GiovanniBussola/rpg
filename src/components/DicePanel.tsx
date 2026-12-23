@@ -18,7 +18,16 @@ type Props = {
 /** Distância do fim do histórico, em px, em que a pessoa ainda está acompanhando as mensagens novas. */
 const PERTO_DO_FIM = 40
 
-const QUICK_DICE = [4, 6, 8, 10, 12, 20, 100]
+/** Botões rápidos: cada dado com a sua silhueta (caixa de 44 × 44) e a altura do texto dentro dela. */
+const QUICK_DICE = [
+  { lados: 4, forma: 'M22 4 41 38H3Z', y: 30 },
+  { lados: 6, forma: 'M6 6H38V38H6Z', y: 22 },
+  { lados: 8, forma: 'M22 2 42 22 22 42 2 22Z', y: 22 },
+  { lados: 10, forma: 'M22 3 41 19 38 28 22 41 6 28 3 19Z', y: 22 },
+  { lados: 12, forma: 'M22 3 41 17 34 39H10L3 17Z', y: 23 },
+  { lados: 20, forma: 'M22 2 40 12V32L22 42 4 32V12Z', y: 22 },
+  { lados: 100, forma: 'M14 3H30L41 14V30L30 41H14L3 30V14Z', y: 22 },
+]
 
 type Mode = 'teste' | 'comum'
 const MODE_KEY = 'rpg.diceMode'
@@ -151,12 +160,14 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
     <section className="chat" aria-label="Chat de rolagens">
       <header className="chat-head">
         <h3>Rolagens</h3>
-        <button type="button" className={view === 'todos' ? 'active' : ''} aria-pressed={view === 'todos'} onClick={() => mudarAba('todos')}>
-          Todos
-        </button>
-        <button type="button" className={view === 'minhas' ? 'active' : ''} aria-pressed={view === 'minhas'} onClick={() => mudarAba('minhas')}>
-          Minhas
-        </button>
+        <div className="escolha" role="group" aria-label="Quais rolagens mostrar">
+          <button type="button" className={view === 'todos' ? 'active' : ''} aria-pressed={view === 'todos'} onClick={() => mudarAba('todos')}>
+            Todos
+          </button>
+          <button type="button" className={view === 'minhas' ? 'active' : ''} aria-pressed={view === 'minhas'} onClick={() => mudarAba('minhas')}>
+            Minhas
+          </button>
+        </div>
         {isGm && (
           <button type="button" className="limpar" title="Limpar histórico" onClick={clearHistory}>
             Limpar
@@ -178,7 +189,7 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
           const char = r.character_id ? charById.get(r.character_id) : undefined
           return (
             <li key={r.id} className={r.is_hidden ? 'roll hidden-roll' : 'roll'}>
-              <Avatar character={char ?? { name: r.author, color: r.character_id ? '#6b6f7a' : '#c8102e', image_url: null }} size={26} />
+              <Avatar character={char ?? { name: r.author, color: '#5a606e', image_url: null }} size={26} />
               <div className="roll-main">
                 <div className="roll-head">
                   <span className="who">{r.author}</span>
@@ -272,13 +283,18 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
               <button className="primary">Rolar</button>
             </form>
             <div className="quick">
-              {QUICK_DICE.map((n) => (
-                <button key={n} type="button" onClick={() => roll(`1d${n}`)}>
-                  d{n}
+              {QUICK_DICE.map((d) => (
+                <button key={d.lados} type="button" title={`Rolar 1d${d.lados}`} onClick={() => roll(`1d${d.lados}`)}>
+                  <svg viewBox="0 0 44 44">
+                    <path d={d.forma} />
+                    <text x="22" y={d.y}>
+                      d{d.lados}
+                    </text>
+                  </svg>
                 </button>
               ))}
             </div>
-            <div className="soma" role="group" aria-label="Como tratar vários dados">
+            <div className="escolha soma" role="group" aria-label="Como tratar vários dados">
               <button
                 type="button"
                 className={individual ? '' : 'active'}

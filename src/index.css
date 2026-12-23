@@ -142,8 +142,6 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 
 .dice-form { display: flex; gap: 6px; }
 .dice-form .expr { flex: 1; font-size: 1.05rem; font-family: ui-monospace, Consolas, monospace; }
-.quick { display: flex; gap: 4px; }
-.quick button { flex: 1 1 auto; height: 34px; padding: 0 4px; font-size: 0.9rem; font-weight: 600; }
 .test-form { display: flex; flex-direction: column; gap: 6px; }
 .test-row { display: flex; gap: 6px; align-items: flex-end; }
 .field { display: flex; flex-direction: column; gap: 2px; font-size: 0.75rem; color: var(--muted); min-width: 0; }
@@ -159,49 +157,80 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 .danos-editor .row { width: 100%; }
 .danos-editor input, .danos-editor select { flex: 1; min-width: 0; }
 
-/* Chat de rolagens: um tom mais claro que o painel, com as mensagens num cinza mais claro ainda; os campos usam o tom do painel */
+/*
+ * Chat de rolagens. Cada cor tem um papel só, para ficar claro onde clicar:
+ * vermelho = rola dados; dourado = opção escolhida; campo claro = onde se escreve; o resto é leitura.
+ */
 .chat {
-  --muted: #a9acb6; --border: #3b404c; --crit: var(--accent-2); --fumble: #ff7b7b;
-  background: var(--panel-2); border: 1px solid var(--border);
-  flex: 1; min-height: 480px; margin: 10px; border-radius: 10px; overflow: hidden;
-  display: flex; flex-direction: column;
+  --borda-ativa: #6b7180; --campo: #e8e6e3; --campo-texto: #1b1d23;
+  flex: 1; min-height: 480px; margin: 10px; border: 1px solid #3b404c; border-radius: 10px; overflow: hidden;
+  display: flex; flex-direction: column; background: var(--panel-2);
 }
-.chat-head { display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--border); }
+.chat button:focus-visible, .chat :is(input, select):focus-visible, .chat-log:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.chat-log:focus-visible { outline-offset: -2px; }
+.chat-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
 .chat-head h3 { margin: 0 auto 0 0; font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--text); }
-.chat-head button { border: none; background: transparent; padding: 6px 9px; font-size: 0.9rem; }
-.chat-head button.active { background: var(--border); }
-.chat-head button.limpar { color: var(--fumble); }
-.chat-log { --muted: #c6c9d1; --fumble: #ffa0a0; background: #414652; flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.chat-head .escolha button { padding: 0 10px; }
+.chat-head .limpar { border: none; background: transparent; padding: 6px 0; font-size: 0.9rem; color: #b9bcc5; text-decoration: underline; text-underline-offset: 3px; }
+.chat-head .limpar:hover { color: var(--text); }
+
+/* Opções em que uma está sempre escolhida */
+.escolha { display: flex; border: 1px solid var(--borda-ativa); border-radius: 7px; overflow: hidden; }
+.escolha button { flex: 1; height: 30px; padding: 0; border: none; border-radius: 0; background: transparent; color: #c6c9d1; font-size: 0.9rem; }
+.escolha button:hover { background: #333743; color: var(--text); }
+.escolha button.active { background: var(--accent-2); color: #1b1d23; font-weight: 600; }
+.escolha button:focus-visible { outline-offset: -4px; }
+.escolha button.active:focus-visible { outline-color: #1b1d23; }
+
+/* Mensagens: só leitura */
+.chat-log {
+  --muted: #a9acb6; --panel: var(--panel-2); --crit: var(--accent-2); --fumble: #ff8f8f;
+  background: var(--bg);
+  flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column;
+}
 /* Com poucas mensagens, elas ficam embaixo, junto do campo de rolagem. */
 .chat-log > :first-child { margin-top: auto; }
 .chat-vazio { padding: 16px 12px; }
-.roll { display: flex; gap: 9px; padding: 9px 12px; border-top: 1px solid #555b69; }
+.roll { display: flex; gap: 9px; padding: 9px 12px; border-top: 1px solid #2a2d36; }
 .roll.hidden-roll { background: var(--panel-2); }
 .roll-main { flex: 1; min-width: 0; }
 .roll-head { display: flex; gap: 6px; align-items: baseline; font-size: 0.9rem; }
 .roll-head .who { font-weight: 700; }
 .roll-head .what { flex: 1; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
 .roll-head time { color: var(--muted); font-size: 0.78rem; }
+.roll-head .badge { color: var(--text); }
 .roll-body { display: flex; align-items: center; gap: 8px; }
 .roll-body .detail { flex: 1; min-width: 0; font-family: ui-monospace, Consolas, monospace; font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
 .roll-body .total { font-size: 1.6rem; line-height: 1.25; font-weight: 800; font-variant-numeric: tabular-nums; }
 .roll-body .nat { font-size: 0.85rem; font-weight: 700; white-space: nowrap; }
 .roll-body.crit :is(.nat, .total) { color: var(--crit); }
 .roll-body.fumble :is(.nat, .total) { color: var(--fumble); }
-.chat-form { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--border); }
-.chat-form :is(input, select) { background: var(--panel); min-width: 0; }
-.chat .quick button { background: #2f333d; }
-.chat-form :is(.expr, select, .sit input) { border-color: #5a606e; }
+
+/* Formulário */
+.chat-form { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px; }
+.chat-form :is(input:not([type='checkbox']), select) {
+  background: var(--campo); color: var(--campo-texto); border-color: transparent; color-scheme: light; min-width: 0;
+}
+.chat-form ::placeholder { color: #5f636d; opacity: 1; }
+.chat-form .expr { height: 42px; }
 .chat-form .test-row select { width: 100%; padding: 6px; }
-.chat-form .error { margin: 0; font-size: 0.9rem; color: var(--fumble); }
-.chat-modos { display: flex; gap: 16px; }
-.chat-modos button { border: none; border-radius: 0; background: transparent; padding: 3px 0 6px; font-size: 0.93rem; color: var(--muted); }
-.chat-modos button.active { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
-.soma { display: flex; padding: 2px; border-radius: 7px; background: var(--panel); }
-.soma button { flex: 1; height: 30px; padding: 0; border: none; border-radius: 5px; background: transparent; color: var(--muted); font-size: 0.93rem; }
-.soma button.active { background: var(--border); color: var(--text); }
+.chat-form .field { color: #b9bcc5; }
+.chat-form .primary:hover { background: #e0203f; border-color: #e0203f; }
+.chat-form .error { margin: 0; font-size: 0.9rem; color: #ff8f8f; }
+.chat-modos { display: flex; margin: 0 -12px; border: solid #3b404c; border-width: 1px 0; }
+.chat-modos button { flex: 1; border: none; border-radius: 0; background: transparent; padding: 10px 4px; font-size: 0.93rem; color: #b9bcc5; }
+.chat-modos button:hover { color: var(--text); background: #2b2f38; }
+.chat-modos button.active { color: var(--accent-2); font-weight: 600; box-shadow: inset 0 -3px var(--accent-2); }
+.quick { display: flex; justify-content: space-between; }
+.quick button { width: 44px; height: 44px; padding: 0; border: none; border-radius: 8px; background: transparent; }
+.quick svg { display: block; width: 100%; height: 100%; }
+.quick path { fill: var(--accent); stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; }
+.quick text { fill: #fff; font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.quick button:hover path { fill: #e0203f; stroke: #e0203f; }
+.quick button:active svg { transform: translateY(1px); }
 .chat-opcoes { display: flex; justify-content: space-between; gap: 8px; font-size: 0.85rem; }
-.chat-opcoes input { margin: 0; accent-color: var(--accent); }
+.chat-opcoes .check { cursor: pointer; }
+.chat-opcoes input { margin: 0; width: 16px; height: 16px; accent-color: var(--accent-2); cursor: pointer; }
 
 /* Mestre */
 .gm { display: flex; flex-direction: column; }
