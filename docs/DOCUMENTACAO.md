@@ -8,7 +8,7 @@ O objetivo é facilitar ajustes futuros. Para instalar e rodar, veja o [README](
 Mesa virtual para jogar Tormenta20 online com **1 mestre e até 4 jogadores**, cada um no seu computador.
 As fichas continuam físicas: o sistema **não** controla inventário e **não calcula** nada pelas regras.
 Cada personagem tem só uma **ficha mínima**: PV e PM máximos e os valores totais de atributos e perícias, informados pelo mestre ou pelo próprio jogador.
-Na aba Mesa cada um anota o PV e o PM atuais, com o máximo ao lado.
+No box à esquerda do mapa cada um anota o PV e o PM que perdeu ou recuperou.
 O foco é rolar dados à vista de todos e mover tokens num mapa com grid.
 
 | Parte | O que faz |
@@ -60,7 +60,7 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
   - **Tamanho do token**: 0,5 a 6 quadrados. Muda os tokens do personagem em **todas as cenas**; quando o mestre coloca o
     personagem numa cena nova, o token já entra com esse tamanho. Só aparece quando o token está na cena atual.
   - **Ficha**: o mesmo editor do mestre (ver 3.4), sem o botão Fechar.
-- Na aba **Mesa**, acima dos dados, o jogador edita o **PV atual** e o **PM atual** do próprio personagem (ver 3.4).
+- No box **PV e PM**, à esquerda do mapa, o jogador informa o que o próprio personagem perdeu ou recuperou (ver 3.4).
 
 ### O que o banco permite para jogadores (papel `anon`)
 
@@ -251,16 +251,18 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
 - **PV e PM** (colunas `hp_max`/`mp_max` para os máximos e `hp`/`mp` para os atuais; nulo = não preenchido):
   - Os **máximos** ficam na ficha (seção "Pontos de vida e de mana"), gravados junto com ela no "Salvar ficha".
     Inteiros de 0 a 9999, copiados da ficha física; nada é calculado.
-  - Os **atuais** ficam na aba **Mesa** (`src/components/VitalsPanel.tsx`), num campo com o máximo ao lado
-    (ex.: `12 / 20`) e uma barra que mostra a proporção. Gravam ao sair do campo ou com Enter; Esc desfaz.
-    Aceitam negativos (de -9999 a 9999), porque em Tormenta20 o PV pode ficar abaixo de 0.
-    O atual não é limitado pelo máximo. Sem máximo preenchido aparece `/ ?`.
+  - Os **atuais** ficam no box **PV e PM**, à esquerda do mapa (`src/components/VitalsPanel.tsx`). A barra **só mostra**
+    (ex.: `12 / 20`) e não é editável. Embaixo dela, um campo recebe a quantidade: **Perder** (ou Enter) diminui do atual e
+    **Recuperar** soma, até o máximo (quem já está acima dele fica como está).
+    O atual pode ficar negativo (até -9999), porque em Tormenta20 o PV pode ficar abaixo de 0; o número fica avermelhado.
+    Atual ainda não preenchido: o botão "Começar com N" usa o máximo da ficha. Sem máximo preenchido aparece `/ ?`.
+    A seta recolhe o box (salvo no navegador, `rpg.pvPmBox`).
   - **PV e PM temporários** (colunas `hp_temp`/`mp_temp`, inteiros de 0 a 9999, 0 = nenhum): pontos a mais que não
-    contam para o máximo (ex.: 100 de PV e mais 50 temporários). Ficam num campo `+` ao lado do máximo, na aba Mesa.
+    contam para o máximo (ex.: 100 de PV e mais 50 temporários). Ficam num campo `+` ao lado da barra.
     A barra é uma só: o atual (vermelho/azul) e, emendado nele, o temporário (verde no PV, roxo no PM). A barra vai até
     o máximo, ou até atual + temporário quando isso passa do máximo.
-  - **Perdas saem primeiro dos temporários** (`src/lib/vitals.ts`): ao digitar um atual menor, a diferença é tirada antes
-    do temporário e só o que sobra diminui o atual (100 de PV + 50 temp., digitar 80 deixa 100 + 30). Ganhos vão para o
+  - **Perdas saem primeiro dos temporários** (`src/lib/vitals.ts`): a perda é tirada antes
+    do temporário e só o que sobra diminui o atual (100 de PV + 50 temp., perder 20 deixa 100 + 30). Ganhos vão para o
     atual. O gasto de PM das habilidades segue a mesma regra, e o PM disponível para usar é atual + temporário.
   - O jogador vê e edita só o próprio personagem; o mestre vê e edita todos, com nome e imagem.
   - Todos recebem as mudanças ao vivo pelo Realtime da tabela `characters`.
@@ -292,8 +294,8 @@ Aba **NPCs** (`NpcsTab`). Tabela `npcs`.
 - Só o mestre vê a biblioteca.
 
 **PV e PM dos NPCs** (`src/components/NpcVitalsPanel.tsx`, tabela `npc_vitals`)
-- Box à **esquerda do mapa, só na tela do mestre**, com o PV e o PM de cada NPC da cena que ele está vendo. Os campos são os
-  mesmos dos personagens (atual, máximo e temporário; perdas saem primeiro do temporário, ver 3.4).
+- Box à **esquerda do mapa, só na tela do mestre**, com o PV e o PM de cada NPC da cena que ele está vendo. Aqui o atual
+  é digitado na própria barra, com o máximo e o temporário ao lado; perdas saem primeiro do temporário (ver 3.4).
 - PV ou PM **vazio no cadastro = não é relevante**: aquele valor não aparece. NPC sem os dois não aparece, e sem nenhum
   NPC com PV ou PM na cena a box some. Ajudantes conjurados não entram.
 - Cada token tem os próprios valores (Troll e Troll - 2 perdem PV separados). O token entra na cena cheio, também ao duplicar.
@@ -525,8 +527,8 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
 ### 3.9 Interface
 
 - Painel lateral à direita com 380 px; em telas com menos de 900 px o painel vai para baixo do mapa.
-- Coluna à esquerda do mapa com 290 px: box de turnos (todos, ver 3.5.1) e, para o mestre, box dos NPCs (ver 3.5). Com todas recolhidas, vira uma faixa estreita; em telas com menos de 900 px, entre o mapa e o painel.
-- Abas do mestre: **Mesa** (PV/PM e dados), **Habilidades**, **Sessões**, **Cena**, **NPCs**, **Personagens**, **Música**. Jogadores veem **Mesa**, **Habilidades** e **Personagem**.
+- Coluna à esquerda do mapa com 290 px: box de turnos (todos, ver 3.5.1), box de PV e PM (o jogador vê o seu; o mestre, todos, ver 3.4) e, para o mestre, box dos NPCs (ver 3.5). Com todas recolhidas, vira uma faixa estreita; em telas com menos de 900 px, entre o mapa e o painel.
+- Abas do mestre: **Mesa** (dados), **Habilidades**, **Sessões**, **Cena**, **NPCs**, **Personagens**, **Música**. Jogadores veem **Mesa**, **Habilidades** e **Personagem**.
 - Seções com título podem ser recolhidas; o estado fica salvo no navegador (`rpg.sections`).
 - Logo abaixo do cabeçalho do painel (em todas as abas) fica o player de música: controle completo para o mestre, só o volume para os jogadores (ver 3.10).
 
@@ -655,7 +657,7 @@ src/
     DiceOverlay.tsx ...... animação 3D sobre o mapa
     GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab (com SheetEditor)
     PlayerPanel.tsx ...... aba Personagem do jogador: imagem e tamanho do token, ficha (reusa SheetEditor)
-    VitalsPanel.tsx ...... PV e PM atuais e temporários na aba Mesa, com o máximo da ficha ao lado
+    VitalsPanel.tsx ...... box à esquerda do mapa com PV e PM dos personagens
     NpcVitalsPanel.tsx ... box à esquerda do mapa com PV e PM dos NPCs da cena (só mestre)
     TurnosPanel.tsx ...... box de turnos à esquerda do mapa (ações só para o mestre)
     MusicPlayer.tsx ...... player fixo no topo do painel: completo (mestre) ou só volume (jogador)
@@ -682,6 +684,7 @@ e desfaz relendo o banco se der erro.
 | `rpg.sections` | seções recolhidas |
 | `rpg.npcBox` | box dos NPCs aberta ou recolhida |
 | `rpg.turnosBox` | box de turnos aberta ou recolhida |
+| `rpg.pvPmBox` | box de PV e PM dos personagens aberto ou recolhido |
 | `rpg.diceAnim` | animação 3D ligada/desligada |
 | `rpg.diceMode` | modo da seção Dados: teste de perícia/atributo ou rolagem comum |
 | `rpg.volume` | volume da música neste navegador (0 a 1) |

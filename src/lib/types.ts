@@ -7,7 +7,7 @@ export type Character = {
   name: string
   color: string
   image_url: string | null
-  /** PV e PM atuais, editados na aba Mesa. Nulo = ainda não preenchido. */
+  /** PV e PM atuais, editados no box à esquerda do mapa. Nulo = ainda não preenchido. */
   hp: number | null
   mp: number | null
   /** PV e PM máximos, informados na ficha (como na ficha física). */

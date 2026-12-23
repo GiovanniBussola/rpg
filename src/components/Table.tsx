@@ -432,23 +432,28 @@ export function Table({ me, onLeave }: Props) {
     onLeave()
   }
 
+  // PV e PM: o jogador vê só os dele; o mestre, os de todos.
+  const myVitals = isGm ? characters.rows : myCharacter ? [myCharacter] : []
   const previewing = isGm && scene && !scene.is_active
 
   return (
     <div className="table">
       <MusicLoader music={music} />
-      {scene && (
+      {(scene || myVitals.length > 0) && (
         <aside className="esquerda">
-          <TurnosPanel
-            characters={characters.rows}
-            tokens={tokens.rows}
-            turnos={turnos.rows[0] ?? null}
-            isGm={isGm}
-            onIniciativa={pedirIniciativa}
-            onUpdate={updateTurnos}
-            onRolarMestre={rolarIniciativaMestre}
-          />
-          {isGm && (
+          {scene && (
+            <TurnosPanel
+              characters={characters.rows}
+              tokens={tokens.rows}
+              turnos={turnos.rows[0] ?? null}
+              isGm={isGm}
+              onIniciativa={pedirIniciativa}
+              onUpdate={updateTurnos}
+              onRolarMestre={rolarIniciativaMestre}
+            />
+          )}
+          <VitalsPanel characters={myVitals} showNames={isGm} onUpdate={updateCharacter} />
+          {scene && isGm && (
             <NpcVitalsPanel
               tokens={tokens.rows}
               vitals={npcVitals.rows}
@@ -557,13 +562,6 @@ export function Table({ me, onLeave }: Props) {
             token={myToken}
             onUpdate={(patch) => updateCharacter(myCharacter.id, patch)}
             onTokenSize={setMyTokenSize}
-          />
-        )}
-        {(tab === 'mesa' || (!isGm && tab !== 'habilidades' && tab !== 'personagem')) && (
-          <VitalsPanel
-            characters={isGm ? characters.rows : myCharacter ? [myCharacter] : []}
-            showNames={isGm}
-            onUpdate={updateCharacter}
           />
         )}
         {(tab === 'mesa' || (!isGm && tab !== 'habilidades' && tab !== 'personagem')) && (

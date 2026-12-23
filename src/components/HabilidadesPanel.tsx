@@ -157,7 +157,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
     const uso = montarUso(h, qtd, poder)
     const quem = isGm ? `${character.name} tem` : 'você tem'
     if (uso.custo > 0) {
-      if (character.mp === null) return setError('Preencha o PM atual (em PV e PM, na aba Mesa) antes de usar uma habilidade que gasta PM.')
+      if (character.mp === null) return setError('Preencha o PM atual (no box PV e PM, à esquerda) antes de usar uma habilidade que gasta PM.')
       if (pmTotal(character) < uso.custo) return setError(`PM insuficiente: ${uso.nomes.length ? 'com as melhorias, ' : ''}a habilidade custa ${uso.custo} PM e ${quem} ${pmTexto(character)}.`)
     }
     if (uso.expression) {
