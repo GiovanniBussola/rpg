@@ -159,7 +159,7 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 .danos-editor .row { width: 100%; }
 .danos-editor input, .danos-editor select { flex: 1; min-width: 0; }
 
-/* Chat de rolagens: um tom mais claro que o painel; os campos usam o tom do painel */
+/* Chat de rolagens: um tom mais claro que o painel, com as mensagens num cinza mais claro ainda; os campos usam o tom do painel */
 .chat {
   --muted: #a9acb6; --border: #3b404c; --crit: var(--accent-2); --fumble: #ff7b7b;
   background: var(--panel-2); border: 1px solid var(--border);
@@ -171,12 +171,12 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 .chat-head button { border: none; background: transparent; padding: 6px 9px; font-size: 0.9rem; }
 .chat-head button.active { background: var(--border); }
 .chat-head button.limpar { color: var(--fumble); }
-.chat-log { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.chat-log { --muted: #c6c9d1; --fumble: #ffa0a0; background: #414652; flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 /* Com poucas mensagens, elas ficam embaixo, junto do campo de rolagem. */
 .chat-log > :first-child { margin-top: auto; }
 .chat-vazio { padding: 16px 12px; }
-.roll { display: flex; gap: 9px; padding: 9px 12px; border-top: 1px solid #30343e; }
-.roll.hidden-roll { background: var(--panel); }
+.roll { display: flex; gap: 9px; padding: 9px 12px; border-top: 1px solid #555b69; }
+.roll.hidden-roll { background: var(--panel-2); }
 .roll-main { flex: 1; min-width: 0; }
 .roll-head { display: flex; gap: 6px; align-items: baseline; font-size: 0.9rem; }
 .roll-head .who { font-weight: 700; }

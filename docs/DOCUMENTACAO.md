@@ -96,7 +96,7 @@ personagem um código secreto e validar as alterações numa função do banco.
 
 ### 3.1 Dados
 
-Os dados ficam no **chat de rolagens**, um box um tom mais claro que o painel, que ocupa a aba Mesa do painel da direita: histórico em cima
+Os dados ficam no **chat de rolagens**, um box um tom mais claro que o painel (a área das mensagens é um cinza mais claro ainda), que ocupa a aba Mesa do painel da direita: histórico em cima
 e, embaixo dele, o formulário. O formulário tem dois modos, escolhidos nas abas acima do campo (a escolha fica salva no navegador, `rpg.diceMode`):
 
 **Teste de perícia/atributo** (padrão)
