@@ -614,6 +614,7 @@ export function MapView({
                   character={character}
                   auras={auras.filter((a) => a.token_id === t.id)}
                   cell={cell}
+                  scale={view.scale}
                   nodes={tokenNodes}
                   draggable={canMove(t)}
                   selected={selectedIds.includes(t.id)}
@@ -745,7 +746,7 @@ export function MapView({
             <strong>{hab.name}</strong>:{' '}
             {alvosMarcados.length ? alvosMarcados.map(nomeToken).join(', ') : 'clique em cada alvo no mapa'}
           </span>
-          <button className="primary" disabled={!alvosMarcados.length} onClick={lancarNosMarcados}>
+          <button className="rolar" disabled={!alvosMarcados.length} onClick={lancarNosMarcados}>
             Lançar{alvosMarcados.length > 0 && ` em ${alvosMarcados.length}`}
           </button>
           <button onClick={() => setHab(null)}>Cancelar</button>
@@ -861,11 +862,18 @@ function ImageNode({ image, editable, selected, onSelect, onChange }: ImageNodeP
   )
 }
 
+/** Menor letra do nome do token, em pixels da tela. */
+const NOME_MIN = 10
+/** Limite desse mínimo, em casas: com o mapa muito pequeno (celular), letra maior faria os nomes se cobrirem. */
+const NOME_CASA = 0.42
+
 type TokenProps = {
   token: Token
   character: Character | null
   auras: Aura[]
   cell: number
+  /** Zoom do mapa: o nome busca ter ao menos NOME_MIN na tela. */
+  scale: number
   /** Registro dos nós no mapa, para mover a seleção inteira durante o arraste. */
   nodes: RefObject<Map<string, Konva.Group>>
   draggable: boolean
@@ -878,7 +886,7 @@ type TokenProps = {
   onDragging: (x: number, y: number) => void
 }
 
-function TokenNode({ token, character, auras, cell, nodes, draggable, selected, onPress, onClick, onDrop, onDragging }: TokenProps) {
+function TokenNode({ token, character, auras, cell, scale, nodes, draggable, selected, onPress, onClick, onDrop, onDragging }: TokenProps) {
   const url = token.image_url ?? character?.image_url ?? ''
   const [img] = useImage(url, 'anonymous')
   const d = cell * token.size
@@ -1024,7 +1032,7 @@ function TokenNode({ token, character, auras, cell, nodes, draggable, selected, 
         x={-cell}
         width={d + cell * 2}
         align="center"
-        fontSize={Math.max(10, cell * 0.22)}
+        fontSize={Math.max(10, cell * 0.22, Math.min(NOME_MIN / scale, cell * NOME_CASA))}
         fill="#fff"
         shadowColor="black"
         shadowBlur={4}

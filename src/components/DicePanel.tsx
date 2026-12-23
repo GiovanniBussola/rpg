@@ -253,7 +253,7 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
                     />
                   </label>
                 </div>
-                <button className="primary test-btn">
+                <button className="rolar test-btn">
                   Rolar {teste?.nome} <code>{sitValid ? testExpr : '…'}</code>
                 </button>
               </>
@@ -269,7 +269,7 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
                 placeholder="2d20+10"
                 aria-label="Expressão"
               />
-              <button className="primary">Rolar</button>
+              <button className="rolar">Rolar</button>
             </form>
             <div className="escolha soma" role="group" aria-label="Como tratar vários dados">
               <button

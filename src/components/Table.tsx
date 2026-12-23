@@ -19,7 +19,7 @@ import { MusicTab } from './MusicTab'
 import { useMusic } from '../hooks/useMusic'
 import { useSpellEffects } from '../hooks/useSpellEffects'
 import { totaisPorTipo } from '../lib/danos'
-import { rollExpression } from '../lib/dice'
+import { lerIndividuais, rollExpression } from '../lib/dice'
 import { sinal } from '../lib/sheet'
 import { available, spend } from '../lib/vitals'
 import { casasLivres, proximosNomes } from '../lib/ajudantes'
@@ -434,6 +434,7 @@ export function Table({ me, onLeave }: Props) {
 
   // PV e PM: o jogador vê só os dele; o mestre, os de todos.
   const myVitals = isGm ? characters.rows : myCharacter ? [myCharacter] : []
+  const minhaVez = myCharacter !== null && turnos.rows[0]?.vez === myCharacter.id
   const previewing = isGm && scene && !scene.is_active
 
   return (
@@ -465,6 +466,10 @@ export function Table({ me, onLeave }: Props) {
         </aside>
       )}
       <main className="map-area">
+        {/* A região existe sempre, para o leitor de tela anunciar quando a vez chega. */}
+        <div className="sua-vez" role="status">
+          {minhaVez && <span>Sua vez, {myCharacter.name}</span>}
+        </div>
         <DiceOverlay rolls={rolls.rows} characters={characters.rows} loaded={!rolls.loading} />
         {previewing && (
           <div className="preview-banner">
@@ -600,7 +605,22 @@ export function Table({ me, onLeave }: Props) {
         {isGm && tab === 'musica' && <MusicTab music={music} />}
         {isGm && tab === 'npcs' && <NpcsTab npcs={npcs.rows} />}
         {isGm && tab === 'personagens' && <CharactersTab characters={characters.rows} onUpdate={updateCharacter} />}
+        {tab !== 'mesa' && rolls.rows[0] && <UltimaRolagem roll={rolls.rows[0]} onOpen={() => setTab('mesa')} />}
       </aside>
     </div>
+  )
+}
+
+/** Faixa no rodapé das abas sem chat: a rolagem mais recente. Clicar abre o chat. */
+function UltimaRolagem({ roll, onOpen }: { roll: Roll; onOpen: () => void }) {
+  const total = (lerIndividuais(roll.detail) ?? [roll]).map((r) => r.total).join(' · ')
+  return (
+    <button className="ultima" onClick={onOpen} title="Abrir o chat de rolagens">
+      <span className="ultima-texto">
+        <strong>{roll.author}</strong> {roll.label}
+      </span>
+      {roll.is_hidden && <span className="badge">escondida</span>}
+      <strong className={`ultima-total ${roll.nat ?? ''}`}>{total}</strong>
+    </button>
   )
 }

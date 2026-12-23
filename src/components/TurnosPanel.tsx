@@ -100,7 +100,7 @@ export function TurnosPanel({ characters, tokens, turnos, isGm, onIniciativa, on
                 Minha: 1d20 +
                 <input type="number" value={mod} placeholder="0" aria-label="Modificador da iniciativa do Mestre" onChange={(e) => setMod(e.target.value)} />
               </label>
-              <button className="small">Rolar</button>
+              <button className="small rolar">Rolar</button>
             </form>
           )}
           {isGm && turnos && vez && (

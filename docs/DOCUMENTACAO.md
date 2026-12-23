@@ -96,9 +96,7 @@ personagem um código secreto e validar as alterações numa função do banco.
 
 ### 3.1 Dados
 
-Cada cor do chat tem um papel só, para ficar claro onde clicar: **vermelho** rola dados (o botão Rolar),
-**dourado** marca a opção escolhida, **campo claro** é onde se escreve, e o fundo escuro das mensagens é só leitura.
-Ao mexer no chat, não use vermelho em algo que não role dados.
+As cores do chat seguem os papéis da mesa toda (ver 3.9), e o fundo escuro das mensagens é só leitura.
 
 Os dados ficam no **chat de rolagens**, um box que ocupa a aba Mesa do painel da direita: histórico em cima
 e, embaixo dele, o formulário. O formulário tem dois modos, escolhidos nas abas acima do campo (a escolha fica salva no navegador, `rpg.diceMode`):
@@ -226,7 +224,9 @@ Arquivo: `src/components/MapView.tsx`.
 - Quem pode arrastar: o mestre arrasta todos; o jogador só o token do próprio personagem e os **ajudantes** dele.
 - **Ajudantes** (`tokens.dono_id`): tokens que uma habilidade conjurou (ver 3.8). Não são NPCs da biblioteca.
 - Visual: com imagem, a imagem é desenhada **inteira, sem borda nem recorte**, mantendo a proporção
-  (as artes já têm moldura). Sem imagem, um círculo na cor com as iniciais. O nome aparece abaixo.
+  (as artes já têm moldura). Sem imagem, um círculo na cor com as iniciais. O nome aparece abaixo e
+  cresce quando o mapa está longe, até ter 10 pixels na tela (`NOME_MIN` em `MapView`). O limite é 0,42 de uma casa,
+  para os nomes vizinhos não se cobrirem no celular.
 - Token selecionado ganha um contorno amarelo tracejado (só na tela de quem selecionou).
 - **Seleção de vários:** com o ponteiro, arrastar a partir do fundo (ou de uma área de efeito) desenha um retângulo que
   seleciona todos os tokens que ele toca. Só tokens (nunca imagens nem áreas) e só os que a pessoa pode mover. Para
@@ -270,6 +270,8 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
     do temporário e só o que sobra diminui o atual (100 de PV + 50 temp., perder 20 deixa 100 + 30). Ganhos vão para o
     atual. O gasto de PM das habilidades segue a mesma regra, e o PM disponível para usar é atual + temporário.
   - O jogador vê e edita só o próprio personagem; o mestre vê e edita todos, com nome e imagem.
+  - Na tela do mestre cada personagem ocupa **uma linha**, com as barras de PV e PM lado a lado (`VitalsRow`), para o combate
+    caber na tela. Clicar numa barra abre embaixo dela o campo com Perder, Recuperar e o temporário; clicar de novo fecha.
   - Todos recebem as mudanças ao vivo pelo Realtime da tabela `characters`.
 
 **Ficha** (botão "Ficha" em cada personagem; listas em `src/lib/sheet.ts`)
@@ -300,7 +302,7 @@ Aba **NPCs** (`NpcsTab`). Tabela `npcs`.
 
 **PV e PM dos NPCs** (`src/components/NpcVitalsPanel.tsx`, tabela `npc_vitals`)
 - Box à **esquerda do mapa, só na tela do mestre**, com o PV e o PM de cada NPC da cena que ele está vendo. Funciona
-  como o dos personagens (ver 3.4): a barra só mostra, e **Perder**, **Recuperar** e o campo `+` mudam os valores.
+  como o dos personagens (ver 3.4): uma linha por NPC, e clicar na barra abre **Perder**, **Recuperar** e o campo `+`.
 - PV ou PM **vazio no cadastro = não é relevante**: aquele valor não aparece. NPC sem os dois não aparece, e sem nenhum
   NPC com PV ou PM na cena a box some. Ajudantes conjurados não entram.
 - Cada token tem os próprios valores (Troll e Troll - 2 perdem PV separados). O token entra na cena cheio, também ao duplicar.
@@ -322,7 +324,7 @@ Box **Turnos** à esquerda do mapa, para todos (`src/components/TurnosPanel.tsx`
 - A do mestre vale para o Mestre: pelo campo "Minha", que aparece na box, ou pelo chat de rolagens. Se ele usar a ficha de um personagem da
   cena ("Iniciativa · Tuk"), vale para o personagem. Rolagem escondida entra na posição certa, com "?" no lugar do valor.
 - Quando todos rolaram, a vez vai para o primeiro, no turno 1. **Começar sem esperar** adianta isso.
-- O nome de quem está na vez fica circulado. Só o mestre passa a vez (**Passar a vez** e **Voltar**). Do último para o primeiro,
+- O nome de quem está na vez fica circulado, e o jogador da vez vê o aviso **Sua vez** em cima do mapa. Só o mestre passa a vez (**Passar a vez** e **Voltar**). Do último para o primeiro,
   o número do turno aumenta em um.
 - O mestre muda a ordem com ▲ e ▼, a qualquer momento, menos enquanto espera as rolagens.
 - A espera vale para uma cena por vez: a que o mestre está vendo quando clica em Iniciativa.
@@ -471,8 +473,9 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
     em habilidades com **tipo de dano**, uma vez por uso. Com mais de um tipo, entram no primeiro (Lança Ígnea: `5d6+13`
     perfuração + `4d6` fogo).
   A lista e a escolha de melhorias já mostram o custo e os dados finais; o cadastro da habilidade guarda os valores originais.
-- **Usar**: confere o PM atual (precisa estar preenchido e, somado ao PM temporário, ser pelo menos o custo; senão mostra
-  o aviso e não faz nada). O custo é debitado (primeiro do PM temporário) e os dados são rolados **junto com a animação**,
+- **Usar**: confere o PM atual (precisa estar preenchido e, somado ao PM temporário, ser pelo menos o custo; senão o próprio
+  botão fica desligado e diz **Faltam N PM** ou **Preencha o PM**). Na lista, uma habilidade com truque continua ligada, porque
+  o truque sai por 0 PM. Outros avisos aparecem na própria habilidade. O custo é debitado (primeiro do PM temporário) e os dados são rolados **junto com a animação**,
   no clique que coloca a habilidade no mapa (no cone e na linha, o segundo clique), e não no botão Usar. Desistir antes
   disso não gasta nem rola nada. O PM é conferido de novo nesse clique. Sem clique (em quem usa, sem mapa ou sem nada para
   mostrar), acontece direto no Usar. A rolagem é pública, com o rótulo `<nome> · gastou <N> PM`, e aparece no histórico e
@@ -494,8 +497,8 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   tiram. Na aba Habilidades, a caixa **Ajudantes na cena** lista os do personagem, com ✕ e **Dispensar todos**. Eles não
   somem sozinhos quando a magia acaba, e os PV deles não são controlados pelo site.
 - A **busca** (lupa) no topo da lista procura no nome e no resumo, sem ligar para acentos nem maiúsculas.
-- A lista mostra o **resumo**; "Ver descrição completa" abre o texto todo. Sem resumo, aparecem as duas primeiras linhas
-  da descrição.
+- A lista é compacta: nome, custo, dados, área e uma linha do **resumo** (sem resumo, o começo da descrição). Clicar no nome
+  abre o resto, com a descrição completa. O **Poder de magia** fica recolhido numa linha acima da busca.
 - **Nova habilidade** e **Editar** abrem um modal no meio da tela. Esc, ✕ e Cancelar fecham; se algo mudou, pede confirmação.
   **Excluir** fica só dentro do modal de editar, com confirmação.
 - Com projétil e o personagem com token na cena, quem usa grava a área (com id gerado ali) e envia o projétil a todos
@@ -531,6 +534,12 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
 
 ### 3.9 Interface
 
+- **Cada cor tem um papel só, na mesa toda**, para ficar claro onde clicar (estilos no topo de `src/index.css`):
+  - **vermelho** (`.rolar`): rola dados ou usa uma habilidade. Não use em outra ação. A exceção é o PV (barra e Perder);
+  - **dourado**: o que está escolhido (aba, opção, ferramenta) e avisos de destaque, como "Sua vez";
+  - **campo claro**: onde se escreve ou se escolhe num formulário;
+  - **cinza com borda**: os outros botões. O principal da tela usa `.primary`, com fundo mais claro.
+- Nas abas sem chat, uma faixa no rodapé do painel mostra a **última rolagem**; clicar nela abre a aba Mesa.
 - Painel lateral à direita com 380 px; em telas com menos de 900 px o painel vai para baixo do mapa.
 - Coluna à esquerda do mapa com 290 px: box de turnos (todos, ver 3.5.1), box de PV e PM (o jogador vê o seu; o mestre, todos, ver 3.4) e, para o mestre, box dos NPCs (ver 3.5). Com todas recolhidas, vira uma faixa estreita; em telas com menos de 900 px, entre o mapa e o painel.
 - Abas do mestre: **Mesa** (dados), **Habilidades**, **Sessões**, **Cena**, **NPCs**, **Personagens**, **Música**. Jogadores veem **Mesa**, **Habilidades** e **Personagem**.

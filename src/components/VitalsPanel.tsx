@@ -13,7 +13,10 @@ type Props = {
   onUpdate: (id: string, patch: Partial<Character>) => void
 }
 
-/** Box à esquerda do mapa: PV e PM dos personagens. As barras só mostram; quem muda o valor são os botões. */
+/**
+ * Box à esquerda do mapa: PV e PM dos personagens. As barras só mostram; quem muda o valor são os botões.
+ * O mestre, que vê todos, tem uma linha por personagem para o combate inteiro caber na tela.
+ */
 export function VitalsPanel({ characters, showNames, onUpdate }: Props) {
   const [open, setOpen] = useState(() => localStorage.getItem(KEY) !== 'fechada')
   if (characters.length === 0) return null
@@ -31,35 +34,110 @@ export function VitalsPanel({ characters, showNames, onUpdate }: Props) {
       </button>
       {open && (
         <div className="vitals-list">
-          {characters.map((c) => (
-            <div key={c.id} className="vitals">
-              {showNames && (
-                <div className="vitals-name">
-                  <Avatar character={c} size={20} />
-                  <span>{c.name}</span>
-                </div>
-              )}
-              <Vital
-                kind="hp"
-                label="PV"
-                dono={showNames ? ` de ${c.name}` : ''}
-                pool={{ value: c.hp, temp: c.hp_temp ?? 0 }}
-                max={c.hp_max}
-                onChange={(p) => onUpdate(c.id, { hp: p.value, hp_temp: p.temp })}
-              />
-              <Vital
-                kind="mp"
-                label="PM"
-                dono={showNames ? ` de ${c.name}` : ''}
-                pool={{ value: c.mp, temp: c.mp_temp ?? 0 }}
-                max={c.mp_max}
-                onChange={(p) => onUpdate(c.id, { mp: p.value, mp_temp: p.temp })}
-              />
-            </div>
-          ))}
+          {showNames && <VitalsTitulos labels={['PV', 'PM']} />}
+          {characters.map((c) => {
+            const itens: Item[] = [
+              {
+                kind: 'hp',
+                label: 'PV',
+                pool: { value: c.hp, temp: c.hp_temp ?? 0 },
+                max: c.hp_max,
+                onChange: (p) => onUpdate(c.id, { hp: p.value, hp_temp: p.temp }),
+              },
+              {
+                kind: 'mp',
+                label: 'PM',
+                pool: { value: c.mp, temp: c.mp_temp ?? 0 },
+                max: c.mp_max,
+                onChange: (p) => onUpdate(c.id, { mp: p.value, mp_temp: p.temp }),
+              },
+            ]
+            if (showNames) return <VitalsRow key={c.id} avatar={c} nome={c.name} itens={itens} />
+            return (
+              <div key={c.id} className="vitals">
+                {itens.map((i) => (
+                  <Vital key={i.kind} {...i} dono="" />
+                ))}
+              </div>
+            )
+          })}
         </div>
       )}
     </section>
+  )
+}
+
+type Item = Pick<VitalProps, 'kind' | 'label' | 'pool' | 'max' | 'origem' | 'onChange'>
+
+/** Títulos das colunas de barras das linhas compactas. */
+export function VitalsTitulos({ labels }: { labels: string[] }) {
+  return (
+    <div className="vitals-titulos" aria-hidden>
+      {labels.map((l) => (
+        <span key={l}>{l}</span>
+      ))}
+    </div>
+  )
+}
+
+type VitalsRowProps = {
+  avatar: Pick<Character, 'name' | 'color' | 'image_url'>
+  nome: string
+  /** Uma barra por coluna. Nulo = esse valor não é relevante e o lugar fica vazio. */
+  itens: (Item | null)[]
+  /** Clique no nome (NPC: seleciona o token). Sem isso, o nome é só texto. */
+  onNome?: () => void
+  selecionado?: boolean
+}
+
+/** Lado do mestre: uma linha por personagem ou NPC. Clicar numa barra abre embaixo o campo de perder ou recuperar dela. */
+export function VitalsRow({ avatar, nome, itens, onNome, selecionado }: VitalsRowProps) {
+  const [aberto, setAberto] = useState<Item['kind'] | null>(null)
+  const item = itens.find((i) => i?.kind === aberto)
+  const conteudo = (
+    <>
+      <Avatar character={avatar} size={22} />
+      <span>{nome}</span>
+    </>
+  )
+  return (
+    <div className="vitals-row">
+      <div className="vitals-linha">
+        {onNome ? (
+          <button className={`vitals-name ${selecionado ? 'active' : ''}`} onClick={onNome} title={`${nome}: selecionar no mapa`}>
+            {conteudo}
+          </button>
+        ) : (
+          <div className="vitals-name" title={nome}>
+            {conteudo}
+          </div>
+        )}
+        {itens.map((i, n) => {
+          if (!i) return <span key={n} className="vital-mini-vazio" />
+          const { value, temp } = i.pool
+          const max = i.max ?? '?'
+          const longo = `${value ?? '–'}${temp > 0 ? `+${temp}` : ''}/${max}`.length > 7
+          return (
+            <button
+              key={i.kind}
+              className={`vital-bar vital-mini ${i.kind} ${longo ? 'longo' : ''}`}
+              aria-expanded={aberto === i.kind}
+              aria-label={`${i.label} de ${nome}: ${value ?? 'não preenchido'} de ${max}${temp > 0 ? `, mais ${temp} temporário` : ''}`}
+              title={`Mudar o ${i.label}`}
+              onClick={() => setAberto(aberto === i.kind ? null : i.kind)}
+            >
+              <Fills pool={i.pool} max={i.max} />
+              <span className="vital-leitura">
+                <strong className={value !== null && value < 0 ? 'negativo' : ''}>{value ?? '–'}</strong>
+                {temp > 0 && <span className="vital-extra">+{temp}</span>}
+                <span className="vital-de">/{max}</span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      {item && <Vital key={item.kind} {...item} dono={` de ${nome}`} autoFocus />}
+    </div>
   )
 }
 
@@ -72,11 +150,13 @@ type VitalProps = {
   max: number | null
   /** Onde o máximo é preenchido, para as dicas. */
   origem?: string
+  /** Põe o cursor no campo de quantidade ao aparecer. */
+  autoFocus?: boolean
   onChange: (p: Pool) => void
 }
 
 /** PV ou PM de um personagem ou NPC: barra só de leitura e, embaixo, o campo com quanto perdeu ou recuperou. */
-export function Vital({ kind, label, dono, pool, max, origem = 'da ficha', onChange }: VitalProps) {
+export function Vital({ kind, label, dono, pool, max, origem = 'da ficha', autoFocus, onChange }: VitalProps) {
   const [text, setText] = useState('')
   const { value, temp } = pool
   const n = Number(text)
@@ -118,6 +198,7 @@ export function Vital({ kind, label, dono, pool, max, origem = 'da ficha', onCha
             step={1}
             value={text}
             placeholder="Quanto?"
+            autoFocus={autoFocus}
             aria-label={`Quantidade de ${label}${dono}`}
             onChange={(e) => setText(e.target.value)}
           />

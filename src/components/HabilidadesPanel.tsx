@@ -79,6 +79,8 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
   })
   const habilidades = table.rows
   const [error, setError] = useState<string | null>(null)
+  // Habilidade usada por último: o aviso de erro aparece nela, e não no fim da lista.
+  const [erroEm, setErroEm] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<HabilidadeDraft | null>(null)
   // Habilidade com melhorias aberta para escolher antes de usar: id, quantas vezes cada melhoria e, se conjura, quantos ajudantes.
@@ -144,6 +146,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
     if (!h || !confirm(`Excluir a habilidade "${h.name}"?`)) return
     setEditing(null)
     setError(null)
+    setErroEm(null)
     table.setRows((rs) => rs.filter((x) => x.id !== h.id))
     const { error } = await supabase.from('habilidades').delete().eq('id', h.id).eq('character_id', charId)
     if (error) setError(error.message)
@@ -154,6 +157,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
   function use(h: Habilidade, qtd: number[] = [], ajudantes: number | null = null) {
     if (!character) return
     setError(null)
+    setErroEm(h.id)
     const uso = montarUso(h, qtd, poder)
     const quem = isGm ? `${character.name} tem` : 'você tem'
     if (uso.custo > 0) {
@@ -201,6 +205,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
 
   function editar(d: HabilidadeDraft) {
     setError(null)
+    setErroEm(null)
     setChoosing(null)
     setEditing(d)
   }
@@ -288,7 +293,12 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
         </div>
       )}
 
-      {poder && <PoderEditor key={charId} poder={poder} onChange={(p) => onPoder(charId, p)} />}
+      {poder && (
+        <details className="poder-resumo">
+          <summary>Poder de magia: {poderTexto(poder)}</summary>
+          <PoderEditor key={charId} poder={poder} onChange={(p) => onPoder(charId, p)} />
+        </details>
+      )}
 
       {habilidades.length > 0 && (
         <label className="hab-busca">
@@ -306,16 +316,25 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
           const area = areaTexto(h)
           const { custo: pm, dadosTexto: dados } = montarUso(h, [], poder)
           const semPm = pm > 0 && (character.mp === null || pmTotal(character) < pm)
-          const custo = [dados && <code key="e">{dados}</code>, pm > 0 && `${pm} PM`].filter(Boolean)
+          const custo = [
+            pm > 0 && `${pm} PM`,
+            dados && <code key="e">{dados}</code>,
+            h.area_kind && h.area_size && `${KIND_LABEL[h.area_kind]} ${formatMeters(h.area_size * SQUARE_M)}`,
+          ].filter(Boolean)
           const mels = melhoriasDe(h)
           const aberta = choosing?.id === h.id
           const escolhe = mels.length > 0 || Boolean(h.invocacao)
           const inteira = aberto === h.id
+          // Sem PM não dá para usar, a não ser que um truque (0 PM) resolva.
+          const travada = semPm && !mels.some((m) => m.truque)
+          const resumo = h.resumo || h.description
           return (
             <li key={h.id} style={{ borderLeftColor: h.color ?? character.color }}>
               {h.sprite_url && <SpriteThumb url={h.sprite_url} frames={h.sprite_frames} />}
               <div className="spell-info">
-                <strong>{h.name}</strong>
+                <button type="button" className="hab-nome" aria-expanded={inteira} title="Ver os detalhes" onClick={() => setAberto(inteira ? null : h.id)}>
+                  {h.name}
+                </button>
                 {custo.length > 0 && (
                   <span className="muted">
                     {custo.map((c, i) => (
@@ -326,28 +345,30 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
                     ))}
                   </span>
                 )}
-                {area && (
-                  <span className="muted">
-                    {area}
-                    {h.projectile_url && ' · com projétil'}
+                {resumo && !aberta && !inteira && (
+                  <span className="hab-resumo muted" title={h.resumo ?? undefined}>
+                    {resumo}
                   </span>
                 )}
               </div>
               <div className="hab-actions">
                 <button
-                  className={aberta ? 'small' : 'small primary'}
+                  className={aberta || travada ? 'small' : 'small rolar'}
+                  disabled={travada && !aberta}
                   onClick={() => (escolhe ? setChoosing(aberta ? null : { id: h.id, qtd: mels.map(() => 0), ajudantes: null }) : use(h))}
                   title={
-                    escolhe
-                      ? 'Escolher as opções e usar'
-                      : semPm
-                        ? 'PM insuficiente'
+                    travada
+                      ? character.mp === null
+                        ? 'Preencha o PM atual no box PV e PM, à esquerda do mapa'
+                        : `Custa ${pm} PM e o PM atual é ${pmTexto(character)}`
+                      : escolhe
+                        ? 'Escolher as opções e usar'
                         : [dados && `Rola ${dados}`, pm > 0 && `gasta ${pm} PM`, area && 'depois de escolher a área no mapa']
                             .filter(Boolean)
                             .join(', ')
                   }
                 >
-                  {aberta ? 'Fechar' : 'Usar'}
+                  {aberta ? 'Fechar' : travada ? faltaPm(pm, character.mp === null ? null : pmTotal(character)) : 'Usar'}
                 </button>
                 <button
                   className="small"
@@ -356,7 +377,13 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
                   Editar
                 </button>
               </div>
-              <div className="hab-texto">
+              <div className="hab-texto" hidden={!aberta && !inteira}>
+                {area && (
+                  <span className="muted">
+                    {area}
+                    {h.projectile_url && ' · com projétil'}
+                  </span>
+                )}
                 {(mels.length > 0 || h.invocacao) && !aberta && (
                   <span className="muted">
                     {[
@@ -388,6 +415,11 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
                   onUse={() => use(h, choosing.qtd, choosing.ajudantes)}
                 />
               )}
+              {error && !editing && erroEm === h.id && (
+                <p className="error hab-erro" role="alert">
+                  {error}
+                </p>
+              )}
             </li>
           )
         })}
@@ -418,7 +450,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
           onDelete={remove}
         />
       )}
-      {error && !editing && <p className="error">{error}</p>}
+      {error && !editing && !lista.some((h) => h.id === erroEm) && <p className="error">{error}</p>}
     </Section>
   )
 }
@@ -456,6 +488,23 @@ const custoTexto = (m: Melhoria) => (m.truque ? 'truque, 0 PM' : m.custo > 0 ? `
 /** PM que dá para gastar: atual + temporário. */
 function pmTotal(c: Character): number {
   return available({ value: c.mp, temp: c.mp_temp ?? 0 }) ?? 0
+}
+
+/** Texto do botão Usar quando o PM não dá. `pm` nulo = o PM atual não foi preenchido. */
+function faltaPm(custo: number, pm: number | null): string {
+  if (pm === null) return 'Preencha o PM'
+  const n = custo - pm
+  return `${n === 1 ? 'Falta' : 'Faltam'} ${n} PM`
+}
+
+/** O poder de magia numa linha, ex.: "metade dos PM, +13 no dano, +1 dado". */
+function poderTexto(p: PoderMagia): string {
+  const partes = [
+    p.meio_pm && 'metade dos PM',
+    p.dano !== 0 && `${p.dano > 0 ? '+' : ''}${p.dano} no dano`,
+    p.dados > 0 && `+${p.dados} ${p.dados === 1 ? 'dado' : 'dados'}`,
+  ].filter(Boolean)
+  return partes.join(', ') || 'sem bônus'
 }
 
 /** PM para mostrar nos avisos, ex.: "3 (+2 temporários)". */
@@ -877,8 +926,8 @@ function MelhoriasChooser({
           )}
           {falta && <span className="muted"> · PM atual: {pmTexto}</span>}
         </span>
-        <button type="button" className="primary hab-usar" onClick={onUse}>
-          Usar
+        <button type="button" className="rolar hab-usar" disabled={falta} onClick={onUse}>
+          {falta ? faltaPm(uso.custo, pm) : uso.custo > 0 ? `Usar por ${uso.custo} PM` : 'Usar'}
         </button>
       </div>
     </div>

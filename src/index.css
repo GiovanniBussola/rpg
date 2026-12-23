@@ -11,6 +11,9 @@
   --mp: #2f6fde;
   --hp-temp: #2fae4e;
   --mp-temp: #8b45d6;
+  --borda-ativa: #6b7180;
+  --campo: #e8e6e3;
+  --campo-texto: #1b1d23;
   color-scheme: dark;
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
   font-size: 14px;
@@ -24,18 +27,36 @@ h1, h2, h3 { margin: 0 0 0.6rem; }
 h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 code { background: var(--panel-2); padding: 0 4px; border-radius: 4px; }
 
-button, input, select {
+/*
+ * Cada cor tem um papel só, na mesa toda, para ficar claro onde clicar:
+ * vermelho (.rolar) = rola dados ou usa uma habilidade; dourado = o que está escolhido; campo claro = onde se escreve;
+ * cinza com borda = os outros botões (.primary é o principal). PV também é vermelho, na barra e no Perder.
+ */
+button, input, select, textarea {
   font: inherit;
   color: inherit;
   background: var(--panel-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--borda-ativa);
   border-radius: 6px;
   padding: 6px 10px;
 }
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), select, textarea {
+  background: var(--campo);
+  color: var(--campo-texto);
+  border-color: transparent;
+  color-scheme: light;
+}
+::placeholder { color: #5f636d; opacity: 1; }
+input:is([type='checkbox'], [type='radio'], [type='range']) { accent-color: var(--accent-2); }
+:is(button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 button { cursor: pointer; }
-button:hover { border-color: #4a4f5c; }
+button:hover { border-color: #8f96a6; }
 button:disabled { opacity: 0.6; cursor: default; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.primary { background: #434957; border-color: #7d8494; color: #fff; font-weight: 600; }
+button.primary:hover:not(:disabled) { background: #525969; }
+button.rolar { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.rolar:disabled { background: #434957; border-color: #7d8494; }
+button.rolar:hover:not(:disabled) { background: #e0203f; border-color: #e0203f; }
 button.ghost { background: transparent; }
 button.small, .small { padding: 3px 8px; font-size: 0.85rem; }
 button.danger:hover { border-color: var(--accent); color: #ff6b6b; }
@@ -115,12 +136,23 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 .map-wrap canvas { touch-action: none; }
 .map-wrap.mao canvas { cursor: grab; }
 .map-wrap.mao canvas:active { cursor: grabbing; }
+.sua-vez { position: absolute; top: 12px; left: 0; right: 0; z-index: 6; display: flex; justify-content: center; pointer-events: none; }
+.sua-vez span { padding: 8px 22px; border-radius: 8px; background: var(--accent-2); color: #1b1d23; font-weight: 700; font-size: 1.1rem; }
 .map-hint { position: absolute; left: 10px; bottom: 8px; font-size: 0.75rem; color: var(--muted); pointer-events: none; }
 .sidebar { grid-column: 3; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--panel); min-height: 0; overflow-y: auto; }
 .sidebar-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+/* Última rolagem, no rodapé das abas sem chat */
+.ultima { position: sticky; bottom: 0; z-index: 3; flex: none; margin-top: auto; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border: solid var(--borda-ativa); border-width: 1px 0 0; border-radius: 0; background: var(--bg); text-align: left; }
+.ultima:focus-visible { outline-offset: -3px; }
+.ultima-texto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ultima-total { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.ultima-total.crit { color: var(--accent-2); }
+.ultima-total.fumble { color: #ff8f8f; }
+.sidebar:has(.ultima) .sheet-actions { bottom: 44px; }
 .tabs { display: flex; border-bottom: 1px solid var(--border); }
 .tabs button { flex: 1; border: none; border-radius: 0; background: transparent; padding: 10px; color: var(--muted); }
-.tabs button.active { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.tabs button.active { color: var(--accent-2); font-weight: 600; box-shadow: inset 0 -3px var(--accent-2); }
+.tabs button:focus-visible { outline-offset: -3px; }
 .panel { padding: 12px; border-bottom: 1px solid var(--border); }
 
 /* Grupo */
@@ -145,7 +177,7 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 .test-form { display: flex; flex-direction: column; gap: 6px; }
 .test-row { display: flex; gap: 6px; align-items: flex-end; }
 .field { display: flex; flex-direction: column; gap: 2px; font-size: 0.75rem; color: var(--muted); min-width: 0; }
-.field select, .field input { color: var(--text); font-size: 0.9rem; }
+.field select, .field input { font-size: 0.9rem; }
 .field.sit input { width: 84px; }
 .test-btn { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 1rem; }
 .test-btn code { background: rgba(0, 0, 0, 0.25); font-weight: 400; font-size: 0.85rem; }
@@ -158,11 +190,9 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 .danos-editor input, .danos-editor select { flex: 1; min-width: 0; }
 
 /*
- * Chat de rolagens. Cada cor tem um papel só, para ficar claro onde clicar:
- * vermelho = rola dados; dourado = opção escolhida; campo claro = onde se escreve; o resto é leitura.
+ * Chat de rolagens. As cores seguem os papéis do topo deste arquivo.
  */
 .chat {
-  --borda-ativa: #6b7180; --campo: #e8e6e3; --campo-texto: #1b1d23;
   flex: 1; min-height: 480px; margin: 10px; border: 1px solid #3b404c; border-radius: 10px; overflow: hidden;
   display: flex; flex-direction: column; background: var(--panel-2);
 }
@@ -208,14 +238,10 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 
 /* Formulário */
 .chat-form { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px; }
-.chat-form :is(input:not([type='checkbox']), select) {
-  background: var(--campo); color: var(--campo-texto); border-color: transparent; color-scheme: light; min-width: 0;
-}
-.chat-form ::placeholder { color: #5f636d; opacity: 1; }
+.chat-form :is(input:not([type='checkbox']), select) { min-width: 0; }
 .chat-form .expr { height: 42px; }
 .chat-form .test-row select { width: 100%; padding: 6px; }
 .chat-form .field { color: #b9bcc5; }
-.chat-form .primary:hover { background: #e0203f; border-color: #e0203f; }
 .chat-form .error { margin: 0; font-size: 0.9rem; color: #ff8f8f; }
 .chat-modos { display: flex; margin: 0 -12px; border: solid #3b404c; border-width: 1px 0; }
 .chat-modos button { flex: 1; border: none; border-radius: 0; background: transparent; padding: 10px 4px; font-size: 0.93rem; color: #b9bcc5; }
@@ -230,17 +256,16 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 .list { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .list li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; background: var(--panel-2); cursor: default; }
 .list li.active { outline: 1px solid var(--accent-2); }
-.list select { padding: 2px 4px; }
+.list select { padding: 2px 4px; background: var(--panel-2); color: var(--text); border-color: var(--borda-ativa); color-scheme: dark; }
 .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
-.file-btn { display: inline-block; cursor: pointer; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-2); }
+.file-btn { display: inline-block; cursor: pointer; border: 1px solid var(--borda-ativa); border-radius: 6px; background: var(--panel-2); }
 .slider { display: grid; grid-template-columns: 110px 1fr 70px; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 0.85rem; }
 .slider input[type='number'] { width: 70px; padding: 3px 6px; }
 .col { display: flex; flex-direction: column; gap: 6px; }
 .file-btn.disabled { opacity: 0.6; cursor: default; }
 .char-edit { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .char-edit li { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: var(--panel-2); }
-.char-edit input { background: var(--panel); }
 button.small.active { border-color: var(--accent-2); color: var(--accent-2); }
 .sheet-edit { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
 .sheet-edit h4 { margin: 4px 0 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
@@ -356,30 +381,47 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
 .sheet-actions { position: sticky; bottom: 0; background: var(--panel-2); padding: 6px 0 2px; border-top: 1px solid var(--border); }
 
 /* Lista de habilidades */
-.spell-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.spell-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-left: 4px solid; border-radius: 8px; }
+.spell-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.spell-list li { display: flex; align-items: center; gap: 4px 8px; padding: 5px 8px; border: 1px solid var(--border); border-left: 4px solid; border-radius: 8px; }
 .spell-list li.active { background: rgba(240, 124, 26, 0.12); }
-.spell-info { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; }
+.spell-info { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; font-size: 0.85rem; }
 
 /* PV e PM (boxes à esquerda do mapa) */
 .vitals-list { display: flex; flex-direction: column; gap: 10px; }
 .vitals { display: flex; flex-direction: column; gap: 6px; }
-.vitals-list .vitals + .vitals { padding-top: 10px; border-top: 1px solid var(--border); }
 .vitals-name { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+/* Mestre: uma linha por personagem ou NPC */
+.vitals-list:has(> .vitals-row) { gap: 6px; }
+.vitals-titulos { display: flex; justify-content: flex-end; gap: 6px; margin: -8px 0 -4px; font-size: 0.75rem; color: var(--muted); }
+.vitals-titulos span, .vital-mini, .vital-mini-vazio { width: 76px; flex: none; text-align: center; }
+.vitals-linha { display: flex; align-items: center; gap: 6px; }
+.vitals-linha .vitals-name { flex: 1; min-width: 0; padding: 3px; }
+.vitals-linha .vitals-name > span:last-child { min-width: 0; font-size: 0.92rem; line-height: 1.15; overflow-wrap: anywhere; }
+button.vital-mini { height: 28px; padding: 0; border-color: var(--borda-ativa); }
+.vital-mini[aria-expanded='true'] { outline: 2px solid var(--accent-2); }
+.vital-mini .vital-leitura { gap: 1px; cursor: pointer; }
+.vital-mini .vital-leitura strong { font-size: 0.95rem; }
+.vital-mini .vital-leitura .vital-de { font-size: 0.75rem; }
+.vital-mini.longo .vital-leitura :is(strong, .vital-extra, .vital-de) { font-size: 0.72rem; }
+.vital-mini.hp .vital-extra { color: #7be596; }
+.vital-mini.mp .vital-extra { color: #cdaeff; }
+.vitals-row .vital { margin: 6px 0 4px; }
 .vital { display: grid; grid-template-columns: 24px 1fr 52px; gap: 4px 6px; align-items: center; }
 .vital-label { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; }
 .vital.hp .vital-label { color: #ff6b7d; }
 .vital.mp .vital-label { color: #7fa8ff; }
 .vital-bar { position: relative; height: 32px; border-radius: 6px; background: #111; border: 1px solid var(--border); overflow: hidden; }
 .vital-bar .fill { position: absolute; inset: 0 auto 0 0; opacity: 0.55; transition: width 0.2s; }
-.vital.hp .fill { background: var(--hp); }
-.vital.mp .fill { background: var(--mp); }
-.vital.hp .fill.temp { background: var(--hp-temp); }
-.vital.mp .fill.temp { background: var(--mp-temp); }
+:is(.vital, .vital-mini).hp .fill { background: var(--hp); }
+:is(.vital, .vital-mini).mp .fill { background: var(--mp); }
+:is(.vital, .vital-mini).hp .fill.temp { background: var(--hp-temp); }
+:is(.vital, .vital-mini).mp .fill.temp { background: var(--mp-temp); }
 .vital-temp { display: flex; align-items: center; gap: 2px; font-weight: 700; }
 .vital.hp .vital-temp { color: #5fd47c; }
 .vital.mp .vital-temp { color: #b58cf0; }
-.vital-temp input { width: 100%; min-width: 0; height: 32px; padding: 0 4px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; border-color: currentColor; color: inherit; }
+.vital-temp input { width: 100%; min-width: 0; height: 32px; padding: 0 4px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.vital.hp .vital-temp input { color: #1f6b35; }
+.vital.mp .vital-temp input { color: #5a2c98; }
 
 /* Imagens livres da cena (aba Cena) */
 .scene-image-thumb { width: 36px; height: 36px; object-fit: contain; border-radius: 4px; background: var(--panel-2); }
@@ -407,7 +449,7 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
 .hab-modal-pe .error { flex: 1; margin: 0; }
 .hab-form-row { align-items: flex-end; flex-wrap: nowrap; }
 .hab-form .field.grow { flex: 1; }
-.hab-form textarea { font: inherit; font-size: 0.9rem; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; resize: vertical; }
+.hab-form textarea { font-size: 0.9rem; padding: 6px 8px; resize: vertical; }
 .hab-foot { margin-top: 4px; }
 .hab-thumb { width: 36px; height: 36px; flex-shrink: 0; border-radius: 4px; background-color: var(--panel-2); background-repeat: no-repeat; background-position: 0 0; image-rendering: pixelated; }
 .hab-sprite { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px 8px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -422,7 +464,14 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
 .hab-qtd { min-width: 1.5em; text-align: center; }
 .hab-mel { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; border-top: 1px dashed var(--border); }
 .hab-texto { flex-basis: 100%; display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; }
-.hab-texto:empty { display: none; }
+.hab-texto[hidden] { display: none; }
+.hab-nome { max-width: 100%; padding: 0; border: none; border-radius: 2px; background: transparent; font-weight: 700; text-align: left; }
+.hab-nome:hover { text-decoration: underline; text-underline-offset: 2px; }
+.hab-resumo { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hab-erro { flex-basis: 100%; font-size: 0.85rem; }
+.poder-resumo { margin-bottom: 8px; }
+.poder-resumo summary { cursor: pointer; color: #c6c9d1; border-radius: 2px; }
+.poder-resumo[open] summary { margin-bottom: 6px; }
 .hab-mel-desc { display: block; color: var(--muted); font-size: 0.8rem; line-height: 1.35; }
 .hab-busca { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; padding: 6px 0 8px; background: var(--panel); color: var(--muted); }
 .hab-busca svg { position: absolute; left: 10px; pointer-events: none; }
@@ -444,9 +493,9 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
 .music-volume { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; color: var(--accent-2); }
 .music-volume input { flex: 1; min-width: 0; padding: 0; background: transparent; border: none; accent-color: var(--accent-2); }
 .music-seek { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
-.music-seek input { flex: 1; min-width: 0; padding: 0; background: transparent; border: none; accent-color: var(--accent); }
+.music-seek input { flex: 1; min-width: 0; padding: 0; background: transparent; border: none; accent-color: var(--accent-2); }
 .music-note { font-size: 0.75rem; }
-.music-list li input { background: var(--panel); min-width: 0; padding: 2px 6px; }
+.music-list li input { min-width: 0; padding: 2px 6px; }
 .music-meta { font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 .music-upload { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 0.85rem; }
 .music-error { color: #ff6b6b; }

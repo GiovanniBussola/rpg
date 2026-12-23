@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { NpcVitals, Token } from '../lib/types'
-import { Avatar } from './Avatar'
-import { Vital } from './VitalsPanel'
+import type { Pool } from '../lib/vitals'
+import { VitalsRow, VitalsTitulos } from './VitalsPanel'
 
 const KEY = 'rpg.npcBox'
 
@@ -25,6 +25,9 @@ export function NpcVitalsPanel({ tokens, vitals, selectedIds, onSelect, onUpdate
     return v && (v.hp_max !== null || v.mp_max !== null) ? [{ t, v }] : []
   })
   if (npcs.length === 0) return null
+  // Coluna que nenhum NPC da cena usa não aparece.
+  const temPv = npcs.some(({ v }) => v.hp_max !== null)
+  const temPm = npcs.some(({ v }) => v.mp_max !== null)
 
   function toggle() {
     localStorage.setItem(KEY, open ? 'fechada' : 'aberta')
@@ -39,40 +42,35 @@ export function NpcVitalsPanel({ tokens, vitals, selectedIds, onSelect, onUpdate
       </button>
       {open && (
         <div className="vitals-list">
-          {npcs.map(({ t, v }) => (
-            <div key={t.id} className="vitals">
-              <button
-                className={`vitals-name ${selectedIds.includes(t.id) ? 'active' : ''}`}
-                onClick={() => onSelect(t.id)}
-                title="Selecionar no mapa"
-              >
-                <Avatar character={{ name: t.label ?? 'NPC', color: t.color, image_url: t.image_url }} size={20} />
-                <span>{t.label ?? 'NPC'}</span>
-              </button>
-              {v.hp_max !== null && (
-                <Vital
-                  kind="hp"
-                  label="PV"
-                  dono={` de ${t.label ?? 'NPC'}`}
-                  pool={{ value: v.hp, temp: v.hp_temp }}
-                  max={v.hp_max}
-                  origem="do NPC"
-                  onChange={(p) => onUpdate(t.id, { hp: p.value, hp_temp: p.temp })}
-                />
-              )}
-              {v.mp_max !== null && (
-                <Vital
-                  kind="mp"
-                  label="PM"
-                  dono={` de ${t.label ?? 'NPC'}`}
-                  pool={{ value: v.mp, temp: v.mp_temp }}
-                  max={v.mp_max}
-                  origem="do NPC"
-                  onChange={(p) => onUpdate(t.id, { mp: p.value, mp_temp: p.temp })}
-                />
-              )}
-            </div>
-          ))}
+          <VitalsTitulos labels={[...(temPv ? ['PV'] : []), ...(temPm ? ['PM'] : [])]} />
+          {npcs.map(({ t, v }) => {
+            const pv = v.hp_max !== null && {
+              kind: 'hp' as const,
+              label: 'PV',
+              pool: { value: v.hp, temp: v.hp_temp },
+              max: v.hp_max,
+              origem: 'do NPC',
+              onChange: (p: Pool) => onUpdate(t.id, { hp: p.value, hp_temp: p.temp }),
+            }
+            const pm = v.mp_max !== null && {
+              kind: 'mp' as const,
+              label: 'PM',
+              pool: { value: v.mp, temp: v.mp_temp },
+              max: v.mp_max,
+              origem: 'do NPC',
+              onChange: (p: Pool) => onUpdate(t.id, { mp: p.value, mp_temp: p.temp }),
+            }
+            return (
+              <VitalsRow
+                key={t.id}
+                avatar={{ name: t.label ?? 'NPC', color: t.color, image_url: t.image_url }}
+                nome={t.label ?? 'NPC'}
+                selecionado={selectedIds.includes(t.id)}
+                onNome={() => onSelect(t.id)}
+                itens={[...(temPv ? [pv || null] : []), ...(temPm ? [pm || null] : [])]}
+              />
+            )
+          })}
         </div>
       )}
     </section>
