@@ -159,31 +159,29 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 .danos-editor .row { width: 100%; }
 .danos-editor input, .danos-editor select { flex: 1; min-width: 0; }
 
-/* Chat de rolagens: fundo branco, então as cores do tema são trocadas só aqui dentro */
+/* Chat de rolagens: um tom mais claro que o painel; os campos usam o tom do painel */
 .chat {
-  --text: #1b1d23; --muted: #5a5e69; --border: #cfd2d9; --panel: #fff; --panel-2: #f1f2f5;
-  --crit: #8a5a00; --fumble: #b00d28;
-  color-scheme: light; color: var(--text); background: #fff;
+  --muted: #a9acb6; --border: #3b404c; --crit: var(--accent-2); --fumble: #ff7b7b;
+  background: var(--panel-2); border: 1px solid var(--border);
   flex: 1; min-height: 480px; margin: 10px; border-radius: 10px; overflow: hidden;
   display: flex; flex-direction: column;
 }
 .chat-head { display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--border); }
 .chat-head h3 { margin: 0 auto 0 0; font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--text); }
 .chat-head button { border: none; background: transparent; padding: 6px 9px; font-size: 0.9rem; }
-.chat-head button.active { background: #e6e8ec; }
+.chat-head button.active { background: var(--border); }
 .chat-head button.limpar { color: var(--fumble); }
 .chat-log { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 /* Com poucas mensagens, elas ficam embaixo, junto do campo de rolagem. */
 .chat-log > :first-child { margin-top: auto; }
 .chat-vazio { padding: 16px 12px; }
-.roll { display: flex; gap: 9px; padding: 9px 12px; border-top: 1px solid #eceef1; }
-.roll.hidden-roll { background: var(--panel-2); box-shadow: inset 0 0 0 1px #fff, inset 0 0 0 2px var(--border); }
+.roll { display: flex; gap: 9px; padding: 9px 12px; border-top: 1px solid #30343e; }
+.roll.hidden-roll { background: var(--panel); }
 .roll-main { flex: 1; min-width: 0; }
 .roll-head { display: flex; gap: 6px; align-items: baseline; font-size: 0.9rem; }
 .roll-head .who { font-weight: 700; }
 .roll-head .what { flex: 1; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
 .roll-head time { color: var(--muted); font-size: 0.78rem; }
-.roll-head .badge { color: var(--text); }
 .roll-body { display: flex; align-items: center; gap: 8px; }
 .roll-body .detail { flex: 1; min-width: 0; font-family: ui-monospace, Consolas, monospace; font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
 .roll-body .total { font-size: 1.6rem; line-height: 1.25; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -191,16 +189,17 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 .roll-body.crit :is(.nat, .total) { color: var(--crit); }
 .roll-body.fumble :is(.nat, .total) { color: var(--fumble); }
 .chat-form { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--border); }
-.chat-form :is(input, select) { background: #fff; min-width: 0; }
-.chat-form :is(.expr, select, .sit input) { border-color: #8b8f9a; }
+.chat-form :is(input, select) { background: var(--panel); min-width: 0; }
+.chat .quick button { background: #2f333d; }
+.chat-form :is(.expr, select, .sit input) { border-color: #5a606e; }
 .chat-form .test-row select { width: 100%; padding: 6px; }
 .chat-form .error { margin: 0; font-size: 0.9rem; color: var(--fumble); }
 .chat-modos { display: flex; gap: 16px; }
 .chat-modos button { border: none; border-radius: 0; background: transparent; padding: 3px 0 6px; font-size: 0.93rem; color: var(--muted); }
 .chat-modos button.active { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
-.soma { display: flex; padding: 2px; border-radius: 7px; background: #e6e8ec; }
-.soma button { flex: 1; height: 30px; padding: 0; border: none; border-radius: 5px; background: transparent; color: #4a4e59; font-size: 0.93rem; }
-.soma button.active { background: var(--text); color: #fff; }
+.soma { display: flex; padding: 2px; border-radius: 7px; background: var(--panel); }
+.soma button { flex: 1; height: 30px; padding: 0; border: none; border-radius: 5px; background: transparent; color: var(--muted); font-size: 0.93rem; }
+.soma button.active { background: var(--border); color: var(--text); }
 .chat-opcoes { display: flex; justify-content: space-between; gap: 8px; font-size: 0.85rem; }
 .chat-opcoes input { margin: 0; accent-color: var(--accent); }
 

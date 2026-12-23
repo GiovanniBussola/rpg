@@ -96,7 +96,7 @@ personagem um código secreto e validar as alterações numa função do banco.
 
 ### 3.1 Dados
 
-Os dados ficam no **chat de rolagens**, um box de fundo branco que ocupa a aba Mesa do painel da direita: histórico em cima
+Os dados ficam no **chat de rolagens**, um box um tom mais claro que o painel, que ocupa a aba Mesa do painel da direita: histórico em cima
 e, embaixo dele, o formulário. O formulário tem dois modos, escolhidos nas abas acima do campo (a escolha fica salva no navegador, `rpg.diceMode`):
 
 **Teste de perícia/atributo** (padrão)
@@ -158,7 +158,7 @@ Tormenta20 tem margens de ameaça diferentes por arma; o sistema destaca apenas 
 **Autor:** jogadores rolam com o nome do personagem e o `character_id`. O mestre rola como "Mestre" e sem `character_id`.
 
 **Rolagem escondida:** só o mestre tem a opção. Fica gravada com `is_hidden = true` e o banco não a entrega
-para jogadores, nem na leitura nem pelo Realtime. Na tela do mestre aparece com fundo cinza e o selo "escondida".
+para jogadores, nem na leitura nem pelo Realtime. Na tela do mestre aparece com fundo mais escuro e o selo "escondida".
 
 **Histórico:** mostra as 150 rolagens mais recentes como num chat, da mais antiga (em cima) para a mais nova (embaixo).
 Mensagem nova rola o chat para o fim, a não ser que a pessoa tenha subido para ler as antigas; a própria rolagem sempre
