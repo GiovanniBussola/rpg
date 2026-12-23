@@ -1,46 +1,109 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { supabase, uploadImage } from '../lib/supabase'
-import type { Npc } from '../lib/types'
+import { chave } from '../lib/texto'
+import type { Npc, Token } from '../lib/types'
 import { Avatar } from './Avatar'
 import { SizeSelect } from './GmPanel'
 
-const KEY = 'rpg.npcBiblioteca'
+type LibraryProps = {
+  npcs: Npc[]
+  /** Tokens da cena aberta, para mostrar quantos de cada NPC já estão nela. */
+  tokens: Token[]
+  /** Põe um NPC no meio do tabuleiro e devolve o nome do token. Nulo = nenhuma cena aberta. */
+  onAdd: ((npc: Npc) => Promise<string | null>) | null
+  onClose: () => void
+}
 
-/** Biblioteca de NPCs, dentro da box dos NPCs: uma linha por NPC salvo. Clicar abre a edição. */
-export function NpcLibrary({ npcs, onEdit }: { npcs: Npc[]; onEdit: (npc: Npc) => void }) {
-  const [open, setOpen] = useState(() => localStorage.getItem(KEY) !== 'fechada')
+/** Janela da biblioteca de NPCs: buscar, criar, editar e pôr na cena. Continua aberta para adicionar vários. */
+export function NpcLibrary({ npcs, tokens, onAdd, onClose }: LibraryProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const [busca, setBusca] = useState('')
+  // Janela de NPC aberta por cima: 'novo' cria, um NPC edita.
+  const [modal, setModal] = useState<Npc | 'novo' | null>(null)
+  const [aviso, setAviso] = useState('')
+  const adicionando = useRef(false)
 
-  function toggle() {
-    localStorage.setItem(KEY, open ? 'fechada' : 'aberta')
-    setOpen(!open)
+  useEffect(() => {
+    const el = dialogRef.current
+    if (el && !el.open) el.showModal()
+    return () => el?.close()
+  }, [])
+
+  const termo = chave(busca.trim())
+  const achados = npcs.filter((n) => chave(n.name).includes(termo)).sort((a, b) => a.name.localeCompare(b.name))
+
+  async function adicionar(npc: Npc) {
+    // Um por vez: o próximo precisa ver o token anterior para numerar e achar a casa livre.
+    if (!onAdd || adicionando.current) return
+    adicionando.current = true
+    const nome = await onAdd(npc)
+    adicionando.current = false
+    setAviso(nome ? `${nome} entrou no meio do tabuleiro.` : '')
   }
 
   return (
-    <div className="npc-biblioteca">
-      <button className="section-head" onClick={toggle} aria-expanded={open}>
-        <span className="chevron">{open ? '▾' : '▸'}</span>
-        <h3>Biblioteca ({npcs.length})</h3>
-      </button>
-      {open && npcs.length === 0 && <p className="muted small-text">Nenhum NPC salvo ainda. Use o botão Criar.</p>}
-      {open && npcs.length > 0 && (
-        <ul>
-          {[...npcs]
-            .sort((a, b) => a.name.localeCompare(b.name))
-            .map((n) => (
+    <>
+      <dialog
+        ref={dialogRef}
+        className="hab-modal npc-biblioteca"
+        aria-labelledby="npc-biblioteca-titulo"
+        onCancel={(e) => {
+          if (e.target !== e.currentTarget) return
+          e.preventDefault()
+          onClose()
+        }}
+      >
+        <header className="hab-modal-topo">
+          <h2 id="npc-biblioteca-titulo">Biblioteca de NPCs ({npcs.length})</h2>
+          <button className="small" onClick={onClose} aria-label="Fechar">
+            ✕
+          </button>
+        </header>
+        <div className="npc-busca">
+          <input type="search" value={busca} placeholder="Buscar NPC" aria-label="Buscar NPC" autoFocus onChange={(e) => setBusca(e.target.value)} />
+          <button onClick={() => setModal('novo')}>Criar</button>
+        </div>
+        <ul className="npc-lista">
+          {achados.map((n) => {
+            const naCena = tokens.filter((t) => t.npc_id === n.id).length
+            const dados = [
+              n.hp_max !== null && `PV ${n.hp_max}`,
+              n.mp_max !== null && `PM ${n.mp_max}`,
+              `${n.size}×${n.size}`,
+              naCena > 0 && `${naCena} na cena`,
+            ]
+            return (
               <li key={n.id}>
-                <button className="npc-salvo" onClick={() => onEdit(n)} title={`Editar ${n.name}`}>
-                  <Avatar character={n} size={22} />
-                  <span className="grow">{n.name}</span>
-                  <span className="npc-salvo-max">
-                    {[n.hp_max !== null && `PV ${n.hp_max}`, n.mp_max !== null && `PM ${n.mp_max}`].filter(Boolean).join(' · ')}
-                  </span>
-                  <span aria-hidden>✎</span>
+                <Avatar character={n} size={36} />
+                <span className="grow">
+                  <strong>{n.name}</strong>
+                  <span className="muted">{dados.filter(Boolean).join(' · ')}</span>
+                </span>
+                <button className="small" aria-label={`Editar ${n.name}`} onClick={() => setModal(n)}>
+                  Editar
+                </button>
+                <button
+                  className="small primary"
+                  aria-label={`Adicionar na cena: ${n.name}`}
+                  title={onAdd ? 'Entra no meio do tabuleiro' : 'Abra uma cena na aba Sessões'}
+                  disabled={!onAdd}
+                  onClick={() => void adicionar(n)}
+                >
+                  Adicionar na cena
                 </button>
               </li>
-            ))}
+            )
+          })}
+          {achados.length === 0 && (
+            <li className="muted">{npcs.length === 0 ? 'Nenhum NPC salvo ainda. Use o botão Criar.' : `Nenhum NPC com “${busca.trim()}”.`}</li>
+          )}
         </ul>
-      )}
-    </div>
+        <p className="npc-aviso" role="status">
+          {aviso}
+        </p>
+      </dialog>
+      {modal && <NpcModal npc={modal === 'novo' ? null : modal} onClose={() => setModal(null)} />}
+    </>
   )
 }
 
@@ -52,7 +115,7 @@ function parseMax(text: string): number | null | undefined {
 }
 
 /** Janela de criar (sem `npc`) ou editar um NPC da biblioteca. Nada é gravado antes do botão Criar ou Salvar. */
-export function NpcModal({ npc, onClose }: { npc: Npc | null; onClose: () => void }) {
+function NpcModal({ npc, onClose }: { npc: Npc | null; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [name, setName] = useState(npc?.name ?? '')
   const [color, setColor] = useState(npc?.color ?? '#8b2c2c')

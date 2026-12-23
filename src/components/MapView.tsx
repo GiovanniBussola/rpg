@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { Arrow, Circle, Group, Image as KImage, Layer, Rect, Shape, Stage, Text, Transformer } from 'react-konva'
 import Konva from 'konva'
 import useImage from 'use-image'
+import { BLANK_H, BLANK_W } from '../lib/mapa'
 import type { Area, AreaKind, Aura, Character, Scene, SceneImage, Token } from '../lib/types'
 import { KIND_LABEL, areaCells, formatMeters, SQUARE_M, sizeLabel, snapDir8, type AreaShape, type Cell } from '../lib/areas'
 import type { AreaSprite, HabilidadeUse } from '../lib/habilidades'
@@ -13,8 +14,6 @@ import { initials } from './Avatar'
 import { AreaToolbar, type AreaUnit, type NavMode } from './AreaToolbar'
 
 // Área usada quando a cena não tem imagem de mapa.
-const BLANK_W = 2100
-const BLANK_H = 1400
 
 type Props = {
   scene: Scene

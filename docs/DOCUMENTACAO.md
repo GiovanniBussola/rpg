@@ -293,9 +293,11 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
 
 ### 3.5 NPCs (biblioteca)
 
-Fica na box **NPCs**, à esquerda do mapa, só na tela do mestre (`src/components/NpcLibrary.tsx`). Tabela `npcs`.
-- **Criar** abre a janela do NPC novo. Clicar num NPC da **Biblioteca** abre a mesma janela para editar ou apagar.
-  Nada é gravado antes de Criar ou Salvar. A seta recolhe a biblioteca (salvo no navegador, `rpg.npcBiblioteca`).
+Janela aberta pelo botão **Biblioteca** da box **NPCs**, à esquerda do mapa, só na tela do mestre (`src/components/NpcLibrary.tsx`). Tabela `npcs`.
+- Tem busca por nome (ignora acentos e maiúsculas), **Criar** e, em cada NPC, **Editar** (que também apaga) e **Adicionar na cena**.
+  Criar e editar abrem outra janela por cima; nada é gravado antes de Criar ou Salvar.
+- **Adicionar na cena** põe um token na cena que o mestre está vendo, sempre no **meio do tabuleiro** (centro da imagem do
+  mapa, não da tela). Se o meio estiver ocupado, vai para a casa livre mais perto. A janela continua aberta para adicionar vários.
 - Cada NPC salvo tem nome, tamanho, foto (opcional), cor (usada quando não há foto) e PV e PM máximos (opcionais, 0 a 9999).
 - Colocar um NPC numa cena **copia** nome, tamanho, foto e cor para o token, que guarda o vínculo em `npc_id`.
   **Mudar o NPC depois não altera os tokens já colocados**, com exceção do PV e do PM (abaixo).
@@ -303,10 +305,10 @@ Fica na box **NPCs**, à esquerda do mapa, só na tela do mestre (`src/component
 - Só o mestre vê a biblioteca.
 
 **PV e PM dos NPCs** (`src/components/NpcVitalsPanel.tsx`, tabela `npc_vitals`)
-- Parte de cima da mesma box, com o PV e o PM de cada NPC da cena que ele está vendo. Funciona
+- Na box **NPCs**, à esquerda do mapa, com o PV e o PM de cada NPC da cena que ele está vendo. Funciona
   como o dos personagens (ver 3.4): uma linha por NPC, e clicar na barra abre **Perder**, **Recuperar** e o campo `+`.
 - PV ou PM **vazio no cadastro = não é relevante**: aquele valor não aparece. NPC sem os dois não aparece, e sem nenhum
-  NPC com PV ou PM na cena a box mostra só a biblioteca. Ajudantes conjurados não entram.
+  NPC com PV ou PM na cena a box mostra só o botão da biblioteca. Ajudantes conjurados não entram.
 - Cada token tem os próprios valores (Troll e Troll - 2 perdem PV separados). O token entra na cena cheio, também ao duplicar.
 - Mudar o PV ou o PM na biblioteca atualiza o máximo dos tokens já colocados, em todas as cenas: quem estava cheio continua
   cheio, quem já perdeu pontos mantém o atual. Esvaziar o campo tira o valor da box.
@@ -350,7 +352,7 @@ Aba **Sessões** (`SessionsTab`). Tabelas `sessions` e `scenes`.
 
 **Colocar tokens** (aba **Cena**, `SceneTab`)
 - Botões "+ Nome" colocam os personagens que ainda não estão na cena (cada personagem uma vez por cena).
-- Para NPCs: escolher o NPC, a quantidade (1 a 30) e clicar em "Colocar".
+- Para NPCs: escolher o NPC, a quantidade (1 a 30) e clicar em "Colocar". Para pôr no meio do tabuleiro, use a biblioteca (ver 3.5).
 - Numeração: o primeiro token de um NPC na cena fica só com o nome (Troll); os seguintes recebem " - 2", " - 3"…
   (Troll - 2, Troll - 3), continuando do maior número que está na cena. Tirar um token não renumera os outros
   (tirando o Troll, o Troll - 2 continua Troll - 2 e o próximo será Troll - 3). A numeração só recomeça quando
@@ -543,7 +545,7 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   - **cinza com borda**: os outros botões. O principal da tela usa `.primary`, com fundo mais claro.
 - Nas abas sem chat, uma faixa no rodapé do painel mostra a **última rolagem**; clicar nela abre a aba Mesa.
 - Painel lateral à direita com 380 px; em telas com menos de 900 px o painel vai para baixo do mapa.
-- Coluna à esquerda do mapa com 290 px: box de turnos (todos, ver 3.5.1), box de PV e PM (o jogador vê o seu; o mestre, todos, ver 3.4) e, para o mestre, box dos NPCs, com a biblioteca (ver 3.5). Com todas recolhidas, vira uma faixa estreita; em telas com menos de 900 px, entre o mapa e o painel.
+- Coluna à esquerda do mapa com 290 px: box de turnos (todos, ver 3.5.1), box de PV e PM (o jogador vê o seu; o mestre, todos, ver 3.4) e, para o mestre, box dos NPCs, com o botão da biblioteca (ver 3.5). Com todas recolhidas, vira uma faixa estreita; em telas com menos de 900 px, entre o mapa e o painel.
 - Abas do mestre: **Mesa** (dados), **Habilidades**, **Sessões**, **Cena**, **Personagens**, **Música**. Jogadores veem **Mesa**, **Habilidades** e **Personagem**.
 - Seções com título podem ser recolhidas; o estado fica salvo no navegador (`rpg.sections`).
 - Logo abaixo do cabeçalho do painel (em todas as abas) fica o player de música: controle completo para o mestre, só o volume para os jogadores (ver 3.10).
@@ -654,7 +656,9 @@ src/
     danos.ts ............. tipos de dano: junta, separa e soma os dados de cada tipo
     habilidades.ts ....... tipo Habilidade, validação, textos e o que vai para o mapa ao usar
     sprites.ts ........... padrão das folhas (projétil de 9 quadros, faixa da imagem de área)
-    ajudantes.ts ......... tokens conjurados: tamanhos, numeração e casas livres perto de um ponto
+    mapa.ts .............. tamanho do tabuleiro sem imagem e o meio do tabuleiro
+    texto.ts ............. comparação de textos em buscas (sem acentos)
+    ajudantes.ts ......... tokens conjurados e de NPCs: tamanhos, numeração e casas livres perto de um ponto
     turnos.ts ............ ordem dos turnos: quem está na cena, passar a vez e mudar de lugar
     vitals.ts ............ PV/PM temporários: perdas e gastos saem primeiro do temporário
   hooks/
@@ -674,8 +678,8 @@ src/
     GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, CharactersTab (com SheetEditor)
     PlayerPanel.tsx ...... aba Personagem do jogador: imagem e tamanho do token, ficha (reusa SheetEditor)
     VitalsPanel.tsx ...... box à esquerda do mapa com PV e PM dos personagens
-    NpcVitalsPanel.tsx ... box dos NPCs à esquerda do mapa: PV e PM dos que estão na cena e a biblioteca (só mestre)
-    NpcLibrary.tsx ....... biblioteca de NPCs e janela de criar/editar, usadas na box dos NPCs
+    NpcVitalsPanel.tsx ... box dos NPCs à esquerda do mapa: PV e PM dos que estão na cena e botão da biblioteca (só mestre)
+    NpcLibrary.tsx ....... janela da biblioteca de NPCs (busca, adicionar na cena) e janela de criar/editar
     TurnosPanel.tsx ...... box de turnos à esquerda do mapa (ações só para o mestre)
     MusicPlayer.tsx ...... player fixo no topo do painel: completo (mestre) ou só volume (jogador)
     MusicTab.tsx ......... aba Música do mestre: envio, playlist, repetição, aleatório, crossfade
@@ -700,7 +704,6 @@ e desfaz relendo o banco se der erro.
 | `rpg.gmScene` | cena que o mestre está editando |
 | `rpg.sections` | seções recolhidas |
 | `rpg.npcBox` | box dos NPCs aberta ou recolhida |
-| `rpg.npcBiblioteca` | biblioteca de NPCs aberta ou recolhida |
 | `rpg.turnosBox` | box de turnos aberta ou recolhida |
 | `rpg.pvPmBox` | box de PV e PM dos personagens aberto ou recolhido |
 | `rpg.diceAnim` | animação 3D ligada/desligada |

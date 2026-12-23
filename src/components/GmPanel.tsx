@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase, uploadImage } from '../lib/supabase'
 import type { Character, Npc, Scene, SceneImage, Session, Token } from '../lib/types'
 import { ATRIBUTOS, PERICIAS, type Oficio } from '../lib/sheet'
-import { TOKEN_SIZES, npcNumber, proximosNomes } from '../lib/ajudantes'
+import { TOKEN_SIZES, proximosNomes, tokensDoNpc } from '../lib/ajudantes'
 import { Avatar } from './Avatar'
 import { Section } from './Section'
 
@@ -364,18 +364,7 @@ function TokensSection(props: {
   }
 
   async function placeNpc(npc: Npc, n: number) {
-    // Continua do maior número na cena (tirar o 1 não renumera os outros); sem nenhum na cena, recomeça.
-    const last = Math.max(0, ...tokens.filter((t) => t.npc_id === npc.id).map((t) => npcNumber(t.label, npc.name)))
-    const spots = freeSpots(scene, tokens, n, npc.size)
-    const rows = spots.map((spot, i) => ({
-      scene_id: scene.id,
-      npc_id: npc.id,
-      label: last + i === 0 ? npc.name : `${npc.name} - ${last + i + 1}`,
-      color: npc.color,
-      image_url: npc.image_url,
-      size: npc.size,
-      ...spot,
-    }))
+    const rows = tokensDoNpc(npc, scene.id, tokens, freeSpots(scene, tokens, n, npc.size))
     await run(supabase.from('tokens').insert(rows))
   }
 
@@ -433,7 +422,7 @@ function TokensSection(props: {
           </button>
         </div>
       ) : (
-        <p className="muted small-text">Use o botão Criar da box NPCs, à esquerda do mapa, para cadastrar NPCs e colocá-los aqui.</p>
+        <p className="muted small-text">Crie NPCs na Biblioteca, na box NPCs à esquerda do mapa, para colocá-los aqui.</p>
       )}
 
       <ul className="list">

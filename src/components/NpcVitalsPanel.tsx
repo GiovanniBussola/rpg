@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Npc, NpcVitals, Token } from '../lib/types'
 import type { Pool } from '../lib/vitals'
-import { NpcLibrary, NpcModal } from './NpcLibrary'
+import { NpcLibrary } from './NpcLibrary'
 import { VitalsRow, VitalsTitulos } from './VitalsPanel'
 
 const KEY = 'rpg.npcBox'
@@ -9,6 +9,8 @@ const KEY = 'rpg.npcBox'
 type Props = {
   /** Biblioteca de NPCs salvos. */
   npcs: Npc[]
+  /** Põe um NPC no meio do tabuleiro e devolve o nome do token. Nulo = nenhuma cena aberta. */
+  onAdd: ((npc: Npc) => Promise<string | null>) | null
   tokens: Token[]
   vitals: NpcVitals[]
   selectedIds: string[]
@@ -17,13 +19,12 @@ type Props = {
 }
 
 /**
- * Box à esquerda do mapa, só do mestre: PV e PM de cada NPC da cena e, embaixo, a biblioteca de NPCs salvos.
+ * Box à esquerda do mapa, só do mestre: PV e PM de cada NPC da cena e o botão da biblioteca de NPCs salvos.
  * Sem máximo no cadastro do NPC, o valor não é relevante e não aparece.
  */
-export function NpcVitalsPanel({ npcs, tokens, vitals, selectedIds, onSelect, onUpdate }: Props) {
+export function NpcVitalsPanel({ npcs, onAdd, tokens, vitals, selectedIds, onSelect, onUpdate }: Props) {
   const [open, setOpen] = useState(() => localStorage.getItem(KEY) !== 'fechada')
-  // Janela de NPC aberta: 'novo' cria, um NPC edita.
-  const [modal, setModal] = useState<Npc | 'novo' | null>(null)
+  const [biblioteca, setBiblioteca] = useState(false)
   const byToken = new Map(vitals.map((v) => [v.token_id, v]))
   const naCena = tokens.flatMap((t) => {
     const v = byToken.get(t.id)
@@ -46,8 +47,8 @@ export function NpcVitalsPanel({ npcs, tokens, vitals, selectedIds, onSelect, on
           <h3>NPCs</h3>
         </button>
         {open && (
-          <button className="small" onClick={() => setModal('novo')} title="Criar um NPC na biblioteca">
-            Criar
+          <button className="small" onClick={() => setBiblioteca(true)} title="Buscar, criar e pôr NPCs na cena">
+            Biblioteca
           </button>
         )}
       </div>
@@ -84,8 +85,8 @@ export function NpcVitalsPanel({ npcs, tokens, vitals, selectedIds, onSelect, on
           })}
         </div>
       )}
-      {open && <NpcLibrary npcs={npcs} onEdit={setModal} />}
-      {modal && <NpcModal npc={modal === 'novo' ? null : modal} onClose={() => setModal(null)} />}
+      {open && naCena.length === 0 && <p className="muted npc-vazio">Nenhum NPC com PV ou PM nesta cena.</p>}
+      {biblioteca && <NpcLibrary npcs={npcs} tokens={tokens} onAdd={onAdd} onClose={() => setBiblioteca(false)} />}
     </section>
   )
 }

@@ -22,7 +22,8 @@ import { totaisPorTipo } from '../lib/danos'
 import { lerIndividuais, rollExpression } from '../lib/dice'
 import { sinal } from '../lib/sheet'
 import { available, spend } from '../lib/vitals'
-import { casasLivres, proximosNomes } from '../lib/ajudantes'
+import { centroDoMapa } from '../lib/mapa'
+import { casasLivres, proximosNomes, tokensDoNpc } from '../lib/ajudantes'
 import type { HabilidadeUse } from '../lib/habilidades'
 
 type Props = { me: Me; onLeave: () => void }
@@ -330,6 +331,23 @@ export function Table({ me, onLeave }: Props) {
     for (const t of novos) playImpact(hab, tokenCenter(t), tokenCenter(t), null)
   }
 
+  /** Põe um NPC da biblioteca no meio do tabuleiro ou, se ele estiver ocupado, na casa livre mais perto. Devolve o rótulo. */
+  async function addNpcToScene(npc: Npc): Promise<string | null> {
+    if (!scene) return null
+    try {
+      const centro = await centroDoMapa(scene)
+      const [spot = centro] = casasLivres(scene, tokens.rows, centro, 1, npc.size)
+      const { data, error } = await supabase.from('tokens').insert(tokensDoNpc(npc, scene.id, tokens.rows, [spot])).select()
+      if (error) throw error
+      const novos = data as Token[]
+      tokens.setRows((rs) => [...rs, ...novos.filter((t) => !rs.some((x) => x.id === t.id))])
+      return novos[0]?.label ?? npc.name
+    } catch (e) {
+      alert(`Não foi possível adicionar ${npc.name}: ${(e as Error).message}`)
+      return null
+    }
+  }
+
   async function dismiss(ids: string[]) {
     if (!ids.length) return
     tokens.setRows((rs) => rs.filter((t) => !ids.includes(t.id)))
@@ -456,6 +474,7 @@ export function Table({ me, onLeave }: Props) {
           {isGm && (
             <NpcVitalsPanel
               npcs={npcs.rows}
+              onAdd={scene ? addNpcToScene : null}
               tokens={tokens.rows}
               vitals={npcVitals.rows}
               selectedIds={selectedTokenIds}

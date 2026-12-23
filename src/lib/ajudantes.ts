@@ -1,7 +1,7 @@
 // Tokens de ajudante: criaturas e cópias que uma habilidade põe no mapa (Conjurar Monstro, Imagem Espelhada…).
 // O token guarda o personagem dono em dono_id; o dono e o mestre o movem e tiram (0017_ajudantes_e_alvos.sql).
 
-import type { Scene, Token } from './types'
+import type { Npc, Scene, Token } from './types'
 
 /** O que uma habilidade conjura (coluna habilidades.invocacao). */
 export type Invocacao = {
@@ -33,6 +33,21 @@ export function proximosNomes(existentes: Token[], nome: string, quantos: number
   const iguais = existentes.filter((t) => t.label === nome || (t.label?.startsWith(nome) && npcNumber(t.label, nome) > 1))
   const last = Math.max(0, ...iguais.map((t) => npcNumber(t.label, nome)))
   return Array.from({ length: quantos }, (_, i) => (last + i === 0 ? nome : `${nome} - ${last + i + 1}`))
+}
+
+/** Tokens novos de um NPC da biblioteca, um por posição. A numeração continua do maior número dele na cena. */
+export function tokensDoNpc(npc: Npc, sceneId: string, tokens: Token[], spots: { x: number; y: number }[]) {
+  // Tirar o 1 não renumera os outros; sem nenhum na cena, recomeça.
+  const last = Math.max(0, ...tokens.filter((t) => t.npc_id === npc.id).map((t) => npcNumber(t.label, npc.name)))
+  return spots.map((spot, i) => ({
+    scene_id: sceneId,
+    npc_id: npc.id,
+    label: last + i === 0 ? npc.name : `${npc.name} - ${last + i + 1}`,
+    color: npc.color,
+    image_url: npc.image_url,
+    size: npc.size,
+    ...spot,
+  }))
 }
 
 /**

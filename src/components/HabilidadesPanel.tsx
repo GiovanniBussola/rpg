@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { PLAYERS_BUCKET, PLAYER_IMAGE_MAX_BYTES, supabase, uploadImage } from '../lib/supabase'
 import { danosDe, juntarDados, limparDanos, type Dano } from '../lib/danos'
 import { rollExpression } from '../lib/dice'
+import { chave } from '../lib/texto'
 import { DanosEditor } from './DanosEditor'
 import { KIND_LABEL, SQUARE_M, formatMeters, metersToSquares } from '../lib/areas'
 import { EMPTY_INVOCACAO, MAX_AJUDANTES, TOKEN_SIZES, type Invocacao } from '../lib/ajudantes'
@@ -58,8 +59,6 @@ type Props = {
   onPoder: (characterId: string, poder: PoderMagia) => void
 }
 
-/** Sem acento e em minúsculas, para buscar. */
-const chave = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 const AREA_KINDS: AreaKind[] = ['esfera', 'cone', 'linha', 'quadrado']
 const EFEITOS_EM: EfeitoEm[] = ['alvo', 'varios', 'voce']
