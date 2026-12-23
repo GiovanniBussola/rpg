@@ -570,8 +570,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0021_tipos_de_dano.sql` | `habilidades.danos` e `rolls.danos` (tipos de dano) e os tipos das magias do Tuk |
 | `0022_pv_pm_npcs.sql` | `npcs.hp_max`/`mp_max`; tabela `npc_vitals` (PV/PM de cada token de NPC, só o mestre), RLS, Realtime e gatilhos |
 | `0023_poder_de_magia.sql` | `characters.poder_magia` (metade dos PM, bônus e dados de dano) e o valor do Tuk |
+| `0024_magia_acelerada.sql` | melhoria "Magia Acelerada" (+4 PM, sem outro efeito) em todas as magias |
 
-Para mudar o banco, **crie um arquivo novo** (`0024_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0025_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 
