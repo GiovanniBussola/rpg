@@ -1,9 +1,11 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { MUSIC_BUCKET, supabase } from '../lib/supabase'
+import { chave } from '../lib/texto'
 import type { RepeatMode, Track } from '../lib/types'
 import type { Music } from '../hooks/useMusic'
 import { Section } from './Section'
 import { formatTime } from './MusicPlayer'
+import { PlaylistsSection } from './PlaylistsSection'
 
 const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1)
 
@@ -12,18 +14,14 @@ async function run(p: PromiseLike<{ error: { message: string } | null }>) {
   if (error) alert(error.message)
 }
 
-/** Aba Música (mestre): enviar arquivos, ordenar a playlist e ajustar repetição, aleatório e transição. */
+/** Aba Música (mestre): playlists, biblioteca (enviar, comprimir, renomear, apagar) e opções de reprodução. */
 export function MusicTab({ music }: { music: Music }) {
-  const { tracks, state, uploading } = music
+  const { library, state, uploading } = music
+  const [busca, setBusca] = useState('')
+  const ocupado = Boolean(uploading?.name)
+  const antigas = library.filter((t) => !t.compressed)
+  const achadas = library.filter((t) => chave(t.name).includes(chave(busca.trim())))
   const fileInput = useRef<HTMLInputElement>(null)
-
-  async function move(index: number, dir: -1 | 1) {
-    const to = index + dir
-    if (to < 0 || to >= tracks.length) return
-    const order = [...tracks]
-    ;[order[index], order[to]] = [order[to], order[index]]
-    await Promise.all(order.flatMap((t, i) => (t.sort === i ? [] : [run(supabase.from('tracks').update({ sort: i }).eq('id', t.id))])))
-  }
 
   async function rename(t: Track, name: string) {
     const clean = name.trim()
@@ -31,14 +29,18 @@ export function MusicTab({ music }: { music: Music }) {
   }
 
   async function remove(t: Track) {
-    if (!confirm(`Apagar "${t.name}"?`)) return
+    const em = music.items.filter((i) => i.track_id === t.id).length
+    const aviso = em ? ` Ela também sai de ${em} ${em === 1 ? 'playlist' : 'playlists'}.` : ''
+    if (!confirm(`Apagar "${t.name}" da biblioteca?${aviso}`)) return
     await run(supabase.from('tracks').delete().eq('id', t.id))
     await supabase.storage.from(MUSIC_BUCKET).remove([t.path])
   }
 
   return (
     <div className="gm">
-      <Section id="musica-playlist" title="Playlist">
+      <PlaylistsSection music={music} />
+
+      <Section id="musica-biblioteca" title={`Biblioteca (${library.length})`}>
         <div className="row">
           <input
             ref={fileInput}
@@ -52,18 +54,38 @@ export function MusicTab({ music }: { music: Music }) {
               if (files.length) music.upload(files)
             }}
           />
-          <button className="primary" disabled={Boolean(uploading?.name)} onClick={() => fileInput.current?.click()}>
+          <button className="primary" disabled={ocupado} onClick={() => fileInput.current?.click()}>
             Adicionar músicas
           </button>
-          <span className="muted">MP3, OGG ou M4A, até 50 MB cada</span>
+          <span className="muted">MP3, OGG ou M4A. São comprimidas ao enviar.</span>
         </div>
-        {uploading && (
+        {antigas.length > 0 && !uploading && (
           <div className="music-upload">
+            <span>
+              {antigas.length} {antigas.length === 1 ? 'música ainda não foi comprimida' : 'músicas ainda não foram comprimidas'} ({mb(antigas.reduce((n, t) => n + t.size_bytes, 0))} MB).
+            </span>
+            <button disabled={state?.status === 'playing'} title={state?.status === 'playing' ? 'Pause a música antes' : undefined} onClick={() => void music.compressExisting()}>
+              {state?.status === 'playing' ? 'Pause a música para comprimir' : 'Comprimir agora'}
+            </button>
+          </div>
+        )}
+        {uploading && (
+          <div className="music-upload" role="status">
             {uploading.name && (
+              <>
+                <span>
+                  {uploading.phase === 'comprimindo' ? `Comprimindo ${Math.round(uploading.progress * 100)}%` : 'Enviando'} · {uploading.current} de{' '}
+                  {uploading.total}: {uploading.name}
+                </span>
+                <span className="muted">Não feche esta página até terminar.</span>
+              </>
+            )}
+            {!uploading.name && uploading.before > 0 && (
               <span>
-                Enviando {uploading.current} de {uploading.total}: {uploading.name}
+                Pronto: de {mb(uploading.before)} MB para {mb(uploading.after)} MB.
               </span>
             )}
+            {!uploading.name && !uploading.before && !uploading.errors.length && <span>Pronto. Já estava leve, então ficou como era.</span>}
             {uploading.errors.map((e) => (
               <div key={e} className="music-error">
                 {e}
@@ -76,13 +98,16 @@ export function MusicTab({ music }: { music: Music }) {
             )}
           </div>
         )}
-        {tracks.length === 0 ? (
-          <p className="muted">Nenhuma música ainda.</p>
+        {library.length > 0 && (
+          <input type="search" className="music-busca" value={busca} placeholder="Buscar música" aria-label="Buscar na biblioteca" onChange={(e) => setBusca(e.target.value)} />
+        )}
+        {achadas.length === 0 ? (
+          <p className="muted">{library.length ? 'Nenhuma música com esse nome.' : 'Nenhuma música ainda.'}</p>
         ) : (
           <ul className="list music-list">
-            {tracks.map((t, i) => (
+            {achadas.map((t) => (
               <li key={t.id} className={state?.track_id === t.id && state.status !== 'stopped' ? 'active' : ''}>
-                <button className="small" onClick={() => music.playTrack(t.id)} aria-label={`Tocar ${t.name}`} title="Tocar">
+                <button className="small" onClick={() => music.playFrom(null, t.id)} aria-label={`Tocar ${t.name}`} title="Tocar">
                   ▶
                 </button>
                 <input
@@ -93,16 +118,10 @@ export function MusicTab({ music }: { music: Music }) {
                   onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                   aria-label="Nome da música"
                 />
-                <span className="muted music-meta" title={`${mb(t.size_bytes)} MB`}>
-                  {formatTime(t.duration)}
+                <span className="muted music-meta">
+                  {formatTime(t.duration)} · {mb(t.size_bytes)} MB
                 </span>
-                <button className="small" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Subir" title="Subir">
-                  ▲
-                </button>
-                <button className="small" onClick={() => move(i, 1)} disabled={i === tracks.length - 1} aria-label="Descer" title="Descer">
-                  ▼
-                </button>
-                <button className="small danger" onClick={() => remove(t)} aria-label="Apagar" title="Apagar">
+                <button className="small danger" disabled={ocupado} onClick={() => remove(t)} aria-label={`Apagar ${t.name}`} title="Apagar da biblioteca">
                   ✕
                 </button>
               </li>

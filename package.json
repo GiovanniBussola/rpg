@@ -13,6 +13,7 @@
     "@3d-dice/dice-box-threejs": "^0.0.12",
     "@supabase/supabase-js": "^2.120.0",
     "konva": "^10.14.0",
+    "mediabunny": "^1.66.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-konva": "^19.3.2",

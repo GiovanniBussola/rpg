@@ -64,13 +64,33 @@ function GmPlayer({ music }: { music: Music }) {
   }, [music, playing, duration, state?.position, state?.track_id])
 
   const shown = drag ?? pos
-  const empty = music.tracks.length === 0
+  const empty = music.queue.length === 0 && !track
 
   return (
     <div className="music-player">
       <div className="music-title" title={track?.name}>
-        {track ? track.name : empty ? 'Nenhuma música (adicione na aba Música)' : 'Nada tocando'}
+        {track ? track.name : music.tracks.length === 0 ? 'Nenhuma música (adicione na aba Música)' : 'Nada tocando'}
       </div>
+      {music.playlists.length > 0 && (
+        <select
+          className="music-playlist"
+          value={state?.playlist_id ?? ''}
+          onChange={(e) => music.selectPlaylist(e.target.value || null)}
+          aria-label="Playlist"
+          title="Trocar de playlist"
+        >
+          <option value="">Biblioteca inteira</option>
+          {music.playlists.map((p) => {
+            const vazia = music.tracksOf(p.id).length === 0
+            return (
+              <option key={p.id} value={p.id} disabled={vazia}>
+                {p.name}
+                {vazia ? ' (vazia)' : ''}
+              </option>
+            )
+          })}
+        </select>
+      )}
       <div className="music-controls">
         <button className="small" onClick={music.prev} disabled={empty} aria-label="Faixa anterior" title="Anterior">
           ⏮

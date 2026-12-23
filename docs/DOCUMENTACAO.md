@@ -76,6 +76,7 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 | auras | tudo | sim | não | sim (qualquer uma; a interface limita às que lançou e às que estão nele) |
 | tracks | tudo | não | não | não |
 | music_state | tudo | não | não | não |
+| playlists, playlist_tracks | não | não | não | não |
 | sessions | não | não | não | não |
 | npcs | não | não | não | não |
 | npc_vitals | não | não | não | não |
@@ -555,15 +556,26 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
 
 ### 3.10 Música
 
-Música geral da mesa, **sem ligação com cena**. O mestre envia arquivos e monta uma playlist; todos ouvem a mesma coisa ao mesmo tempo.
+Música geral da mesa, **sem ligação com cena**. O mestre envia arquivos para uma biblioteca e monta playlists com eles; todos ouvem a mesma coisa ao mesmo tempo.
 Não é transmissão: cada navegador baixa os arquivos e toca a **cópia local**.
 
-- **Arquivos**: bucket público `musicas` (só o mestre grava), MP3, OGG ou M4A, até 50 MB cada. A duração é medida no navegador do mestre ao enviar.
-  Apagar uma faixa remove a linha e o arquivo do Storage.
-- **Playlist**: tabela `tracks` (nome, url, caminho, duração, tamanho, ordem). O mestre envia vários arquivos de uma vez, renomeia,
-  reordena (▲▼), apaga e clica para tocar. A aba **Música** também tem repetição (playlist inteira, só a faixa, não repetir), aleatório
-  (só vale com "playlist inteira") e a duração da transição suave (0 a 10 s, padrão 3).
-- **Estado**: tabela `music_state`, linha única (`id = 1`): faixa, `status` (tocando, pausado, parado), `position`, `started_at`,
+- **Biblioteca**: tabela `tracks` (nome, url, caminho, duração, tamanho, `compressed`), mostrada por nome, com busca. O mestre envia vários
+  arquivos de uma vez, renomeia, apaga e clica para tocar. Apagar remove a linha, o arquivo do Storage e a música de todas as playlists.
+  Tocar pela biblioteca faz a próxima música vir da biblioteca inteira.
+- **Arquivos**: bucket público `musicas` (só o mestre grava), MP3, OGG ou M4A, até 50 MB cada **depois de comprimir**. A duração é medida no navegador do mestre ao enviar.
+- **Compactador** (`src/lib/musicCompress.ts`): antes do envio, o navegador do mestre converte a música para Opus a 96 kbps (`.ogg`), com a
+  biblioteca `mediabunny` (WebCodecs, baixada só no primeiro uso). Um MP3 de 192 kbps fica com cerca de metade do tamanho. Se a economia for menor que 10%, vai o
+  arquivo original. Se o navegador não conseguir converter, vai o original, com aviso, e `compressed` fica falso.
+  Enquanto houver música com `compressed` falso, a aba mostra **Comprimir agora**, que baixa cada uma, comprime, envia, troca o arquivo da faixa
+  e só então apaga o antigo do Storage (sem volta). Exige a música pausada. A troca muda a URL, então cada jogador baixa de novo, uma vez.
+- **Playlists**: tabelas `playlists` e `playlist_tracks` (só o mestre lê). A mesma música pode estar em várias. O mestre cria, renomeia, apaga
+  (as músicas continuam na biblioteca), escolhe as músicas numa janela com busca e muda a ordem (▲▼).
+  `music_state.playlist_id` diz de onde vem a próxima música; nulo = biblioteca inteira.
+- **Trocar de playlist**: pelo seletor do player (visível em todas as abas) ou pelo ▶ da playlist. Se algo está tocando, a troca é na hora, com a
+  transição suave; se não, o seletor só deixa a playlist pronta para o play. Apagar a playlist atual não para a música: a próxima vem da biblioteca.
+- **Opções**: repetição (playlist inteira, só a faixa, não repetir), aleatório (só vale com "playlist inteira") e a duração da transição suave
+  (0 a 10 s, padrão 3). Valem para qualquer playlist.
+- **Estado**: tabela `music_state`, linha única (`id = 1`): faixa, playlist, `status` (tocando, pausado, parado), `position`, `started_at`,
   repetição, aleatório e crossfade. Todos leem pelo Realtime; só o mestre altera.
 - **Sincronia**: cada navegador mede a diferença do próprio relógio para o do servidor (função `server_now`, 5 amostras, vale a de menor
   ida e volta; repete a cada 5 min). Posição esperada tocando = `position + (agora_do_servidor − started_at)`. A cada ~2,5 s o motor compara com o
@@ -573,8 +585,8 @@ Não é transmissão: cada navegador baixa os arquivos e toca a **cópia local**
 - **Transição suave (crossfade)**: ao trocar de faixa (automático, próxima/anterior ou clique numa faixa), a antiga some e a nova
   entra ao longo de `crossfade` segundos, em todos os navegadores (dois elementos de áudio com ganhos que sobem e descem).
   No avanço automático o mestre começa a próxima faixa `crossfade` segundos antes do fim para haver sobreposição. Pausar e retomar usam um fade de 0,3 s.
-- **Cópia local**: Cache Storage (`rpg-musicas`, chave = URL da faixa; o navegador é instruído a persistir). Faixas que saem da playlist são
-  apagadas do navegador. O mestre guarda direto o arquivo que enviou, sem baixar de novo.
+- **Cópia local**: Cache Storage (`rpg-musicas`, chave = URL da faixa; o navegador é instruído a persistir). Faixas que saem da biblioteca são
+  apagadas do navegador. Todos baixam a biblioteca inteira, para trocar de playlist sem espera; a faixa que está tocando é baixada primeiro. O mestre guarda direto o arquivo que enviou, sem baixar de novo.
 - **Tela de carregamento** (`MusicLoader`): ao entrar na mesa, se falta alguma faixa neste navegador, aparece uma tela cheia com
   "n de N (x de y MB)" e barra de progresso. Ao terminar, o botão **Entrar** (o clique libera o som do navegador). **Entrar sem música** pula;
   depois dá para ativar pelo botão **Ativar música** do player. Faixas adicionadas durante a sessão baixam em segundo plano, com aviso no player.
@@ -614,8 +626,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0023_poder_de_magia.sql` | `characters.poder_magia` (metade dos PM, bônus e dados de dano) e o valor do Tuk |
 | `0024_magia_acelerada.sql` | melhoria "Magia Acelerada" (+4 PM, sem outro efeito) em todas as magias |
 | `0025_turnos.sql` | tabela `turnos` (ordem, vez e turno de cada cena), RLS, Realtime e o gatilho que põe a iniciativa na ordem |
+| `0026_playlists.sql` | tabelas `playlists` e `playlist_tracks` (só o mestre), `music_state.playlist_id`, `tracks.compressed`; a lista antiga vira a playlist "Geral" |
 
-Para mudar o banco, **crie um arquivo novo** (`0026_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0027_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 
@@ -626,6 +639,8 @@ Relações principais:
 - `tokens.dono_id` → `characters` (apagar personagem apaga os ajudantes dele)
 - `npc_vitals.token_id` → `tokens`, `npc_vitals.scene_id` → `scenes` (apagar qualquer um apaga o PV/PM)
 - `turnos.scene_id` → `scenes` (apagar cena apaga os turnos)
+- `playlist_tracks` → `playlists` e `tracks` (apagar qualquer um tira a música da playlist)
+- `music_state.playlist_id` → `playlists` (apagar playlist deixa nulo)
 - `scenes.session_id` → `sessions` (apagar sessão deixa nulo; a interface apaga as cenas antes)
 - `rolls.character_id` → `characters` (apagar personagem deixa nulo)
 - `areas.scene_id` → `scenes` (apagar cena apaga áreas)
@@ -650,6 +665,7 @@ src/
   lib/
     supabase.ts .......... cliente Supabase, upload de imagens e de músicas
     musicCache.ts ........ cópia local das músicas (Cache Storage), download com progresso, Blob URLs
+    musicCompress.ts ..... compactador: converte para Opus no navegador do mestre antes do envio
     musicEngine.ts ....... motor de áudio: reprodução, ajuste de deriva e fades/crossfade
     types.ts ............. tipos das tabelas
     dice.ts .............. interpretador e sorteio das expressões de dados
@@ -667,7 +683,7 @@ src/
   hooks/
     useTable.ts .......... lê uma tabela e relê a cada mudança vinda do Realtime
     useSession.ts ........ sessão de login do mestre
-    useMusic.ts .......... música: playlist, estado, relógio do servidor, downloads, motor e comandos do mestre
+    useMusic.ts .......... música: biblioteca, playlists, envio e compressão, estado, relógio do servidor, downloads, motor e comandos do mestre
     useSpellEffects.ts ... projéteis de habilidades em andamento, enviados a todos pelo Broadcast do Realtime
   components/
     Home.tsx ............. escolha de personagem e login do mestre
@@ -685,7 +701,8 @@ src/
     NpcLibrary.tsx ....... janela da biblioteca de NPCs (busca, adicionar na cena) e janela de criar/editar
     TurnosPanel.tsx ...... box de turnos à esquerda do mapa (ações só para o mestre)
     MusicPlayer.tsx ...... player fixo no topo do painel: completo (mestre) ou só volume (jogador)
-    MusicTab.tsx ......... aba Música do mestre: envio, playlist, repetição, aleatório, crossfade
+    MusicTab.tsx ......... aba Música do mestre: biblioteca, envio, compressão, repetição, aleatório, crossfade
+    PlaylistsSection.tsx . playlists da aba Música e janela de escolher músicas
     MusicLoader.tsx ...... tela cheia de download das músicas ao entrar
     Section.tsx .......... seção recolhível do painel
     Avatar.tsx ........... miniatura de personagem/NPC

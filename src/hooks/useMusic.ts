@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MUSIC_BUCKET, MUSIC_MAX_BYTES, musicContentType, supabase, uploadMusic } from '../lib/supabase'
-import type { MusicState, RepeatMode, Track } from '../lib/types'
+import type { MusicState, Playlist, PlaylistTrack, RepeatMode, Track } from '../lib/types'
 import { downloadTrack, getBlobUrl, listCached, peekBlobUrl, pruneCache, putFile, requestPersist } from '../lib/musicCache'
+import { compressMusic } from '../lib/musicCompress'
 import { MusicEngine } from '../lib/musicEngine'
 import { useTable } from './useTable'
 
@@ -14,11 +15,28 @@ const VOLUME_KEY = 'rpg.volume'
 type Gate = 'checking' | 'blocking' | 'open' | 'skipped'
 
 export type Download = { count: number; done: number; loaded: number; total: number; name: string | null }
-export type UploadStatus = { current: number; total: number; name: string; errors: string[] }
+/** Envio ou compressão em andamento. `name` vazio = terminou e só mostra o resumo. */
+export type UploadStatus = {
+  phase: 'comprimindo' | 'enviando'
+  /** De 0 a 1, na compressão. */
+  progress: number
+  current: number
+  total: number
+  name: string
+  /** Bytes antes e depois das que foram comprimidas. */
+  before: number
+  after: number
+  errors: string[]
+}
 
 function readVolume() {
   const v = Number(localStorage.getItem(VOLUME_KEY))
   return localStorage.getItem(VOLUME_KEY) !== null && v >= 0 && v <= 1 ? v : 0.7
+}
+
+/** Primeira faixa ao começar uma playlist. */
+function pickFirst(list: Track[], repeat: RepeatMode, shuffle: boolean): Track | undefined {
+  return list[shuffle && repeat === 'playlist' ? Math.floor(Math.random() * list.length) : 0]
 }
 
 /** Próxima faixa da playlist. `auto` = terminou sozinha; no fim sem repetição, só o automático para. */
@@ -44,13 +62,36 @@ export function useMusic(isGm: boolean) {
   const stateT = useTable<MusicState>('music_state', { order: ['id', true] })
   const tracks = tracksT.rows
   const state = stateT.rows[0] ?? null
+  const playlistsT = useTable<Playlist>('playlists', { order: ['sort', true], enabled: isGm })
+  const itemsT = useTable<PlaylistTrack>('playlist_tracks', { order: ['sort', true], enabled: isGm })
+  const playlists = playlistsT.rows
+  const items = itemsT.rows
+  const playlistsReady = !playlistsT.loading && !itemsT.loading
+
+  /** A biblioteca: todas as músicas, por nome. */
+  const library = useMemo(() => [...tracks].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true })), [tracks])
+  /** Músicas de uma playlist, na ordem dela (nulo = biblioteca inteira). */
+  const tracksOf = useCallback(
+    (playlistId: string | null) => {
+      if (!playlistId) return library
+      const byId = new Map(library.map((t) => [t.id, t]))
+      return items.flatMap((i) => (i.playlist_id === playlistId ? (byId.get(i.track_id) ?? []) : []))
+    },
+    [library, items],
+  )
+  /** De onde saem a próxima e a anterior. */
+  const queue = tracksOf(state?.playlist_id ?? null)
   const { setRows: setStateRows, reload: reloadState } = stateT
 
   const tracksRef = useRef(tracks)
   const stateRef = useRef(state)
+  const queueRef = useRef(queue)
+  const queueReady = useRef(playlistsReady)
   useEffect(() => {
     tracksRef.current = tracks
     stateRef.current = state
+    queueRef.current = queue
+    queueReady.current = playlistsReady
   })
 
   // --- Relógio: diferença entre o relógio deste computador e o do servidor ---------------------
@@ -137,7 +178,11 @@ export function useMusic(isGm: boolean) {
   }, [])
   useEffect(() => {
     if ((gate !== 'blocking' && gate !== 'open') || running.current) return
-    const pending = () => tracksRef.current.filter((t) => !cachedRef.current.has(t.url) && !failedRef.current.has(t.url))
+    // A que está tocando vai primeiro; o resto da biblioteca vem depois.
+    const pending = () =>
+      tracksRef.current
+        .filter((t) => !cachedRef.current.has(t.url) && !failedRef.current.has(t.url))
+        .sort((a, b) => Number(b.id === stateRef.current?.track_id) - Number(a.id === stateRef.current?.track_id))
     if (!pending().length) {
       setDl(null)
       return
@@ -248,6 +293,25 @@ export function useMusic(isGm: boolean) {
     (id: string, position = 0) => write({ track_id: id, status: 'playing', position, started_at: nowIso() }),
     [write, nowIso],
   )
+  /** Toca a partir de uma playlist (nulo = biblioteca), do começo dela ou da faixa indicada. */
+  const playFrom = useCallback(
+    (playlistId: string | null, trackId?: string) => {
+      const s = stateRef.current
+      const id = trackId ?? pickFirst(tracksOf(playlistId), s?.repeat_mode ?? 'playlist', s?.shuffle ?? false)?.id
+      if (id) return write({ playlist_id: playlistId, track_id: id, status: 'playing', position: 0, started_at: nowIso() })
+    },
+    [tracksOf, write, nowIso],
+  )
+  /** Troca de playlist: se algo está tocando, já passa para ela; senão, fica pronta para o play. */
+  const selectPlaylist = useCallback(
+    (playlistId: string | null) => {
+      const s = stateRef.current
+      if (s?.status === 'playing') return playFrom(playlistId)
+      const first = pickFirst(tracksOf(playlistId), s?.repeat_mode ?? 'playlist', s?.shuffle ?? false)
+      return write({ playlist_id: playlistId, track_id: first?.id ?? null, status: 'stopped', position: 0, started_at: null })
+    },
+    [playFrom, tracksOf, write],
+  )
   const pause = useCallback(() => {
     const s = stateRef.current
     const dur = tracksRef.current.find((t) => t.id === s?.track_id)?.duration ?? 0
@@ -258,7 +322,7 @@ export function useMusic(isGm: boolean) {
     if (!s) return
     const dur = tracksRef.current.find((t) => t.id === s.track_id)?.duration ?? 0
     if (s.status === 'paused' && s.track_id && s.position < dur) return write({ status: 'playing', started_at: nowIso() })
-    const id = s.track_id ?? tracksRef.current[0]?.id
+    const id = s.track_id ?? queueRef.current[0]?.id
     if (id) return playTrack(id)
   }, [write, nowIso, playTrack])
   const togglePlay = useCallback(() => (stateRef.current?.status === 'playing' ? pause() : resume()), [pause, resume])
@@ -273,16 +337,16 @@ export function useMusic(isGm: boolean) {
   const next = useCallback(() => {
     const s = stateRef.current
     if (!s) return
-    const id = pickNext(tracksRef.current, s.track_id, s.repeat_mode, s.shuffle, false)
+    const id = pickNext(queueRef.current, s.track_id, s.repeat_mode, s.shuffle, false)
     if (id) return playTrack(id)
   }, [playTrack])
   const prev = useCallback(() => {
     const s = stateRef.current
-    const list = tracksRef.current
+    const list = queueRef.current
     if (!s?.track_id || !list.length) return
     if (getExpected() > 3) return playTrack(s.track_id)
     const idx = list.findIndex((t) => t.id === s.track_id)
-    return playTrack(list[(idx - 1 + list.length) % list.length].id)
+    return playTrack(list[idx === -1 ? 0 : (idx - 1 + list.length) % list.length].id)
   }, [playTrack, getExpected])
   const setOptions = useCallback((patch: Partial<Pick<MusicState, 'repeat_mode' | 'shuffle' | 'crossfade'>>) => write(patch), [write])
 
@@ -294,10 +358,10 @@ export function useMusic(isGm: boolean) {
     if (!isGm) return
     const timer = window.setInterval(() => {
       const s = stateRef.current
-      if (!s || s.status !== 'playing') return
+      if (!s || s.status !== 'playing' || !queueReady.current) return
       const stop = () => write({ status: 'stopped', position: 0, started_at: null })
-      const list = tracksRef.current
-      const t = list.find((x) => x.id === s.track_id)
+      const list = queueRef.current
+      const t = tracksRef.current.find((x) => x.id === s.track_id)
       if (!t) {
         const key = `sem-faixa:${s.updated_at}`
         if (advanced.current !== key) {
@@ -309,7 +373,9 @@ export function useMusic(isGm: boolean) {
       if (!t.duration) return
       const key = `${t.id}:${s.started_at}`
       if (advanced.current === key) return
-      if (nextPick.current?.key !== key) nextPick.current = { key, id: pickNext(list, t.id, s.repeat_mode, s.shuffle, true) }
+      // Sorteia uma vez só, e de novo se a playlist ou as opções mudarem no meio da faixa.
+      const pickKey = [key, s.playlist_id, s.repeat_mode, s.shuffle, ...list.map((x) => x.id)].join()
+      if (nextPick.current?.key !== pickKey) nextPick.current = { key: pickKey, id: pickNext(list, t.id, s.repeat_mode, s.shuffle, true) }
       const nextId = nextPick.current.id
       const remaining = t.duration - getExpected()
       const fade = nextId && nextId !== t.id ? Math.min(s.crossfade, t.duration / 2) : 0
@@ -327,35 +393,105 @@ export function useMusic(isGm: boolean) {
 
   // --- Envio de arquivos (mestre) --------------------------------------------------------------
   const [uploading, setUploading] = useState<UploadStatus | null>(null)
-  const upload = useCallback(async (files: File[]) => {
-    const errors: string[] = []
-    let sort = Math.max(-1, ...tracksRef.current.map((t) => t.sort)) + 1
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i]
-      setUploading({ current: i + 1, total: files.length, name: file.name, errors })
-      try {
-        if (file.size > MUSIC_MAX_BYTES) throw new Error('maior que 50 MB')
-        const duration = await measureDuration(file)
-        const { url, path } = await uploadMusic(file)
-        await putFile(url, file, musicContentType(file)) // o mestre já tem o arquivo
+  const { reload: reloadTracks } = tracksT
+  const { reload: reloadLists } = playlistsT
+  const { reload: reloadItems } = itemsT
+  const reloadPlaylists = useCallback(() => Promise.all([reloadLists(), reloadItems()]), [reloadLists, reloadItems])
+
+  /** Faz `work` com cada item, um por vez, mostrando o andamento. Um erro não interrompe os outros. */
+  const runBatch = useCallback(
+    async <T extends { name: string }>(list: T[], work: (item: T, show: (patch: Partial<UploadStatus>) => void) => Promise<[before: number, after: number]>) => {
+      let st: UploadStatus = { phase: 'comprimindo', progress: 0, current: 0, total: list.length, name: '', before: 0, after: 0, errors: [] }
+      const show = (patch: Partial<UploadStatus>) => setUploading((st = { ...st, ...patch }))
+      for (const [i, item] of list.entries()) {
+        show({ phase: 'comprimindo', progress: 0, current: i + 1, name: item.name })
+        try {
+          const [before, after] = await work(item, show)
+          show({ before: st.before + before, after: st.after + after })
+        } catch (e) {
+          show({ errors: [...st.errors, `${item.name}: ${(e as Error).message}`] })
+        }
+      }
+      show({ name: '' })
+      reloadTracks()
+    },
+    [reloadTracks],
+  )
+
+  /** O mestre já tem o arquivo. Guarda só depois de gravar no banco, senão a limpeza do cache o apagaria. */
+  const keepLocal = useCallback(async (url: string, file: File) => {
+    await putFile(url, file, musicContentType(file))
+    setCached((prev) => new Set(prev).add(url))
+  }, [])
+
+  const upload = useCallback(
+    (files: File[]) => {
+      let sort = Math.max(-1, ...tracksRef.current.map((t) => t.sort)) + 1
+      return runBatch(files, async (file, show) => {
+        let small: File | null = null
+        let compressed = true
+        try {
+          small = await compressMusic(file, (progress) => show({ progress }))
+        } catch (e) {
+          console.error('[musica] compressão', file.name, e)
+          compressed = false // vai o original; dá para comprimir depois
+        }
+        const final = small ?? file
+        if (final.size > MUSIC_MAX_BYTES) throw new Error('maior que 50 MB, mesmo comprimida')
+        show({ phase: 'enviando' })
+        const { url, path, duration } = await sendFile(final)
         const name = file.name.replace(/\.[^.]+$/, '')
-        const { error } = await supabase.from('tracks').insert({ name, url, path, duration, size_bytes: file.size, sort: sort++ })
+        const { error } = await supabase.from('tracks').insert({ name, url, path, duration, size_bytes: final.size, compressed, sort: sort++ })
         if (error) {
           await supabase.storage.from(MUSIC_BUCKET).remove([path])
           throw error
         }
-        setCached((prev) => new Set(prev).add(url))
-      } catch (e) {
-        errors.push(`${file.name}: ${(e as Error).message}`)
-      }
-    }
-    setUploading(errors.length ? { current: files.length, total: files.length, name: '', errors } : null)
-    tracksT.reload()
-  }, [tracksT])
+        await keepLocal(url, final)
+        if (!compressed) throw new Error('enviada sem comprimir (este navegador não conseguiu)')
+        return small ? [file.size, small.size] : [0, 0]
+      })
+    },
+    [runBatch, keepLocal],
+  )
+
+  /** Comprime as músicas enviadas antes do compactador e troca o arquivo de cada uma. O antigo sai do Storage. */
+  const compressExisting = useCallback(
+    () =>
+      runBatch(tracksRef.current.filter((t) => !t.compressed), async (t, show) => {
+        const res = await fetch(t.url)
+        if (!res.ok) throw new Error(`não foi possível baixar (HTTP ${res.status})`)
+        const file = new File([await res.blob()], t.path.split('/').pop() ?? 'musica.mp3')
+        const small = await compressMusic(file, (progress) => show({ progress }))
+        const patch: Partial<Track> = { compressed: true }
+        if (small) {
+          show({ phase: 'enviando' })
+          const { url, path, duration } = await sendFile(small)
+          Object.assign(patch, { url, path, duration, size_bytes: small.size })
+        }
+        // Sem permissão o banco não altera nada e também não devolve erro: por isso o select.
+        const { data, error } = await supabase.from('tracks').update(patch).eq('id', t.id).select('id')
+        if (error || !data.length) {
+          if (patch.path) await supabase.storage.from(MUSIC_BUCKET).remove([patch.path])
+          throw error ?? new Error('o banco não deixou trocar o arquivo')
+        }
+        if (!small || !patch.url) return [0, 0]
+        await keepLocal(patch.url, small)
+        // O arquivo antigo só sai depois que a faixa já aponta para o novo.
+        await supabase.storage.from(MUSIC_BUCKET).remove([t.path])
+        return [file.size, small.size]
+      }),
+    [runBatch, keepLocal],
+  )
 
   return {
     isGm,
     tracks,
+    library,
+    playlists,
+    items,
+    tracksOf,
+    queue,
+    reloadPlaylists,
     state,
     track,
     volume,
@@ -380,7 +516,9 @@ export function useMusic(isGm: boolean) {
     uploading,
     dismissUpload: () => setUploading(null),
     upload,
-    playTrack,
+    compressExisting,
+    playFrom,
+    selectPlaylist,
     togglePlay,
     seek,
     next,
@@ -390,6 +528,11 @@ export function useMusic(isGm: boolean) {
 }
 
 export type Music = ReturnType<typeof useMusic>
+
+async function sendFile(file: File) {
+  const duration = await measureDuration(file)
+  return { ...(await uploadMusic(file)), duration }
+}
 
 /** Descobre a duração (segundos) lendo só os metadados do arquivo. */
 function measureDuration(file: File): Promise<number> {

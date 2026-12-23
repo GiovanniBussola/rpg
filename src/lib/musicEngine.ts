@@ -16,6 +16,7 @@ export type Desired = {
 type Channel = {
   audio: HTMLAudioElement
   trackId: string
+  src: string
   main: boolean
   gain: number
   target: number
@@ -71,8 +72,8 @@ export class MusicEngine {
   sync(d: Desired) {
     this.desired = d
     let main = this.main()
-    if (main && main.trackId !== d.trackId) {
-      // Troca de faixa: a atual sai pelo tempo do crossfade.
+    if (main && (main.trackId !== d.trackId || (d.src && main.src !== d.src))) {
+      // Troca de faixa (ou de arquivo da mesma faixa, que foi comprimida): a atual sai pelo tempo do crossfade.
       main.main = false
       this.ramp(main, 0, d.crossfade > 0 ? d.crossfade : 0.05, 'remove')
       main = undefined
@@ -88,7 +89,7 @@ export class MusicEngine {
     if (!main) {
       const audio = new Audio(d.src)
       audio.preload = 'auto'
-      main = { audio, trackId: d.trackId, main: true, gain: 0, target: 0, rate: 1, onZero: 'pause' }
+      main = { audio, trackId: d.trackId, src: d.src, main: true, gain: 0, target: 0, rate: 1, onZero: 'pause' }
       this.channels.push(main)
       this.seek(main, d.expected())
       this.ramp(main, 1, hadPrev && d.crossfade > 0 ? d.crossfade : QUICK_FADE, 'pause')

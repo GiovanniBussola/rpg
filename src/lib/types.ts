@@ -172,9 +172,15 @@ export type Track = {
   /** Segundos, medidos no navegador do mestre ao enviar. */
   duration: number
   size_bytes: number
+  /** Ordem antiga, de antes das playlists. A biblioteca é mostrada por nome. */
   sort: number
+  /** Já passou pelo compactador. */
+  compressed: boolean
   created_at: string
 }
+
+export type Playlist = { id: string; name: string; sort: number; created_at: string }
+export type PlaylistTrack = { playlist_id: string; track_id: string; sort: number }
 
 export type MusicStatus = 'playing' | 'paused' | 'stopped'
 export type RepeatMode = 'playlist' | 'faixa' | 'nenhum'
@@ -183,6 +189,8 @@ export type RepeatMode = 'playlist' | 'faixa' | 'nenhum'
 export type MusicState = {
   id: number
   track_id: string | null
+  /** De onde vem a próxima música. Nulo = biblioteca inteira. */
+  playlist_id: string | null
   status: MusicStatus
   position: number
   started_at: string | null
