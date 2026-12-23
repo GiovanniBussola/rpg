@@ -99,6 +99,17 @@ input[type='number'] { width: 70px; }
 .esquerda:not(:has(.npc-box:not(.fechada))) .npc-box { padding: 12px 8px; }
 .esquerda:not(:has(.npc-box:not(.fechada))) .section-head { flex-direction: column; }
 .esquerda:not(:has(.npc-box:not(.fechada))) :is(h3, .turno-numero) { writing-mode: vertical-rl; margin: 0; }
+/* Box dos NPCs: PV e PM dos que estão na cena e, embaixo, a biblioteca */
+.npc-topo { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.fechada .npc-topo { min-height: 0; }
+.npc-biblioteca { display: flex; flex-direction: column; gap: 6px; }
+.vitals-list + .npc-biblioteca { padding-top: 10px; border-top: 1px solid var(--border); }
+.npc-biblioteca p { margin: 0; }
+.npc-biblioteca ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.npc-salvo { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px; border-color: transparent; background: transparent; text-align: left; }
+.npc-salvo .grow { font-size: 0.92rem; line-height: 1.15; overflow-wrap: anywhere; }
+.npc-salvo :is(.npc-salvo-max, [aria-hidden]) { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+dialog.npc-modal { width: min(460px, calc(100vw - 32px)); }
 .turno-numero { margin-left: auto; font-weight: 700; color: var(--accent-2); }
 .turnos-aviso { margin: 0; }
 .turnos-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }

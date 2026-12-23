@@ -1,11 +1,14 @@
 import { useState } from 'react'
-import type { NpcVitals, Token } from '../lib/types'
+import type { Npc, NpcVitals, Token } from '../lib/types'
 import type { Pool } from '../lib/vitals'
+import { NpcLibrary, NpcModal } from './NpcLibrary'
 import { VitalsRow, VitalsTitulos } from './VitalsPanel'
 
 const KEY = 'rpg.npcBox'
 
 type Props = {
+  /** Biblioteca de NPCs salvos. */
+  npcs: Npc[]
   tokens: Token[]
   vitals: NpcVitals[]
   selectedIds: string[]
@@ -14,20 +17,21 @@ type Props = {
 }
 
 /**
- * Box à esquerda do mapa, só do mestre: PV e PM de cada NPC da cena. Sem máximo no cadastro do NPC, o valor não é
- * relevante e não aparece; sem nenhum NPC com PV ou PM na cena, a box some.
+ * Box à esquerda do mapa, só do mestre: PV e PM de cada NPC da cena e, embaixo, a biblioteca de NPCs salvos.
+ * Sem máximo no cadastro do NPC, o valor não é relevante e não aparece.
  */
-export function NpcVitalsPanel({ tokens, vitals, selectedIds, onSelect, onUpdate }: Props) {
+export function NpcVitalsPanel({ npcs, tokens, vitals, selectedIds, onSelect, onUpdate }: Props) {
   const [open, setOpen] = useState(() => localStorage.getItem(KEY) !== 'fechada')
+  // Janela de NPC aberta: 'novo' cria, um NPC edita.
+  const [modal, setModal] = useState<Npc | 'novo' | null>(null)
   const byToken = new Map(vitals.map((v) => [v.token_id, v]))
-  const npcs = tokens.flatMap((t) => {
+  const naCena = tokens.flatMap((t) => {
     const v = byToken.get(t.id)
     return v && (v.hp_max !== null || v.mp_max !== null) ? [{ t, v }] : []
   })
-  if (npcs.length === 0) return null
   // Coluna que nenhum NPC da cena usa não aparece.
-  const temPv = npcs.some(({ v }) => v.hp_max !== null)
-  const temPm = npcs.some(({ v }) => v.mp_max !== null)
+  const temPv = naCena.some(({ v }) => v.hp_max !== null)
+  const temPm = naCena.some(({ v }) => v.mp_max !== null)
 
   function toggle() {
     localStorage.setItem(KEY, open ? 'fechada' : 'aberta')
@@ -35,15 +39,22 @@ export function NpcVitalsPanel({ tokens, vitals, selectedIds, onSelect, onUpdate
   }
 
   return (
-    <section className={`npc-box ${open ? '' : 'fechada'}`} aria-label="PV e PM dos NPCs">
-      <button className="section-head" onClick={toggle} aria-expanded={open} title={open ? 'Recolher' : 'Mostrar PV e PM dos NPCs'}>
-        <span className="chevron">{open ? '◂' : '▸'}</span>
-        <h3>NPCs ({npcs.length})</h3>
-      </button>
-      {open && (
+    <section className={`npc-box ${open ? '' : 'fechada'}`} aria-label="NPCs">
+      <div className="npc-topo">
+        <button className="section-head" onClick={toggle} aria-expanded={open} title={open ? 'Recolher' : 'Mostrar os NPCs'}>
+          <span className="chevron">{open ? '◂' : '▸'}</span>
+          <h3>NPCs</h3>
+        </button>
+        {open && (
+          <button className="small" onClick={() => setModal('novo')} title="Criar um NPC na biblioteca">
+            Criar
+          </button>
+        )}
+      </div>
+      {open && naCena.length > 0 && (
         <div className="vitals-list">
           <VitalsTitulos labels={[...(temPv ? ['PV'] : []), ...(temPm ? ['PM'] : [])]} />
-          {npcs.map(({ t, v }) => {
+          {naCena.map(({ t, v }) => {
             const pv = v.hp_max !== null && {
               kind: 'hp' as const,
               label: 'PV',
@@ -73,6 +84,8 @@ export function NpcVitalsPanel({ tokens, vitals, selectedIds, onSelect, onUpdate
           })}
         </div>
       )}
+      {open && <NpcLibrary npcs={npcs} onEdit={setModal} />}
+      {modal && <NpcModal npc={modal === 'novo' ? null : modal} onClose={() => setModal(null)} />}
     </section>
   )
 }

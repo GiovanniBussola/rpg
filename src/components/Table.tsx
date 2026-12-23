@@ -6,7 +6,7 @@ import { useTable } from '../hooks/useTable'
 import { projectileSeconds } from '../lib/sprites'
 import { MapView, type Alvo, type AreaRequest, type NewImage, type TokenMove } from './MapView'
 import { DicePanel } from './DicePanel'
-import { CharactersTab, NpcsTab, SceneTab, SessionsTab } from './GmPanel'
+import { CharactersTab, SceneTab, SessionsTab } from './GmPanel'
 import { DiceOverlay } from './DiceOverlay'
 import { HabilidadesPanel } from './HabilidadesPanel'
 import { PlayerPanel } from './PlayerPanel'
@@ -26,14 +26,13 @@ import { casasLivres, proximosNomes } from '../lib/ajudantes'
 import type { HabilidadeUse } from '../lib/habilidades'
 
 type Props = { me: Me; onLeave: () => void }
-type Tab = 'mesa' | 'habilidades' | 'personagem' | 'sessoes' | 'cena' | 'npcs' | 'personagens' | 'musica'
+type Tab = 'mesa' | 'habilidades' | 'personagem' | 'sessoes' | 'cena' | 'personagens' | 'musica'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'mesa', label: 'Mesa' },
   { id: 'habilidades', label: 'Habilidades' },
   { id: 'sessoes', label: 'Sessões' },
   { id: 'cena', label: 'Cena' },
-  { id: 'npcs', label: 'NPCs' },
   { id: 'personagens', label: 'Personagens' },
   { id: 'musica', label: 'Música' },
 ]
@@ -440,7 +439,7 @@ export function Table({ me, onLeave }: Props) {
   return (
     <div className="table">
       <MusicLoader music={music} />
-      {(scene || myVitals.length > 0) && (
+      {(isGm || scene || myVitals.length > 0) && (
         <aside className="esquerda">
           {scene && (
             <TurnosPanel
@@ -454,8 +453,9 @@ export function Table({ me, onLeave }: Props) {
             />
           )}
           <VitalsPanel characters={myVitals} showNames={isGm} onUpdate={updateCharacter} />
-          {scene && isGm && (
+          {isGm && (
             <NpcVitalsPanel
+              npcs={npcs.rows}
               tokens={tokens.rows}
               vitals={npcVitals.rows}
               selectedIds={selectedTokenIds}
@@ -603,7 +603,6 @@ export function Table({ me, onLeave }: Props) {
           />
         )}
         {isGm && tab === 'musica' && <MusicTab music={music} />}
-        {isGm && tab === 'npcs' && <NpcsTab npcs={npcs.rows} />}
         {isGm && tab === 'personagens' && <CharactersTab characters={characters.rows} onUpdate={updateCharacter} />}
         {tab !== 'mesa' && rolls.rows[0] && <UltimaRolagem roll={rolls.rows[0]} onOpen={() => setTab('mesa')} />}
       </aside>

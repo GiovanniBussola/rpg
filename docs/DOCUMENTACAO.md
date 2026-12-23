@@ -293,7 +293,9 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
 
 ### 3.5 NPCs (biblioteca)
 
-Aba **NPCs** (`NpcsTab`). Tabela `npcs`.
+Fica na box **NPCs**, à esquerda do mapa, só na tela do mestre (`src/components/NpcLibrary.tsx`). Tabela `npcs`.
+- **Criar** abre a janela do NPC novo. Clicar num NPC da **Biblioteca** abre a mesma janela para editar ou apagar.
+  Nada é gravado antes de Criar ou Salvar. A seta recolhe a biblioteca (salvo no navegador, `rpg.npcBiblioteca`).
 - Cada NPC salvo tem nome, tamanho, foto (opcional), cor (usada quando não há foto) e PV e PM máximos (opcionais, 0 a 9999).
 - Colocar um NPC numa cena **copia** nome, tamanho, foto e cor para o token, que guarda o vínculo em `npc_id`.
   **Mudar o NPC depois não altera os tokens já colocados**, com exceção do PV e do PM (abaixo).
@@ -301,10 +303,10 @@ Aba **NPCs** (`NpcsTab`). Tabela `npcs`.
 - Só o mestre vê a biblioteca.
 
 **PV e PM dos NPCs** (`src/components/NpcVitalsPanel.tsx`, tabela `npc_vitals`)
-- Box à **esquerda do mapa, só na tela do mestre**, com o PV e o PM de cada NPC da cena que ele está vendo. Funciona
+- Parte de cima da mesma box, com o PV e o PM de cada NPC da cena que ele está vendo. Funciona
   como o dos personagens (ver 3.4): uma linha por NPC, e clicar na barra abre **Perder**, **Recuperar** e o campo `+`.
 - PV ou PM **vazio no cadastro = não é relevante**: aquele valor não aparece. NPC sem os dois não aparece, e sem nenhum
-  NPC com PV ou PM na cena a box some. Ajudantes conjurados não entram.
+  NPC com PV ou PM na cena a box mostra só a biblioteca. Ajudantes conjurados não entram.
 - Cada token tem os próprios valores (Troll e Troll - 2 perdem PV separados). O token entra na cena cheio, também ao duplicar.
 - Mudar o PV ou o PM na biblioteca atualiza o máximo dos tokens já colocados, em todas as cenas: quem estava cheio continua
   cheio, quem já perdeu pontos mantém o atual. Esvaziar o campo tira o valor da box.
@@ -541,8 +543,8 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   - **cinza com borda**: os outros botões. O principal da tela usa `.primary`, com fundo mais claro.
 - Nas abas sem chat, uma faixa no rodapé do painel mostra a **última rolagem**; clicar nela abre a aba Mesa.
 - Painel lateral à direita com 380 px; em telas com menos de 900 px o painel vai para baixo do mapa.
-- Coluna à esquerda do mapa com 290 px: box de turnos (todos, ver 3.5.1), box de PV e PM (o jogador vê o seu; o mestre, todos, ver 3.4) e, para o mestre, box dos NPCs (ver 3.5). Com todas recolhidas, vira uma faixa estreita; em telas com menos de 900 px, entre o mapa e o painel.
-- Abas do mestre: **Mesa** (dados), **Habilidades**, **Sessões**, **Cena**, **NPCs**, **Personagens**, **Música**. Jogadores veem **Mesa**, **Habilidades** e **Personagem**.
+- Coluna à esquerda do mapa com 290 px: box de turnos (todos, ver 3.5.1), box de PV e PM (o jogador vê o seu; o mestre, todos, ver 3.4) e, para o mestre, box dos NPCs, com a biblioteca (ver 3.5). Com todas recolhidas, vira uma faixa estreita; em telas com menos de 900 px, entre o mapa e o painel.
+- Abas do mestre: **Mesa** (dados), **Habilidades**, **Sessões**, **Cena**, **Personagens**, **Música**. Jogadores veem **Mesa**, **Habilidades** e **Personagem**.
 - Seções com título podem ser recolhidas; o estado fica salvo no navegador (`rpg.sections`).
 - Logo abaixo do cabeçalho do painel (em todas as abas) fica o player de música: controle completo para o mestre, só o volume para os jogadores (ver 3.10).
 
@@ -669,10 +671,11 @@ src/
     SpellEffectNode.tsx .. animação do projétil e da imagem no alvo
     DicePanel.tsx ........ chat de rolagens: histórico Todos/Minhas, modos teste/comum, campo de rolagem
     DiceOverlay.tsx ...... animação 3D sobre o mapa
-    GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab (com SheetEditor)
+    GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, CharactersTab (com SheetEditor)
     PlayerPanel.tsx ...... aba Personagem do jogador: imagem e tamanho do token, ficha (reusa SheetEditor)
     VitalsPanel.tsx ...... box à esquerda do mapa com PV e PM dos personagens
-    NpcVitalsPanel.tsx ... box à esquerda do mapa com PV e PM dos NPCs da cena (só mestre)
+    NpcVitalsPanel.tsx ... box dos NPCs à esquerda do mapa: PV e PM dos que estão na cena e a biblioteca (só mestre)
+    NpcLibrary.tsx ....... biblioteca de NPCs e janela de criar/editar, usadas na box dos NPCs
     TurnosPanel.tsx ...... box de turnos à esquerda do mapa (ações só para o mestre)
     MusicPlayer.tsx ...... player fixo no topo do painel: completo (mestre) ou só volume (jogador)
     MusicTab.tsx ......... aba Música do mestre: envio, playlist, repetição, aleatório, crossfade
@@ -697,6 +700,7 @@ e desfaz relendo o banco se der erro.
 | `rpg.gmScene` | cena que o mestre está editando |
 | `rpg.sections` | seções recolhidas |
 | `rpg.npcBox` | box dos NPCs aberta ou recolhida |
+| `rpg.npcBiblioteca` | biblioteca de NPCs aberta ou recolhida |
 | `rpg.turnosBox` | box de turnos aberta ou recolhida |
 | `rpg.pvPmBox` | box de PV e PM dos personagens aberto ou recolhido |
 | `rpg.diceAnim` | animação 3D ligada/desligada |
