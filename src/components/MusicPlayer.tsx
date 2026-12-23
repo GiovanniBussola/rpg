@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Music } from '../hooks/useMusic'
+import type { RepeatMode } from '../lib/types'
 
 export function formatTime(seconds: number) {
   const s = Math.max(0, Math.floor(seconds))
@@ -47,8 +48,15 @@ function Notices({ music }: { music: Music }) {
   )
 }
 
+/** O botão de repetir passa por estes três modos. */
+const REPETIR: Record<RepeatMode, { nome: string; proximo: RepeatMode }> = {
+  playlist: { nome: 'Repetindo a playlist', proximo: 'faixa' },
+  faixa: { nome: 'Repetindo só esta música', proximo: 'nenhum' },
+  nenhum: { nome: 'Sem repetir', proximo: 'playlist' },
+}
+
 /** Lado do mestre: controle completo, fixo no topo do painel lateral. */
-function GmPlayer({ music }: { music: Music }) {
+function GmPlayer({ music, naAba }: { music: Music; naAba: boolean }) {
   const { state, track } = music
   const duration = track?.duration ?? 0
   const playing = state?.status === 'playing'
@@ -63,35 +71,47 @@ function GmPlayer({ music }: { music: Music }) {
     return () => window.clearInterval(t)
   }, [music, playing, duration, state?.position, state?.track_id])
 
+  const repeat = state?.repeat_mode ?? 'playlist'
+  const aleatorio = Boolean(state?.shuffle) && repeat === 'playlist'
   const shown = drag ?? pos
   const empty = music.queue.length === 0 && !track
 
   return (
     <div className="music-player">
+      <div className="music-faixa">
       <div className="music-title" title={track?.name}>
         {track ? track.name : music.tracks.length === 0 ? 'Nenhuma música (adicione na aba Música)' : 'Nada tocando'}
       </div>
-      {music.playlists.length > 0 && (
-        <select
-          className="music-playlist"
-          value={state?.playlist_id ?? ''}
-          onChange={(e) => music.selectPlaylist(e.target.value || null)}
-          aria-label="Playlist"
-          title="Trocar de playlist"
-        >
-          <option value="">Biblioteca inteira</option>
-          {music.playlists.map((p) => {
-            const vazia = music.tracksOf(p.id).length === 0
-            return (
-              <option key={p.id} value={p.id} disabled={vazia}>
+        {/* Na aba Música as playlists já estão logo abaixo. */}
+        {music.playlists.length > 0 && !naAba && (
+          <select
+            className="music-playlist"
+            value={state?.playlist_id ?? ''}
+            onChange={(e) => music.selectPlaylist(e.target.value || null)}
+            aria-label="Trocar de playlist"
+            title="Trocar de playlist"
+          >
+            <option value="">Todas as músicas</option>
+            {music.playlists.map((p) => (
+              <option key={p.id} value={p.id} disabled={music.tracksOf(p.id).length === 0}>
                 {p.name}
-                {vazia ? ' (vazia)' : ''}
               </option>
-            )
-          })}
-        </select>
-      )}
+            ))}
+          </select>
+        )}
+      </div>
       <div className="music-controls">
+        <button
+          className={`small music-modo ${aleatorio ? 'active' : ''}`}
+          aria-pressed={aleatorio}
+          aria-label="Ordem aleatória"
+          title={`Ordem aleatória: ${aleatorio ? 'ligada' : 'desligada'}`}
+          onClick={() => music.setOptions(aleatorio ? { shuffle: false } : { shuffle: true, repeat_mode: 'playlist' })}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden>
+            <path d="M1 4h2.5l6 8H14M1 12h2.5l1.7-2.3M7.8 6.300 9.500 4H14M12 2l2 2-2 2M12 10l2 2-2 2" />
+          </svg>
+        </button>
         <button className="small" onClick={music.prev} disabled={empty} aria-label="Faixa anterior" title="Anterior">
           ⏮
         </button>
@@ -100,6 +120,17 @@ function GmPlayer({ music }: { music: Music }) {
         </button>
         <button className="small" onClick={music.next} disabled={empty} aria-label="Próxima faixa" title="Próxima">
           ⏭
+        </button>
+        <button
+          className={`small music-modo ${repeat === 'nenhum' ? '' : 'active'}`}
+          aria-label={REPETIR[repeat].nome}
+          title={`${REPETIR[repeat].nome}. Clique para mudar.`}
+          onClick={() => music.setOptions({ repeat_mode: REPETIR[repeat].proximo })}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden>
+            <path d="M2 7.500V6a2 2 0 0 1 2-2h9.500M11.500 2l2 2-2 2M14 8.500V10a2 2 0 0 1-2 2H2.500M4.500 10l-2 2 2 2" />
+          </svg>
+          {repeat === 'faixa' && <span className="music-um">1</span>}
         </button>
         <Volume music={music} />
       </div>
@@ -141,6 +172,7 @@ function PlayerVolume({ music }: { music: Music }) {
   )
 }
 
-export function MusicPlayer({ music }: { music: Music }) {
-  return music.isGm ? <GmPlayer music={music} /> : <PlayerVolume music={music} />
+/** `naAba`: a aba Música está aberta. */
+export function MusicPlayer({ music, naAba }: { music: Music; naAba: boolean }) {
+  return music.isGm ? <GmPlayer music={music} naAba={naAba} /> : <PlayerVolume music={music} />
 }

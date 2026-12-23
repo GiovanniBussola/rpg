@@ -509,25 +509,55 @@ button.vital-mini { height: 28px; padding: 0; border-color: var(--borda-ativa); 
 .music-seek { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 .music-seek input { flex: 1; min-width: 0; padding: 0; background: transparent; border: none; accent-color: var(--accent-2); }
 .music-note { font-size: 0.75rem; }
-.music-list li input { min-width: 0; padding: 2px 6px; }
-.music-meta { font-size: 0.75rem; font-variant-numeric: tabular-nums; }
-.music-playlist { width: 100%; padding: 3px 6px; font-size: 0.85rem; }
-.music-nova { flex-wrap: nowrap; margin-bottom: 10px; }
-.music-nova input { flex: 1; min-width: 0; }
-.music-nova button { flex-shrink: 0; }
-.music-playlists > li { flex-direction: column; align-items: stretch; }
-.music-linha { display: flex; align-items: center; gap: 6px; }
-.music-abrir { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 2px 4px; border: none; background: transparent; text-align: left; overflow-wrap: anywhere; }
-.music-abrir .muted { font-size: 0.8rem; }
-.music-aberta { padding-top: 4px; border-top: 1px solid var(--border); }
-.music-aberta .row { flex-wrap: nowrap; }
-.music-aberta .row input { min-width: 0; padding: 2px 6px; }
-.music-aberta .row button { flex-shrink: 0; }
-.music-aberta .list li { padding: 4px 0; }
-.music-nome { min-width: 0; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.music-marcar { flex: 1; display: flex; align-items: center; gap: 10px; cursor: pointer; }
-.music-busca { width: 100%; margin: 8px 0; }
-.music-upload { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 0.85rem; }
+.music-faixa { display: flex; align-items: center; gap: 8px; min-height: 22px; }
+.music-faixa .music-title { flex: 1; min-width: 0; }
+select.music-playlist { flex: none; max-width: 45%; padding: 1px 2px; border: none; background: transparent; color: var(--muted); font-size: 0.8rem; text-overflow: ellipsis; color-scheme: dark; cursor: pointer; }
+select.music-playlist:hover { color: var(--text); }
+select.music-playlist option { background: var(--panel-2); color: var(--text); }
+.music-modo { position: relative; display: grid; place-items: center; align-self: stretch; padding: 3px 6px; border-color: transparent; background: transparent; color: var(--muted); }
+button.small.music-modo.active { border-color: transparent; }
+.music-modo svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.music-um { position: absolute; right: 2px; bottom: 2px; padding: 0 1px; background: var(--panel-2); font-size: 0.65rem; font-weight: 700; line-height: 1; }
+
+.musica { padding: 12px; gap: 12px; }
+.musica-listas { display: flex; flex-wrap: wrap; gap: 6px; }
+.pilula { max-width: 100%; padding: 4px 12px; border-radius: 99px; border-color: var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pilula.aberta { border-color: var(--accent-2); color: var(--accent-2); font-weight: 600; }
+.pilula.nova { border-style: dashed; border-color: var(--borda-ativa); background: transparent; color: var(--muted); }
+.musica-topo { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.musica-topo h2 { margin: 0; font-size: 1.15rem; line-height: 1.25; overflow-wrap: anywhere; }
+.musica-topo .muted { font-size: 0.85rem; }
+.musica-form { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.musica-form input { flex: 1; min-width: 140px; padding: 4px 8px; }
+.musica-busca { width: 100%; }
+.musica-lista { list-style: none; margin: 0; padding: 0; }
+.musica-lista li { border-top: 1px solid var(--border); }
+.musica-lista li:last-child { border-bottom: 1px solid var(--border); }
+.musica-lista li.arrastando { opacity: 0.4; }
+.musica-lista li.solta-antes { box-shadow: 0 -2px 0 var(--accent-2); }
+.musica-lista li.solta-depois { box-shadow: 0 2px 0 var(--accent-2); }
+.musica-linha { display: flex; align-items: center; gap: 8px; min-height: 38px; }
+label.musica-linha { cursor: pointer; padding: 0 4px; }
+.musica-linha:hover { background: var(--panel-2); }
+.musica-tocar { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 8px; padding: 0 4px; border: none; background: transparent; text-align: left; }
+.musica-nome { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.musica-tempo { flex: none; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.musica-lista .atual .musica-nome { color: var(--accent-2); font-weight: 600; }
+.musica-lista .atual .musica-nome::before { content: '♪ ' / ''; }
+.musica-alca { flex: none; padding: 6px 2px; color: var(--muted); cursor: grab; user-select: none; border-radius: 4px; }
+.musica-alca:focus-visible { outline: 2px solid var(--accent-2); }
+.musica-acao { flex: none; width: 32px; height: 32px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
+.musica-acao:hover { color: var(--text); }
+.musica-detalhe { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 6px 4px 12px; }
+.musica-detalhe .musica-form { width: 100%; flex-basis: auto; }
+.musica-detalhe fieldset { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; border: none; }
+.musica-detalhe legend { margin-bottom: 4px; padding: 0; font-size: 0.8rem; color: var(--muted); }
+.musica-vazio { margin: 0; }
+.musica-adicionar { display: flex; flex-direction: column; gap: 10px; }
+.musica-adicionar > button { width: 100%; }
+.musica-aviso { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; overflow-wrap: anywhere; }
+.musica-transicao { display: flex; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--muted); }
+.musica-transicao input { flex: 1; min-width: 0; padding: 0; border: none; background: transparent; }
 .music-error { color: #ff6b6b; }
 .music-loader { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: rgba(8, 9, 12, 0.92); }
 .music-loader-card { width: min(460px, 100%); display: flex; flex-direction: column; gap: 12px; }

@@ -559,22 +559,26 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
 Música geral da mesa, **sem ligação com cena**. O mestre envia arquivos para uma biblioteca e monta playlists com eles; todos ouvem a mesma coisa ao mesmo tempo.
 Não é transmissão: cada navegador baixa os arquivos e toca a **cópia local**.
 
-- **Biblioteca**: tabela `tracks` (nome, url, caminho, duração, tamanho, `compressed`), mostrada por nome, com busca. O mestre envia vários
-  arquivos de uma vez, renomeia, apaga e clica para tocar. Apagar remove a linha, o arquivo do Storage e a música de todas as playlists.
-  Tocar pela biblioteca faz a próxima música vir da biblioteca inteira.
+- **Aba Música**: uma lista só. Os botões do topo escolhem se ela mostra **Todas** (a biblioteca) ou uma playlist; ♪ marca a que está tocando.
+  Clicar numa música toca (ou pausa, se for a atual, que fica dourada). Abrir uma playlist não muda o que toca; **Tocar** começa por ela.
+  Com 9 músicas ou mais aparece a busca.
+- **Biblioteca (Todas)**: tabela `tracks` (nome, url, caminho, duração, tamanho, `compressed`), por ordem de nome. O ⋯ de cada música renomeia,
+  marca em quais playlists ela está e apaga. Apagar remove a linha, o arquivo do Storage e a música de todas as playlists.
+  Tocar por Todas faz a próxima música vir da biblioteca inteira.
 - **Arquivos**: bucket público `musicas` (só o mestre grava), MP3, OGG ou M4A, até 50 MB cada **depois de comprimir**. A duração é medida no navegador do mestre ao enviar.
 - **Compactador** (`src/lib/musicCompress.ts`): antes do envio, o navegador do mestre converte a música para Opus a 96 kbps (`.ogg`), com a
   biblioteca `mediabunny` (WebCodecs, baixada só no primeiro uso). Um MP3 de 192 kbps fica com cerca de metade do tamanho. Se a economia for menor que 10%, vai o
   arquivo original. Se o navegador não conseguir converter, vai o original, com aviso, e `compressed` fica falso.
-  Enquanto houver música com `compressed` falso, a aba mostra **Comprimir agora**, que baixa cada uma, comprime, envia, troca o arquivo da faixa
+  Enquanto houver música com `compressed` falso, a aba mostra **Comprimir**, que baixa cada uma, comprime, envia, troca o arquivo da faixa
   e só então apaga o antigo do Storage (sem volta). Exige a música pausada. A troca muda a URL, então cada jogador baixa de novo, uma vez.
-- **Playlists**: tabelas `playlists` e `playlist_tracks` (só o mestre lê). A mesma música pode estar em várias. O mestre cria, renomeia, apaga
-  (as músicas continuam na biblioteca), escolhe as músicas numa janela com busca e muda a ordem (▲▼).
+- **Playlists**: tabelas `playlists` e `playlist_tracks` (só o mestre lê). A mesma música pode estar em várias. **+ Adicionar músicas** troca a lista
+  pela biblioteca com caixas de marcar; o que for enviado do computador ali já entra na playlist. A ordem muda arrastando pelo ⠿ (ou com as setas do
+  teclado); ✕ tira da playlist. **Editar** renomeia ou apaga (as músicas continuam em Todas).
   `music_state.playlist_id` diz de onde vem a próxima música; nulo = biblioteca inteira.
-- **Trocar de playlist**: pelo seletor do player (visível em todas as abas) ou pelo ▶ da playlist. Se algo está tocando, a troca é na hora, com a
-  transição suave; se não, o seletor só deixa a playlist pronta para o play. Apagar a playlist atual não para a música: a próxima vem da biblioteca.
-- **Opções**: repetição (playlist inteira, só a faixa, não repetir), aleatório (só vale com "playlist inteira") e a duração da transição suave
-  (0 a 10 s, padrão 3). Valem para qualquer playlist.
+- **Trocar de playlist**: nas outras abas, pelo seletor ao lado do nome da música, no player. Se algo está tocando, a troca é na hora, com a
+  transição suave; se não, só deixa a playlist pronta para o play. Apagar a playlist atual não para a música: a próxima vem da biblioteca.
+- **Opções**: no player, ordem aleatória (ligar volta a repetição para a playlist) e repetição (playlist, só esta música, sem repetir). No fim da
+  aba, a duração da transição suave (0 a 10 s, padrão 3). Valem para qualquer playlist.
 - **Estado**: tabela `music_state`, linha única (`id = 1`): faixa, playlist, `status` (tocando, pausado, parado), `position`, `started_at`,
   repetição, aleatório e crossfade. Todos leem pelo Realtime; só o mestre altera.
 - **Sincronia**: cada navegador mede a diferença do próprio relógio para o do servidor (função `server_now`, 5 amostras, vale a de menor
@@ -701,8 +705,7 @@ src/
     NpcLibrary.tsx ....... janela da biblioteca de NPCs (busca, adicionar na cena) e janela de criar/editar
     TurnosPanel.tsx ...... box de turnos à esquerda do mapa (ações só para o mestre)
     MusicPlayer.tsx ...... player fixo no topo do painel: completo (mestre) ou só volume (jogador)
-    MusicTab.tsx ......... aba Música do mestre: biblioteca, envio, compressão, repetição, aleatório, crossfade
-    PlaylistsSection.tsx . playlists da aba Música e janela de escolher músicas
+    MusicTab.tsx ......... aba Música do mestre: biblioteca e playlists numa lista só, envio, compressão, transição
     MusicLoader.tsx ...... tela cheia de download das músicas ao entrar
     Section.tsx .......... seção recolhível do painel
     Avatar.tsx ........... miniatura de personagem/NPC

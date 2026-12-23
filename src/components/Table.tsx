@@ -554,7 +554,7 @@ export function Table({ me, onLeave }: Props) {
           </button>
         </header>
 
-        <MusicPlayer music={music} />
+        <MusicPlayer music={music} naAba={tab === 'musica'} />
 
         {
           <nav className="tabs">

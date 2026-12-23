@@ -86,11 +86,13 @@ export function useMusic(isGm: boolean) {
   const tracksRef = useRef(tracks)
   const stateRef = useRef(state)
   const queueRef = useRef(queue)
+  const itemsRef = useRef(items)
   const queueReady = useRef(playlistsReady)
   useEffect(() => {
     tracksRef.current = tracks
     stateRef.current = state
     queueRef.current = queue
+    itemsRef.current = items
     queueReady.current = playlistsReady
   })
 
@@ -414,8 +416,9 @@ export function useMusic(isGm: boolean) {
       }
       show({ name: '' })
       reloadTracks()
+      reloadItems()
     },
-    [reloadTracks],
+    [reloadTracks, reloadItems],
   )
 
   /** O mestre já tem o arquivo. Guarda só depois de gravar no banco, senão a limpeza do cache o apagaria. */
@@ -424,9 +427,11 @@ export function useMusic(isGm: boolean) {
     setCached((prev) => new Set(prev).add(url))
   }, [])
 
+  /** Comprime e envia. Com uma playlist aberta, as músicas novas já entram nela. */
   const upload = useCallback(
-    (files: File[]) => {
+    (files: File[], playlistId: string | null) => {
       let sort = Math.max(-1, ...tracksRef.current.map((t) => t.sort)) + 1
+      let itemSort = Math.max(-1, ...itemsRef.current.filter((i) => i.playlist_id === playlistId).map((i) => i.sort)) + 1
       return runBatch(files, async (file, show) => {
         let small: File | null = null
         let compressed = true
@@ -440,13 +445,18 @@ export function useMusic(isGm: boolean) {
         if (final.size > MUSIC_MAX_BYTES) throw new Error('maior que 50 MB, mesmo comprimida')
         show({ phase: 'enviando' })
         const { url, path, duration } = await sendFile(final)
+        const id = crypto.randomUUID()
         const name = file.name.replace(/\.[^.]+$/, '')
-        const { error } = await supabase.from('tracks').insert({ name, url, path, duration, size_bytes: final.size, compressed, sort: sort++ })
+        const { error } = await supabase.from('tracks').insert({ id, name, url, path, duration, size_bytes: final.size, compressed, sort: sort++ })
         if (error) {
           await supabase.storage.from(MUSIC_BUCKET).remove([path])
           throw error
         }
         await keepLocal(url, final)
+        if (playlistId) {
+          const { error: e } = await supabase.from('playlist_tracks').insert({ playlist_id: playlistId, track_id: id, sort: itemSort++ })
+          if (e) throw new Error(`enviada, mas não entrou na playlist (${e.message})`)
+        }
         if (!compressed) throw new Error('enviada sem comprimir (este navegador não conseguiu)')
         return small ? [file.size, small.size] : [0, 0]
       })
@@ -492,6 +502,7 @@ export function useMusic(isGm: boolean) {
     tracksOf,
     queue,
     reloadPlaylists,
+    setItems: itemsT.setRows,
     state,
     track,
     volume,
