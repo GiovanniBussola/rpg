@@ -562,6 +562,8 @@ Não é transmissão: cada navegador baixa os arquivos e toca a **cópia local**
 - **Aba Música**: uma lista só. Os botões do topo escolhem se ela mostra **Todas** (a biblioteca) ou uma playlist; ♪ marca a que está tocando.
   Clicar numa música toca (ou pausa, se for a atual, que fica dourada). Abrir uma playlist não muda o que toca; **Tocar** começa por ela.
   Com 9 músicas ou mais aparece a busca.
+- **Prévia**: o quadrado com ▶ de cada música toca a partir da metade, **só no navegador do mestre**, sem mexer no que a mesa ouve. Enquanto dura,
+  a música da mesa fica muda para ele. Para ao clicar de novo, ao tocar uma música da lista, ao sair da aba ou no fim da música.
 - **Biblioteca (Todas)**: tabela `tracks` (nome, url, caminho, duração, tamanho, `compressed`), por ordem de nome. O ⋯ de cada música renomeia,
   marca em quais playlists ela está e apaga. Apagar remove a linha, o arquivo do Storage e a música de todas as playlists.
   Tocar por Todas faz a próxima música vir da biblioteca inteira.

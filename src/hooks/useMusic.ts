@@ -246,8 +246,41 @@ export function useMusic(isGm: boolean) {
   const setVolume = useCallback((v: number) => {
     setVolumeState(v)
     localStorage.setItem(VOLUME_KEY, String(v))
-    engineRef.current?.setVolume(v)
   }, [])
+
+  // Prévia: só neste navegador, a partir da metade da música. A música da mesa fica muda aqui enquanto isso.
+  const [previewId, setPreviewId] = useState<string | null>(null)
+  const previewAudio = useRef<HTMLAudioElement | null>(null)
+  const stopPreview = useCallback(() => {
+    const a = previewAudio.current
+    previewAudio.current = null
+    a?.pause()
+    a?.removeAttribute('src')
+    setPreviewId(null)
+  }, [])
+  const startPreview = useCallback(
+    async (t: Track) => {
+      stopPreview()
+      const audio = new Audio()
+      previewAudio.current = audio
+      setPreviewId(t.id)
+      const src = (await getBlobUrl(t.url)) ?? t.url
+      if (previewAudio.current !== audio) return // parou ou trocou enquanto abria o arquivo
+      const end = () => previewAudio.current === audio && stopPreview()
+      audio.onended = end
+      audio.onerror = end
+      audio.volume = readVolume() ** 2
+      audio.src = src
+      audio.currentTime = t.duration / 2
+      audio.play().catch(end)
+    },
+    [stopPreview],
+  )
+  useEffect(() => stopPreview, [stopPreview])
+  useEffect(() => {
+    engineRef.current?.setVolume(previewId ? 0 : volume)
+    if (previewAudio.current) previewAudio.current.volume = volume ** 2
+  }, [volume, previewId])
 
   const track = (state?.track_id && tracks.find((t) => t.id === state.track_id)) || null
   const trackUrl = track?.url ?? null
@@ -507,6 +540,9 @@ export function useMusic(isGm: boolean) {
     track,
     volume,
     setVolume,
+    previewId,
+    startPreview,
+    stopPreview,
     /** O navegador bloqueou o som até o usuário clicar. */
     blocked,
     unlock: () => engineRef.current?.retry(),

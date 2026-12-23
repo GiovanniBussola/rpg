@@ -537,7 +537,10 @@ button.small.music-modo.active { border-color: transparent; }
 .musica-lista li.solta-antes { box-shadow: 0 -2px 0 var(--accent-2); }
 .musica-lista li.solta-depois { box-shadow: 0 2px 0 var(--accent-2); }
 .musica-linha { display: flex; align-items: center; gap: 8px; min-height: 38px; }
-label.musica-linha { cursor: pointer; padding: 0 4px; }
+.musica-marcar { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 8px; padding: 0 4px; cursor: pointer; }
+.musica-previa { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
+.musica-previa svg { width: 14px; height: 14px; fill: currentColor; }
+.musica-previa.ouvindo { border-color: var(--accent-2); color: var(--accent-2); }
 .musica-linha:hover { background: var(--panel-2); }
 .musica-tocar { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 8px; padding: 0 4px; border: none; background: transparent; text-align: left; }
 .musica-nome { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

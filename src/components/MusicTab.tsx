@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { MUSIC_BUCKET, supabase } from '../lib/supabase'
 import { chave } from '../lib/texto'
 import type { Playlist, Track } from '../lib/types'
@@ -31,6 +31,8 @@ export function MusicTab({ music }: { music: Music }) {
   const [busca, setBusca] = useState('')
   const [arrasto, setArrasto] = useState<{ de: number; para: number } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const { stopPreview } = music
+  useEffect(() => stopPreview, [stopPreview]) // sair da aba para a prévia
 
   const playlist = playlists.find((p) => p.id === vista) ?? null
   const lista = music.tracksOf(playlist?.id ?? null)
@@ -211,11 +213,14 @@ export function MusicTab({ music }: { music: Music }) {
               }}
             >
               {escolhendo ? (
-                <label className="musica-linha">
-                  <input type="checkbox" checked={dentro.has(t.id)} onChange={(e) => marcar(playlist.id, t, e.target.checked)} />
-                  <span className="musica-nome">{t.name}</span>
-                  <span className="musica-tempo">{formatTime(t.duration)}</span>
-                </label>
+                <div className="musica-linha">
+                  <Previa music={music} track={t} />
+                  <label className="musica-marcar">
+                    <input type="checkbox" checked={dentro.has(t.id)} onChange={(e) => marcar(playlist.id, t, e.target.checked)} />
+                    <span className="musica-nome">{t.name}</span>
+                    <span className="musica-tempo">{formatTime(t.duration)}</span>
+                  </label>
+                </div>
               ) : (
                 <div className="musica-linha">
                   {ordenavel && (
@@ -223,12 +228,16 @@ export function MusicTab({ music }: { music: Music }) {
                       ⠿
                     </span>
                   )}
+                  <Previa music={music} track={t} />
                   <button
                     className="musica-tocar"
                     title={t.name}
                     aria-label={`${atual && state.status === 'playing' ? 'Pausar' : 'Tocar'} ${t.name}`}
                     aria-current={atual || undefined}
-                    onClick={() => void (atual ? music.togglePlay() : music.playFrom(playlist?.id ?? null, t.id))}
+                    onClick={() => {
+                      stopPreview()
+                      void (atual ? music.togglePlay() : music.playFrom(playlist?.id ?? null, t.id))
+                    }}
                   >
                     <span className="musica-nome">{t.name}</span>
                     <span className="musica-tempo">{formatTime(t.duration)}</span>
@@ -325,6 +334,23 @@ export function MusicTab({ music }: { music: Music }) {
         <span className="musica-tempo">{(state?.crossfade ?? 3).toLocaleString('pt-BR')} s</span>
       </label>
     </div>
+  )
+}
+
+/** Ouvir um trecho a partir da metade, só no navegador do mestre. */
+function Previa({ music, track }: { music: Music; track: Track }) {
+  const ouvindo = music.previewId === track.id
+  return (
+    <button
+      className={`musica-previa ${ouvindo ? 'ouvindo' : ''}`}
+      aria-label={`${ouvindo ? 'Parar a prévia de' : 'Ouvir prévia de'} ${track.name}`}
+      title={ouvindo ? 'Parar a prévia' : 'Ouvir prévia (só você ouve)'}
+      onClick={() => (ouvindo ? music.stopPreview() : void music.startPreview(track))}
+    >
+      <svg viewBox="0 0 16 16" aria-hidden>
+        <path d={ouvindo ? 'M4 4h8v8H4z' : 'M5 3l8 5-8 5z'} />
+      </svg>
+    </button>
   )
 }
 
