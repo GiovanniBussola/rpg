@@ -53,6 +53,7 @@ export function NpcVitalsPanel({ tokens, vitals, selectedIds, onSelect, onUpdate
                 <Vital
                   kind="hp"
                   label="PV"
+                  dono={` de ${t.label ?? 'NPC'}`}
                   pool={{ value: v.hp, temp: v.hp_temp }}
                   max={v.hp_max}
                   origem="do NPC"
@@ -63,6 +64,7 @@ export function NpcVitalsPanel({ tokens, vitals, selectedIds, onSelect, onUpdate
                 <Vital
                   kind="mp"
                   label="PM"
+                  dono={` de ${t.label ?? 'NPC'}`}
                   pool={{ value: v.mp, temp: v.mp_temp }}
                   max={v.mp_max}
                   origem="do NPC"

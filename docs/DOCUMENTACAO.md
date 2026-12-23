@@ -294,8 +294,8 @@ Aba **NPCs** (`NpcsTab`). Tabela `npcs`.
 - Só o mestre vê a biblioteca.
 
 **PV e PM dos NPCs** (`src/components/NpcVitalsPanel.tsx`, tabela `npc_vitals`)
-- Box à **esquerda do mapa, só na tela do mestre**, com o PV e o PM de cada NPC da cena que ele está vendo. Aqui o atual
-  é digitado na própria barra, com o máximo e o temporário ao lado; perdas saem primeiro do temporário (ver 3.4).
+- Box à **esquerda do mapa, só na tela do mestre**, com o PV e o PM de cada NPC da cena que ele está vendo. Funciona
+  como o dos personagens (ver 3.4): a barra só mostra, e **Perder**, **Recuperar** e o campo `+` mudam os valores.
 - PV ou PM **vazio no cadastro = não é relevante**: aquele valor não aparece. NPC sem os dois não aparece, e sem nenhum
   NPC com PV ou PM na cena a box some. Ajudantes conjurados não entram.
 - Cada token tem os próprios valores (Troll e Troll - 2 perdem PV separados). O token entra na cena cheio, também ao duplicar.

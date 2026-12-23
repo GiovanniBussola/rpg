@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
 import type { Character } from '../lib/types'
-import { applyLoss, recover, spend, type Pool } from '../lib/vitals'
+import { recover, spend, type Pool } from '../lib/vitals'
 import { Avatar } from './Avatar'
 
 const KEY = 'rpg.pvPmBox'
@@ -39,7 +39,7 @@ export function VitalsPanel({ characters, showNames, onUpdate }: Props) {
                   <span>{c.name}</span>
                 </div>
               )}
-              <PlayerVital
+              <Vital
                 kind="hp"
                 label="PV"
                 dono={showNames ? ` de ${c.name}` : ''}
@@ -47,7 +47,7 @@ export function VitalsPanel({ characters, showNames, onUpdate }: Props) {
                 max={c.hp_max}
                 onChange={(p) => onUpdate(c.id, { hp: p.value, hp_temp: p.temp })}
               />
-              <PlayerVital
+              <Vital
                 kind="mp"
                 label="PM"
                 dono={showNames ? ` de ${c.name}` : ''}
@@ -63,18 +63,20 @@ export function VitalsPanel({ characters, showNames, onUpdate }: Props) {
   )
 }
 
-type PlayerVitalProps = {
+type VitalProps = {
   kind: 'hp' | 'mp'
   label: string
   /** Complemento dos rótulos para leitor de tela, ex.: " de Tuk". */
   dono: string
   pool: Pool
   max: number | null
+  /** Onde o máximo é preenchido, para as dicas. */
+  origem?: string
   onChange: (p: Pool) => void
 }
 
-/** PV ou PM de um personagem: barra só de leitura e, embaixo, o campo com quanto perdeu ou recuperou. */
-function PlayerVital({ kind, label, dono, pool, max, onChange }: PlayerVitalProps) {
+/** PV ou PM de um personagem ou NPC: barra só de leitura e, embaixo, o campo com quanto perdeu ou recuperou. */
+export function Vital({ kind, label, dono, pool, max, origem = 'da ficha', onChange }: VitalProps) {
   const [text, setText] = useState('')
   const { value, temp } = pool
   const n = Number(text)
@@ -87,11 +89,11 @@ function PlayerVital({ kind, label, dono, pool, max, onChange }: PlayerVitalProp
   }
 
   return (
-    <div className={`vital-jogador vital ${kind}`}>
+    <div className={`vital ${kind}`}>
       <span className="vital-label">{label}</span>
       <span className="vital-bar">
         <Fills pool={pool} max={max} />
-        <span className="vital-leitura" title={max === null ? 'Preencha o máximo na ficha' : `${label} atual / máximo da ficha`}>
+        <span className="vital-leitura" title={max === null ? 'Preencha o máximo na ficha' : `${label} atual / máximo ${origem}`}>
           <strong className={value !== null && value < 0 ? 'negativo' : ''}>{value ?? '–'}</strong>
           {temp > 0 && <span className="vital-extra">+{temp}</span>}
           <span className="vital-de">/ {max ?? '?'}</span>
@@ -132,43 +134,6 @@ function PlayerVital({ kind, label, dono, pool, max, onChange }: PlayerVitalProp
   )
 }
 
-type VitalProps = {
-  kind: 'hp' | 'mp'
-  label: string
-  pool: Pool
-  max: number | null
-  /** De onde vem o máximo, para a dica do campo. */
-  origem?: string
-  onChange: (p: Pool) => void
-}
-
-/**
- * Uma linha de PV ou PM de NPC, editada na própria barra: barra única com o atual (vermelho/azul) e, emendado nele, o temporário
- * (verde/roxo); o máximo da ficha; e o campo do temporário. Diminuir o atual gasta antes o temporário.
- */
-export function Vital({ kind, label, pool, max, origem = 'da ficha', onChange }: VitalProps) {
-  const { value, temp } = pool
-  return (
-    <div className={`vital ${kind}`}>
-      <span className="vital-label">{label}</span>
-      <span className="vital-bar">
-        <Fills pool={pool} max={max} />
-        <NumberInput
-          value={value}
-          min={-9999}
-          ariaLabel={`${label} atual`}
-          title={temp > 0 ? `Perdas saem primeiro dos ${temp} ${label} temporários` : undefined}
-          onCommit={(v) => onChange(applyLoss(pool, v))}
-        />
-      </span>
-      <span className="vital-max" title={max === null ? 'Preencha o máximo na ficha' : `${label} máximo (${origem})`}>
-        / {max ?? '?'}
-      </span>
-      <TempInput label={label} pool={pool} onChange={onChange} />
-    </div>
-  )
-}
-
 /** Preenchimento da barra. Ela vai até o máximo, ou até atual + temporário quando isso passa do máximo. */
 function Fills({ pool, max }: { pool: Pool; max: number | null }) {
   const base = Math.max(0, pool.value ?? 0)
@@ -184,7 +149,7 @@ function Fills({ pool, max }: { pool: Pool; max: number | null }) {
 }
 
 /** Campo do temporário, à direita da barra. */
-function TempInput({ label, dono = '', pool, onChange }: { label: string; dono?: string; pool: Pool; onChange: (p: Pool) => void }) {
+function TempInput({ label, dono, pool, onChange }: { label: string; dono: string; pool: Pool; onChange: (p: Pool) => void }) {
   return (
     <span className="vital-temp" title={`${label} temporário: não conta para o máximo e é gasto primeiro`}>
       <span aria-hidden>+</span>

@@ -90,11 +90,9 @@ input[type='number'] { width: 70px; }
 .turno-mover button:disabled { opacity: 0.3; }
 .turnos-acoes { display: flex; gap: 6px; }
 .turnos-acoes .primary { flex: 1; }
-.npc-box .vital { grid-template-columns: 24px 1fr 52px 52px; gap: 6px; }
-.npc-box .vital-jogador { grid-template-columns: 24px 1fr 52px; row-gap: 4px; }
-.vital-jogador .vital-bar { grid-area: 1 / 2; }
-.vital-jogador .vital-temp { grid-area: 1 / 3; }
-.vital-jogador .vital-acoes { grid-area: 2 / 2 / 3 / 4; }
+.vital .vital-bar { grid-area: 1 / 2; }
+.vital .vital-temp { grid-area: 1 / 3; }
+.vital .vital-acoes { grid-area: 2 / 2 / 3 / 4; }
 .vital-leitura { position: relative; display: flex; justify-content: center; align-items: center; gap: 5px; height: 100%; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; cursor: default; }
 .vital-leitura strong { font-size: 1.05rem; }
 .vital-leitura .negativo { color: #ff8a8a; }
@@ -325,7 +323,7 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
 .vitals { display: flex; flex-direction: column; gap: 6px; }
 .vitals-list .vitals + .vitals { padding-top: 10px; border-top: 1px solid var(--border); }
 .vitals-name { display: flex; align-items: center; gap: 6px; font-weight: 600; }
-.vital { display: grid; grid-template-columns: 28px 1fr 64px 56px; gap: 8px; align-items: center; }
+.vital { display: grid; grid-template-columns: 24px 1fr 52px; gap: 4px 6px; align-items: center; }
 .vital-label { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; }
 .vital.hp .vital-label { color: #ff6b7d; }
 .vital.mp .vital-label { color: #7fa8ff; }
@@ -339,9 +337,6 @@ button.link { border: none; background: transparent; padding: 2px 0; text-align:
 .vital.hp .vital-temp { color: #5fd47c; }
 .vital.mp .vital-temp { color: #b58cf0; }
 .vital-temp input { width: 100%; min-width: 0; height: 32px; padding: 0 4px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; border-color: currentColor; color: inherit; }
-.vital-bar input { position: relative; width: 100%; height: 100%; border: none; border-radius: 0; background: transparent; text-align: center; font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
-.vital-bar input:focus { outline: 2px solid var(--accent-2); outline-offset: -2px; }
-.vital-max { font-size: 1.05rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Imagens livres da cena (aba Cena) */
 .scene-image-thumb { width: 36px; height: 36px; object-fit: contain; border-radius: 4px; background: var(--panel-2); }

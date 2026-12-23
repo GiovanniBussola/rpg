@@ -2,11 +2,11 @@
 export type Pool = { value: number | null; temp: number }
 
 /**
- * Troca o valor atual por `next`, como o jogador digitou. Se for uma perda, ela sai primeiro dos
+ * Troca o valor atual por `next`, e, se for uma perda, ela sai primeiro dos
  * temporários; só o que sobrar diminui o atual. Ganhos vão para o atual (temporário não se recupera).
- * Ex.: 100 de PV e 50 temporários; digitar 80 (perdeu 20) deixa 100 de PV e 30 temporários.
+ * Ex.: 100 de PV e 50 temporários; ir para 80 (perdeu 20) deixa 100 de PV e 30 temporários.
  */
-export function applyLoss(pool: Pool, next: number | null): Pool {
+function applyLoss(pool: Pool, next: number | null): Pool {
   const { value, temp } = pool
   if (next === null || value === null || next >= value) return { value: next, temp }
   const absorbed = Math.min(temp, value - next)
