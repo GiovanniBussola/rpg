@@ -221,13 +221,6 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 .chat-modos button { flex: 1; border: none; border-radius: 0; background: transparent; padding: 10px 4px; font-size: 0.93rem; color: #b9bcc5; }
 .chat-modos button:hover { color: var(--text); background: #2b2f38; }
 .chat-modos button.active { color: var(--accent-2); font-weight: 600; box-shadow: inset 0 -3px var(--accent-2); }
-.quick { display: flex; justify-content: space-between; }
-.quick button { width: 44px; height: 44px; padding: 0; border: none; border-radius: 8px; background: transparent; }
-.quick svg { display: block; width: 100%; height: 100%; }
-.quick path { fill: var(--accent); stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; }
-.quick text { fill: #fff; font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
-.quick button:hover path { fill: #e0203f; stroke: #e0203f; }
-.quick button:active svg { transform: translateY(1px); }
 .chat-opcoes { display: flex; justify-content: space-between; gap: 8px; font-size: 0.85rem; }
 .chat-opcoes .check { cursor: pointer; }
 .chat-opcoes input { margin: 0; width: 16px; height: 16px; accent-color: var(--accent-2); cursor: pointer; }

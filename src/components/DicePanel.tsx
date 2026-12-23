@@ -18,17 +18,6 @@ type Props = {
 /** Distância do fim do histórico, em px, em que a pessoa ainda está acompanhando as mensagens novas. */
 const PERTO_DO_FIM = 40
 
-/** Botões rápidos: cada dado com a sua silhueta (caixa de 44 × 44) e a altura do texto dentro dela. */
-const QUICK_DICE = [
-  { lados: 4, forma: 'M22 4 41 38H3Z', y: 30 },
-  { lados: 6, forma: 'M6 6H38V38H6Z', y: 22 },
-  { lados: 8, forma: 'M22 2 42 22 22 42 2 22Z', y: 22 },
-  { lados: 10, forma: 'M22 3 41 19 38 28 22 41 6 28 3 19Z', y: 22 },
-  { lados: 12, forma: 'M22 3 41 17 34 39H10L3 17Z', y: 23 },
-  { lados: 20, forma: 'M22 2 40 12V32L22 42 4 32V12Z', y: 22 },
-  { lados: 100, forma: 'M14 3H30L41 14V30L30 41H14L3 30V14Z', y: 22 },
-]
-
 type Mode = 'teste' | 'comum'
 const MODE_KEY = 'rpg.diceMode'
 
@@ -282,18 +271,6 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
               />
               <button className="primary">Rolar</button>
             </form>
-            <div className="quick">
-              {QUICK_DICE.map((d) => (
-                <button key={d.lados} type="button" title={`Rolar 1d${d.lados}`} onClick={() => roll(`1d${d.lados}`)}>
-                  <svg viewBox="0 0 44 44">
-                    <path d={d.forma} />
-                    <text x="22" y={d.y}>
-                      d{d.lados}
-                    </text>
-                  </svg>
-                </button>
-              ))}
-            </div>
             <div className="escolha soma" role="group" aria-label="Como tratar vários dados">
               <button
                 type="button"

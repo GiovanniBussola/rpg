@@ -96,7 +96,7 @@ personagem um código secreto e validar as alterações numa função do banco.
 
 ### 3.1 Dados
 
-Cada cor do chat tem um papel só, para ficar claro onde clicar: **vermelho** rola dados (Rolar e as silhuetas d4 a d100),
+Cada cor do chat tem um papel só, para ficar claro onde clicar: **vermelho** rola dados (o botão Rolar),
 **dourado** marca a opção escolhida, **campo claro** é onde se escreve, e o fundo escuro das mensagens é só leitura.
 Ao mexer no chat, não use vermelho em algo que não role dados.
 
@@ -116,7 +116,7 @@ e, embaixo dele, o formulário. O formulário tem dois modos, escolhidos nas aba
   e o nome do personagem entra na descrição (ex.: "Percepção · Tuk"). A opção de rolagem escondida vale também aqui.
 - Se a ficha estiver vazia, aparece um aviso: para o jogador, que preencha na aba Personagem; para o mestre, em Personagens → Ficha.
 
-**Rolagem comum:** o campo de expressão e os botões rápidos descritos abaixo, como antes.
+**Rolagem comum:** o campo de expressão descrito abaixo. Não há botões prontos de d4, d6 etc.: todos digitam a rolagem.
 
 **Expressões aceitas** (`src/lib/dice.ts`, função `rollExpression`):
 
@@ -129,7 +129,7 @@ e, embaixo dele, o formulário. O formulário tem dois modos, escolhidos nas aba
 | `2d20kh1` | rola 2d20 e fica com o maior (`kh` = keep highest; `k` sozinho também) |
 | `2d20kl1` | rola 2d20 e fica com o menor |
 
-**Somar ou Individual:** botão abaixo dos botões rápidos. Começa sempre em **Somar** (a escolha não fica salva).
+**Somar ou Individual:** botão abaixo do campo de expressão. Começa sempre em **Somar** (a escolha não fica salva).
 - **Somar:** `2d20+34` soma os dois d20 e o 34, com um total só.
 - **Individual** (`rollIndividual`): `2d20+34` vira `1d20+34` duas vezes, cada uma com o seu total, para regras como
   "role dois dados e escolha o melhor". Quem rola escolhe qual vale; o sistema mostra todos os totais.
@@ -138,7 +138,7 @@ e, embaixo dele, o formulário. O formulário tem dois modos, escolhidos nas aba
   - `kh`/`kl` no primeiro grupo dá erro, porque os dois pedem coisas opostas.
   - É **uma** linha em `rolls`: `detail` = `1d20 [17] + 34 = 51 | 1d20 [4] + 34 = 38`, `total` = o maior e `nat` = nulo.
     A tela separa o detalhe com `lerIndividuais`, que também destaca o total de cada 20 ou 1 natural.
-- Os botões rápidos e os testes de perícia rolam um dado só, então a escolha não muda nada neles.
+- Os testes de perícia rolam um dado só, então a escolha não muda nada neles.
 
 - Espaços são ignorados e maiúsculas viram minúsculas.
 - Limites: de 1 a 100 dados por grupo, de 2 a 1000 lados.
@@ -154,8 +154,6 @@ então se o formato mudar, ajuste `src/lib/diceAnim.ts`.
 **20 e 1 naturais** (coluna `nat`): marcados só quando a expressão tem **exatamente um** grupo de d20 e
 esse grupo mantém **um** dado. Ex.: `1d20+5` e `2d20kh1` marcam; `3d20` não marca.
 Tormenta20 tem margens de ameaça diferentes por arma; o sistema destaca apenas o 20 e o 1 naturais.
-
-**Botões rápidos:** d4, d6, d8, d10, d12, d20 e d100 rolam `1dN` na hora, sem modificador (para somar bônus, escreva no campo: `1d20+5`).
 
 **Descrição:** texto opcional (ex.: "Ataque") gravado na coluna `label`.
 
@@ -660,7 +658,7 @@ src/
     AreaToolbar.tsx ...... barra de ferramentas: mãozinha/ponteiro e áreas (forma, tamanho, unidade)
     HabilidadesPanel.tsx . aba Habilidades: lista, formulário (com envio das imagens) e Usar
     SpellEffectNode.tsx .. animação do projétil e da imagem no alvo
-    DicePanel.tsx ........ chat de rolagens: histórico Todos/Minhas, modos teste/comum, campo de rolagem, botões rápidos
+    DicePanel.tsx ........ chat de rolagens: histórico Todos/Minhas, modos teste/comum, campo de rolagem
     DiceOverlay.tsx ...... animação 3D sobre o mapa
     GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab (com SheetEditor)
     PlayerPanel.tsx ...... aba Personagem do jogador: imagem e tamanho do token, ficha (reusa SheetEditor)
