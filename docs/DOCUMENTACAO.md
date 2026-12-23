@@ -231,6 +231,9 @@ Arquivo: `src/components/MapView.tsx`.
 - **Seleção de vários:** com o ponteiro, arrastar a partir do fundo (ou de uma área de efeito) desenha um retângulo que
   seleciona todos os tokens que ele toca. Só tokens (nunca imagens nem áreas) e só os que a pessoa pode mover. Para
   começar o laço em cima de uma imagem livre, segure Shift. Clicar no fundo limpa a seleção (nas duas ferramentas); clicar num token seleciona só ele.
+- **Tirar da cena** (só o mestre): com tokens selecionados, o botão "Tirar token" na barra à esquerda do mapa ou a tecla
+  **Delete**. Com mais de um, pede confirmação. Também dá para tirar pelo ✕ da aba Cena (ver 3.6). O token some na hora na
+  tela de quem tirou (`removeTokens` em `Table.tsx`); se o banco não apagar, ele volta e aparece um aviso.
 - **Arraste em grupo:** arrastar um token selecionado leva todos os selecionados, mantendo a formação: o arrastado encaixa no
   grid e os outros andam a mesma distância (e encaixam também). A régua mostra a distância do token arrastado. O mestre
   grava o grupo num comando só (upsert), para as outras telas receberem todos juntos.

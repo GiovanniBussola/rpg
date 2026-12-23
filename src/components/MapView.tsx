@@ -29,6 +29,7 @@ type Props = {
   myColor: string
   /** Coloca a área. Com habilidade, a área sai com a imagem dela (e o projétil, se houver). */
   onPlaceArea: (shape: AreaShape, color: string, hab: HabilidadeUse | null) => void
+  onRemoveTokens: (ids: string[]) => void
   onDeleteAreas: (ids: string[]) => void
   effects: SpellEffect[]
   onEffectDone: (id: string) => void
@@ -113,6 +114,7 @@ export function MapView({
   areas,
   myColor,
   onPlaceArea,
+  onRemoveTokens,
   onDeleteAreas,
   effects,
   onEffectDone,
@@ -275,6 +277,13 @@ export function MapView({
   const selectedImage = isGm ? (images.find((i) => i.id === selectedImageId) ?? null) : null
   const fileRef = useRef<HTMLInputElement>(null)
 
+  // Tokens selecionados que o mestre pode tirar da cena. Com uma imagem selecionada, o Delete é dela.
+  const removiveis = isGm && !selectedImage && !aiming ? tokens.filter((t) => selectedIds.includes(t.id)).map((t) => t.id) : []
+  function tirarTokens() {
+    if (removiveis.length > 1 && !confirm(`Tirar ${removiveis.length} tokens da cena?`)) return
+    onRemoveTokens(removiveis)
+  }
+
   /** Coloca as imagens com o centro no ponto dado (pixels do mapa), cabendo em ~40% da área visível. */
   async function addImageFiles(files: File[], at?: { x: number; y: number }) {
     const list = files.filter((f) => f.type.startsWith('image/'))
@@ -297,11 +306,18 @@ export function MapView({
     }
   }
 
-  // Mestre: Delete apaga a imagem selecionada; Ctrl+V cola uma imagem no centro da tela.
+  // Mestre: Delete apaga a imagem selecionada ou tira da cena os tokens selecionados; Ctrl+V cola uma imagem no centro da tela.
   useEffect(() => {
     if (!isGm) return
     const onKey = (e: KeyboardEvent) => {
-      if (!selectedImageId || typing(e.target)) return
+      if (typing(e.target)) return
+      // Com uma janela aberta (ex.: a biblioteca de NPCs), o Delete não mexe no mapa atrás dela.
+      if (e.key === 'Delete' && removiveis.length && !document.querySelector('dialog[open]')) {
+        e.preventDefault()
+        tirarTokens()
+        return
+      }
+      if (!selectedImageId) return
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         onDeleteImage(selectedImageId)
@@ -735,6 +751,11 @@ export function MapView({
                   Tirar imagem
                 </button>
               )}
+              {removiveis.length > 0 && (
+                <button className="small danger" title="Tirar da cena (Delete)" onClick={tirarTokens}>
+                  {removiveis.length > 1 ? `Tirar ${removiveis.length} tokens` : 'Tirar token'}
+                </button>
+              )}
             </div>
           )
         }
@@ -780,6 +801,8 @@ export function MapView({
             }`
           : selectedImage
             ? 'Imagem: arraste para mover, puxe os cantos para redimensionar · Delete: tirar · Esc: soltar'
+            : removiveis.length > 0
+              ? 'Token selecionado: arraste para mover · Delete: tirar da cena · Clique no fundo: soltar'
             : mode === 'mao'
               ? 'Mãozinha: arraste o fundo para mover o mapa, ou um token para movê-lo · Segure Shift: selecionar tokens · Roda do mouse: zoom'
               : 'Ponteiro: arraste no fundo para selecionar tokens · Segure Espaço: mover o mapa · Roda do mouse: zoom'}

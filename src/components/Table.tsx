@@ -348,12 +348,16 @@ export function Table({ me, onLeave }: Props) {
     }
   }
 
-  async function dismiss(ids: string[]) {
+  /** Tira tokens da cena. Some na hora aqui, sem depender do aviso ao vivo do banco. */
+  async function removeTokens(ids: string[]) {
     if (!ids.length) return
     tokens.setRows((rs) => rs.filter((t) => !ids.includes(t.id)))
+    setSelectedTokenIds((sel) => sel.filter((id) => !ids.includes(id)))
     const { error } = await supabase.from('tokens').delete().in('id', ids)
-    if (error) {
-      alert(`Não foi possível dispensar: ${error.message}`)
+    // Sem permissão (ex.: o login do mestre venceu), o banco não apaga nada e também não devolve erro.
+    const { data: sobraram } = error ? { data: null } : await supabase.from('tokens').select('id').in('id', ids)
+    if (error || sobraram?.length) {
+      alert(`Não foi possível tirar da cena: ${error?.message ?? 'o banco não deixou. Saia, entre de novo e tente outra vez.'}`)
       tokens.reload()
     }
   }
@@ -513,6 +517,7 @@ export function Table({ me, onLeave }: Props) {
             selectedIds={selectedTokenIds}
             onSelect={setSelectedTokenIds}
             onMove={moveTokens}
+            onRemoveTokens={removeTokens}
             areas={areas.rows}
             myColor={myColor}
             onPlaceArea={placeArea}
@@ -569,7 +574,7 @@ export function Table({ me, onLeave }: Props) {
             onUse={castOnMap}
             hasMap={Boolean(scene)}
             ajudantes={tokens.rows.filter((t) => t.dono_id)}
-            onDismiss={dismiss}
+            onDismiss={removeTokens}
             auras={auras.rows.filter(canRemoveAura).map((a) => {
               const t = tokens.rows.find((x) => x.id === a.token_id)
               return { ...a, alvo: characters.rows.find((c) => c.id === t?.character_id)?.name ?? t?.label ?? 'Token' }
@@ -612,6 +617,7 @@ export function Table({ me, onLeave }: Props) {
           <SceneTab
             scene={scene}
             tokens={tokens.rows}
+            onRemoveTokens={removeTokens}
             images={images.rows}
             onDeleteImage={deleteImage}
             characters={characters.rows}

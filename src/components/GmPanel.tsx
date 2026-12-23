@@ -223,6 +223,7 @@ function SceneList({
 type SceneTabProps = {
   scene: Scene | null
   tokens: Token[]
+  onRemoveTokens: (ids: string[]) => void
   images: SceneImage[]
   onDeleteImage: (id: string) => void
   characters: Character[]
@@ -232,7 +233,7 @@ type SceneTabProps = {
   onGridChange: (patch: Partial<Scene>) => void
 }
 
-export function SceneTab({ scene, tokens, images, onDeleteImage, characters, npcs, selectedIds, onSelect, onGridChange }: SceneTabProps) {
+export function SceneTab({ scene, tokens, onRemoveTokens, images, onDeleteImage, characters, npcs, selectedIds, onSelect, onGridChange }: SceneTabProps) {
   if (!scene) return <p className="panel muted">Abra uma cena na aba Sessões.</p>
   return (
     <div className="gm">
@@ -246,7 +247,7 @@ export function SceneTab({ scene, tokens, images, onDeleteImage, characters, npc
           </button>
         )}
       </div>
-      <TokensSection scene={scene} tokens={tokens} characters={characters} npcs={npcs} selectedIds={selectedIds} onSelect={onSelect} />
+      <TokensSection scene={scene} tokens={tokens} onRemove={onRemoveTokens} characters={characters} npcs={npcs} selectedIds={selectedIds} onSelect={onSelect} />
       <ImagesSection images={images} onDelete={onDeleteImage} />
       <GridSection scene={scene} onChange={onGridChange} />
     </div>
@@ -342,12 +343,13 @@ function freeSpots(scene: Scene, tokens: Token[], count: number, size: number) {
 function TokensSection(props: {
   scene: Scene
   tokens: Token[]
+  onRemove: (ids: string[]) => void
   characters: Character[]
   npcs: Npc[]
   selectedIds: string[]
   onSelect: (id: string) => void
 }) {
-  const { scene, tokens, characters, npcs, selectedIds, onSelect } = props
+  const { scene, tokens, onRemove, characters, npcs, selectedIds, onSelect } = props
   const [npcId, setNpcId] = useState('')
   const [qty, setQty] = useState(1)
   const charById = new Map(characters.map((c) => [c.id, c]))
@@ -390,9 +392,9 @@ function TokensSection(props: {
   }
 
   // Os ajudantes dos personagens ficam: saem um a um aqui ou em Habilidades → Dispensar todos.
-  async function clearNpcs() {
+  function clearNpcs() {
     if (!confirm('Tirar todos os NPCs desta cena?')) return
-    await run(supabase.from('tokens').delete().eq('scene_id', scene.id).is('character_id', null).is('dono_id', null))
+    onRemove(tokens.filter((t) => !t.character_id && !t.dono_id).map((t) => t.id))
   }
 
   return (
@@ -453,7 +455,7 @@ function TokensSection(props: {
                 title="Tirar da cena"
                 onClick={(e) => {
                   e.stopPropagation()
-                  run(supabase.from('tokens').delete().eq('id', t.id))
+                  onRemove([t.id])
                 }}
               >
                 ✕
