@@ -142,11 +142,8 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 
 .dice-form { display: flex; gap: 6px; }
 .dice-form .expr { flex: 1; font-size: 1.05rem; font-family: ui-monospace, Consolas, monospace; }
-.quick { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.quick button { padding: 4px 8px; font-weight: 600; }
-.mod { display: flex; align-items: center; gap: 4px; margin-left: auto; color: var(--muted); font-size: 0.85rem; }
-.mod input { width: 56px; padding: 4px 6px; }
-.mode-tabs button { font-size: 0.8rem; }
+.quick { display: flex; gap: 4px; }
+.quick button { flex: 1 1 auto; height: 34px; padding: 0 4px; font-size: 0.9rem; font-weight: 600; }
 .test-form { display: flex; flex-direction: column; gap: 6px; }
 .test-row { display: flex; gap: 6px; align-items: flex-end; }
 .field { display: flex; flex-direction: column; gap: 2px; font-size: 0.75rem; color: var(--muted); min-width: 0; }
@@ -154,18 +151,6 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 .field.sit input { width: 84px; }
 .test-btn { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 1rem; }
 .test-btn code { background: rgba(0, 0, 0, 0.25); font-weight: 400; font-size: 0.85rem; }
-.log { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.roll { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
-.roll.crit { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2) inset; }
-.roll.fumble { border-color: #6b1b1b; }
-.roll.hidden-roll { border-style: dashed; opacity: 0.85; }
-.roll-head { display: flex; gap: 6px; align-items: baseline; font-size: 0.85rem; }
-.roll-head .who { font-weight: 700; }
-.roll-head .what { color: var(--muted); }
-.roll-head time { margin-left: auto; color: var(--muted); font-size: 0.75rem; }
-.roll-body { display: flex; align-items: center; gap: 8px; }
-.roll-body .detail { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem; color: var(--muted); word-break: break-word; }
-.roll-body .total { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .danos { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .dano { padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); font-size: 0.8rem; }
 .dice-banner .danos { justify-content: center; }
@@ -173,13 +158,51 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 .hab-form-row:has(> .field > .danos-editor) { align-items: flex-start; }
 .danos-editor .row { width: 100%; }
 .danos-editor input, .danos-editor select { flex: 1; min-width: 0; }
-.roll.crit .total { color: var(--accent-2); }
-.roll.fumble .total { color: #ff6b6b; }
-.roll-body.crit .total { color: var(--accent-2); }
-.roll-body.fumble .total { color: #ff6b6b; }
-.roll-body + .roll-body { border-top: 1px dashed var(--border); }
-.nat { font-size: 0.75rem; font-weight: 700; color: var(--accent-2); }
-.roll.fumble .nat { color: #ff6b6b; }
+
+/* Chat de rolagens: fundo branco, então as cores do tema são trocadas só aqui dentro */
+.chat {
+  --text: #1b1d23; --muted: #5a5e69; --border: #cfd2d9; --panel: #fff; --panel-2: #f1f2f5;
+  --crit: #8a5a00; --fumble: #b00d28;
+  color-scheme: light; color: var(--text); background: #fff;
+  flex: 1; min-height: 480px; margin: 10px; border-radius: 10px; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.chat-head { display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--border); }
+.chat-head h3 { margin: 0 auto 0 0; font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--text); }
+.chat-head button { border: none; background: transparent; padding: 6px 9px; font-size: 0.9rem; }
+.chat-head button.active { background: #e6e8ec; }
+.chat-head button.limpar { color: var(--fumble); }
+.chat-log { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+/* Com poucas mensagens, elas ficam embaixo, junto do campo de rolagem. */
+.chat-log > :first-child { margin-top: auto; }
+.chat-vazio { padding: 16px 12px; }
+.roll { display: flex; gap: 9px; padding: 9px 12px; border-top: 1px solid #eceef1; }
+.roll.hidden-roll { background: var(--panel-2); box-shadow: inset 0 0 0 1px #fff, inset 0 0 0 2px var(--border); }
+.roll-main { flex: 1; min-width: 0; }
+.roll-head { display: flex; gap: 6px; align-items: baseline; font-size: 0.9rem; }
+.roll-head .who { font-weight: 700; }
+.roll-head .what { flex: 1; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+.roll-head time { color: var(--muted); font-size: 0.78rem; }
+.roll-head .badge { color: var(--text); }
+.roll-body { display: flex; align-items: center; gap: 8px; }
+.roll-body .detail { flex: 1; min-width: 0; font-family: ui-monospace, Consolas, monospace; font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
+.roll-body .total { font-size: 1.6rem; line-height: 1.25; font-weight: 800; font-variant-numeric: tabular-nums; }
+.roll-body .nat { font-size: 0.85rem; font-weight: 700; white-space: nowrap; }
+.roll-body.crit :is(.nat, .total) { color: var(--crit); }
+.roll-body.fumble :is(.nat, .total) { color: var(--fumble); }
+.chat-form { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--border); }
+.chat-form :is(input, select) { background: #fff; min-width: 0; }
+.chat-form :is(.expr, select, .sit input) { border-color: #8b8f9a; }
+.chat-form .test-row select { width: 100%; padding: 6px; }
+.chat-form .error { margin: 0; font-size: 0.9rem; color: var(--fumble); }
+.chat-modos { display: flex; gap: 16px; }
+.chat-modos button { border: none; border-radius: 0; background: transparent; padding: 3px 0 6px; font-size: 0.93rem; color: var(--muted); }
+.chat-modos button.active { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.soma { display: flex; padding: 2px; border-radius: 7px; background: #e6e8ec; }
+.soma button { flex: 1; height: 30px; padding: 0; border: none; border-radius: 5px; background: transparent; color: #4a4e59; font-size: 0.93rem; }
+.soma button.active { background: var(--text); color: #fff; }
+.chat-opcoes { display: flex; justify-content: space-between; gap: 8px; font-size: 0.85rem; }
+.chat-opcoes input { margin: 0; accent-color: var(--accent); }
 
 /* Mestre */
 .gm { display: flex; flex-direction: column; }
@@ -213,6 +236,7 @@ button.small.active { border-color: var(--accent-2); color: var(--accent-2); }
   .table { grid-template-columns: minmax(0, 1fr); grid-template-rows: 55vh auto 1fr; height: auto; min-height: 100vh; }
   .map-area, .esquerda, .sidebar { grid-column: 1; }
   .map-area { grid-row: 1; }
+  .chat { flex: none; height: 85vh; }
   .esquerda, .esquerda:not(:has(.npc-box:not(.fechada))) { grid-row: 2; width: auto; max-height: 45vh; border-right: none; }
   .esquerda:not(:has(.npc-box:not(.fechada))) .npc-box { padding: 12px; }
   .esquerda:not(:has(.npc-box:not(.fechada))) .section-head { flex-direction: row; }
@@ -232,8 +256,6 @@ button.small.active { border-color: var(--accent-2); color: var(--accent-2); }
 .chevron { width: 12px; color: var(--muted); font-size: 0.8rem; }
 .panel.collapsed { padding-top: 10px; padding-bottom: 10px; }
 .section-body { margin-top: 10px; }
-.dice.open { flex: 1; }
-.dice .section-body { display: flex; flex-direction: column; gap: 8px; }
 
 /* Dados 3D */
 .dice-overlay { position: absolute; inset: 0; z-index: 50; pointer-events: none; opacity: 0; transition: opacity 0.35s; }

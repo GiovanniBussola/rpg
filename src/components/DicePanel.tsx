@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { lerIndividuais, rollExpression, rollIndividual } from '../lib/dice'
 import { DanosRolados } from './DanosRolados'
 import { sinal, testesDaFicha } from '../lib/sheet'
 import type { Character, Roll } from '../lib/types'
-import { Section } from './Section'
+import { Avatar } from './Avatar'
 import { diceAnimEnabled, setDiceAnimEnabled } from './DiceOverlay'
 
 type Props = {
@@ -14,6 +14,9 @@ type Props = {
   author: string
   characterId: string | null
 }
+
+/** Distância do fim do histórico, em px, em que a pessoa ainda está acompanhando as mensagens novas. */
+const PERTO_DO_FIM = 40
 
 const QUICK_DICE = [4, 6, 8, 10, 12, 20, 100]
 
@@ -25,7 +28,6 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
   const [expr, setExpr] = useState('1d20+')
   const [individual, setIndividual] = useState(false)
   const [label, setLabel] = useState('')
-  const [mod, setMod] = useState(0)
   const [hidden, setHidden] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [anim, setAnim] = useState(diceAnimEnabled)
@@ -35,7 +37,9 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
   const [testKey, setTestKey] = useState('')
   const [sitText, setSitText] = useState('')
 
-  const colorById = new Map(characters.map((c) => [c.id, c.color]))
+  const charById = new Map(characters.map((c) => [c.id, c]))
+  const logRef = useRef<HTMLOListElement>(null)
+  const noFim = useRef(true)
 
   function setMode(m: Mode) {
     setModeState(m)
@@ -73,6 +77,8 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
       is_hidden: isGm && hidden,
     })
     if (error) setError(error.message)
+    // Quem rolou quer ver o próprio resultado, mesmo que estivesse lendo mensagens antigas.
+    else irParaOFim()
   }
 
   function submit(e: FormEvent) {
@@ -101,190 +107,230 @@ export function DicePanel({ rolls, characters, isGm, author, characterId }: Prop
     if (error) alert(error.message)
   }
 
-  const shown =
+  const daAba =
     view === 'todos'
       ? rolls
       : rolls.filter((r) => (isGm ? !r.character_id && r.author === author : r.character_id === characterId))
+  // A tabela vem da mais nova para a mais antiga; no chat, a mais nova fica embaixo.
+  const shown = [...daAba].reverse()
+  const ultima = shown.at(-1)?.id
 
-  const modStr = sinal(mod)
+  function irParaOFim() {
+    noFim.current = true
+    const el = logRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }
+
+  // Mensagem nova rola o chat para o fim, a não ser que a pessoa tenha subido para ler as antigas.
+  useLayoutEffect(() => {
+    const el = logRef.current
+    if (el && noFim.current) el.scrollTop = el.scrollHeight
+  }, [ultima, view, mode, error])
+
+  function mudarAba(v: 'todos' | 'minhas') {
+    noFim.current = true
+    setView(v)
+  }
+
   const grupos = ['Atributos', 'Perícias'] as const
 
+  const seletorPersonagem = isGm && (
+    <label className="field grow">
+      <span>Personagem</span>
+      <select value={sheetCharId} onChange={(e) => setGmCharId(e.target.value)}>
+        {characters.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+
   return (
-    <Section id="dados" title="Dados" className="dice">
-      <nav className="tabs log-tabs mode-tabs">
-        <button type="button" className={mode === 'teste' ? 'active' : ''} onClick={() => setMode('teste')}>
-          Teste de perícia/atributo
-        </button>
-        <button type="button" className={mode === 'comum' ? 'active' : ''} onClick={() => setMode('comum')}>
-          Rolagem comum
-        </button>
-      </nav>
-
-      {mode === 'teste' ? (
-        <form className="test-form" onSubmit={submitTest}>
-          {isGm && (
-            <label className="field">
-              <span>Personagem</span>
-              <select value={sheetCharId} onChange={(e) => setGmCharId(e.target.value)}>
-                {characters.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {testes.length === 0 ? (
-            <p className="muted small-text">
-              {sheetChar
-                ? isGm
-                  ? `A ficha de ${sheetChar.name} ainda não tem valores. Preencha em Personagens → Ficha.`
-                  : 'Sua ficha ainda não tem valores. Preencha na aba Personagem.'
-                : 'Nenhum personagem.'}
-            </p>
-          ) : (
-            <>
-              <div className="test-row">
-                <label className="field grow">
-                  <span>Teste</span>
-                  <select value={teste?.key ?? ''} onChange={(e) => setTestKey(e.target.value)}>
-                    {grupos.map((g) => (
-                      <optgroup key={g} label={g}>
-                        {testes
-                          .filter((t) => t.grupo === g)
-                          .map((t) => (
-                            <option key={t.key} value={t.key}>
-                              {t.nome} ({sinal(t.valor) || '+0'})
-                            </option>
-                          ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                </label>
-                <label className="field sit">
-                  <span>Modificador</span>
-                  <input
-                    inputMode="numeric"
-                    value={sitText}
-                    onChange={(e) => setSitText(e.target.value)}
-                    placeholder="0"
-                    title="Bônus ou penalidade da situação (magias, condições…), ex.: 2 ou -1"
-                  />
-                </label>
-              </div>
-              <button className="primary test-btn">
-                Rolar {teste?.nome} <code>{sitValid ? testExpr : '…'}</code>
-              </button>
-            </>
-          )}
-        </form>
-      ) : (
-        <>
-          <form className="dice-form" onSubmit={submit}>
-            <input
-              className="expr"
-              value={expr}
-              onChange={(e) => setExpr(e.target.value)}
-              placeholder="1d20+5"
-              aria-label="Expressão"
-            />
-            <button className="primary">Rolar</button>
-          </form>
-          <div className="tabs log-tabs soma-tabs" role="group" aria-label="Como tratar vários dados">
-            <button
-              type="button"
-              className={individual ? '' : 'active'}
-              aria-pressed={!individual}
-              onClick={() => setIndividual(false)}
-              title="2d20+5 soma os dois dados e o modificador"
-            >
-              Somar
-            </button>
-            <button
-              type="button"
-              className={individual ? 'active' : ''}
-              aria-pressed={individual}
-              onClick={() => setIndividual(true)}
-              title="2d20+5 rola 1d20+5 duas vezes, cada uma com o seu total"
-            >
-              Individual
-            </button>
-          </div>
-          <div className="quick">
-            {QUICK_DICE.map((n) => (
-              <button key={n} type="button" onClick={() => roll(`1d${n}${modStr}`)}>
-                d{n}
-              </button>
-            ))}
-            <label className="mod">
-              mod
-              <input type="number" value={mod} onChange={(e) => setMod(Number(e.target.value) || 0)} />
-            </label>
-          </div>
-        </>
-      )}
-      <input
-        className="label-input"
-        value={label}
-        onChange={(e) => setLabel(e.target.value)}
-        placeholder={mode === 'teste' ? 'Observação (opcional): Bênção, contra veneno…' : 'Descrição (opcional): Ataque, Dano…'}
-      />
-      <label className="check small-text">
-        <input
-          type="checkbox"
-          checked={anim}
-          onChange={(e) => {
-            setAnim(e.target.checked)
-            setDiceAnimEnabled(e.target.checked)
-          }}
-        />
-        Animação 3D dos dados
-      </label>
-      {isGm && (
-        <div className="row between">
-          <label className="check">
-            <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
-            Rolagem escondida (só o mestre vê)
-          </label>
-          <button type="button" className="ghost small" onClick={clearHistory}>
-            Limpar histórico
-          </button>
-        </div>
-      )}
-      {error && <p className="error">{error}</p>}
-
-      <nav className="tabs log-tabs">
-        <button className={view === 'minhas' ? 'active' : ''} onClick={() => setView('minhas')}>
-          Minhas
-        </button>
-        <button className={view === 'todos' ? 'active' : ''} onClick={() => setView('todos')}>
+    <section className="chat" aria-label="Chat de rolagens">
+      <header className="chat-head">
+        <h3>Rolagens</h3>
+        <button type="button" className={view === 'todos' ? 'active' : ''} aria-pressed={view === 'todos'} onClick={() => mudarAba('todos')}>
           Todos
         </button>
-      </nav>
-      <ol className="log">
-        {shown.map((r) => (
-          <li key={r.id} className={`roll ${r.nat ?? ''} ${r.is_hidden ? 'hidden-roll' : ''}`}>
-            <div className="roll-head">
-              <span className="who" style={{ color: r.character_id ? colorById.get(r.character_id) : undefined }}>
-                {r.author}
-              </span>
-              {r.label && <span className="what">{r.label}</span>}
-              {r.is_hidden && <span className="badge">escondida</span>}
-              <time>{new Date(r.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time>
-            </div>
-            {(lerIndividuais(r.detail) ?? [r]).map((parte, i) => (
-              <div key={i} className={`roll-body ${parte.nat ?? ''}`}>
-                <span className="detail">{parte.detail}</span>
-                <span className="total">{parte.total}</span>
+        <button type="button" className={view === 'minhas' ? 'active' : ''} aria-pressed={view === 'minhas'} onClick={() => mudarAba('minhas')}>
+          Minhas
+        </button>
+        {isGm && (
+          <button type="button" className="limpar" title="Limpar histórico" onClick={clearHistory}>
+            Limpar
+          </button>
+        )}
+      </header>
+
+      <ol
+        className="chat-log"
+        ref={logRef}
+        tabIndex={0}
+        aria-label="Histórico de rolagens"
+        onScroll={(e) => {
+          const el = e.currentTarget
+          noFim.current = el.scrollHeight - el.scrollTop - el.clientHeight < PERTO_DO_FIM
+        }}
+      >
+        {shown.map((r) => {
+          const char = r.character_id ? charById.get(r.character_id) : undefined
+          return (
+            <li key={r.id} className={r.is_hidden ? 'roll hidden-roll' : 'roll'}>
+              <Avatar character={char ?? { name: r.author, color: r.character_id ? '#6b6f7a' : '#c8102e', image_url: null }} size={26} />
+              <div className="roll-main">
+                <div className="roll-head">
+                  <span className="who">{r.author}</span>
+                  <span className="what">{r.label}</span>
+                  {r.is_hidden && <span className="badge">escondida</span>}
+                  <time>{new Date(r.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time>
+                </div>
+                {(lerIndividuais(r.detail) ?? [r]).map((parte, i) => (
+                  <div key={i} className={`roll-body ${parte.nat ?? ''}`}>
+                    <span className="detail">{parte.detail}</span>
+                    {parte.nat && <span className="nat">{parte.nat === 'crit' ? '20 natural' : '1 natural'}</span>}
+                    <span className="total">{parte.total}</span>
+                  </div>
+                ))}
+                <DanosRolados roll={r} />
               </div>
-            ))}
-            <DanosRolados roll={r} />
-            {r.nat === 'crit' && <div className="nat">20 natural!</div>}
-            {r.nat === 'fumble' && <div className="nat">1 natural</div>}
-          </li>
-        ))}
-        {shown.length === 0 && <li className="muted">Nenhuma rolagem ainda.</li>}
+            </li>
+          )
+        })}
+        {shown.length === 0 && <li className="muted chat-vazio">Nenhuma rolagem ainda.</li>}
       </ol>
-    </Section>
+
+      <div className="chat-form">
+        <nav className="chat-modos">
+          <button type="button" className={mode === 'comum' ? 'active' : ''} aria-pressed={mode === 'comum'} onClick={() => setMode('comum')}>
+            Rolagem comum
+          </button>
+          <button type="button" className={mode === 'teste' ? 'active' : ''} aria-pressed={mode === 'teste'} onClick={() => setMode('teste')}>
+            Teste de perícia/atributo
+          </button>
+        </nav>
+
+        {mode === 'teste' ? (
+          <form className="test-form" onSubmit={submitTest}>
+            {testes.length === 0 && seletorPersonagem}
+            {testes.length === 0 ? (
+              <p className="muted small-text">
+                {sheetChar
+                  ? isGm
+                    ? `A ficha de ${sheetChar.name} ainda não tem valores. Preencha em Personagens → Ficha.`
+                    : 'Sua ficha ainda não tem valores. Preencha na aba Personagem.'
+                  : 'Nenhum personagem.'}
+              </p>
+            ) : (
+              <>
+                <div className="test-row">
+                  {seletorPersonagem}
+                  <label className="field grow">
+                    <span>Teste</span>
+                    <select value={teste?.key ?? ''} onChange={(e) => setTestKey(e.target.value)}>
+                      {grupos.map((g) => (
+                        <optgroup key={g} label={g}>
+                          {testes
+                            .filter((t) => t.grupo === g)
+                            .map((t) => (
+                              <option key={t.key} value={t.key}>
+                                {t.nome} ({sinal(t.valor) || '+0'})
+                              </option>
+                            ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field sit">
+                    <span>Modificador</span>
+                    <input
+                      inputMode="numeric"
+                      value={sitText}
+                      onChange={(e) => setSitText(e.target.value)}
+                      placeholder="0"
+                      title="Bônus ou penalidade da situação (magias, condições…), ex.: 2 ou -1"
+                    />
+                  </label>
+                </div>
+                <button className="primary test-btn">
+                  Rolar {teste?.nome} <code>{sitValid ? testExpr : '…'}</code>
+                </button>
+              </>
+            )}
+          </form>
+        ) : (
+          <>
+            <form className="dice-form" onSubmit={submit}>
+              <input
+                className="expr"
+                value={expr}
+                onChange={(e) => setExpr(e.target.value)}
+                placeholder="2d20+10"
+                aria-label="Expressão"
+              />
+              <button className="primary">Rolar</button>
+            </form>
+            <div className="quick">
+              {QUICK_DICE.map((n) => (
+                <button key={n} type="button" onClick={() => roll(`1d${n}`)}>
+                  d{n}
+                </button>
+              ))}
+            </div>
+            <div className="soma" role="group" aria-label="Como tratar vários dados">
+              <button
+                type="button"
+                className={individual ? '' : 'active'}
+                aria-pressed={!individual}
+                onClick={() => setIndividual(false)}
+                title="2d20+5 soma os dois dados e o modificador"
+              >
+                Somar
+              </button>
+              <button
+                type="button"
+                className={individual ? 'active' : ''}
+                aria-pressed={individual}
+                onClick={() => setIndividual(true)}
+                title="2d20+5 rola 1d20+5 duas vezes, cada uma com o seu total"
+              >
+                Individual
+              </button>
+            </div>
+          </>
+        )}
+        <input
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          aria-label={mode === 'teste' ? 'Observação' : 'Descrição'}
+          placeholder={mode === 'teste' ? 'Observação (opcional): Bênção, contra veneno…' : 'Descrição (opcional): Ataque, Dano…'}
+        />
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="chat-opcoes">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={anim}
+              onChange={(e) => {
+                setAnim(e.target.checked)
+                setDiceAnimEnabled(e.target.checked)
+              }}
+            />
+            Animação 3D
+          </label>
+          {isGm && (
+            <label className="check">
+              <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
+              Escondida (só o mestre vê)
+            </label>
+          )}
+        </div>
+      </div>
+    </section>
   )
 }

@@ -96,7 +96,8 @@ personagem um código secreto e validar as alterações numa função do banco.
 
 ### 3.1 Dados
 
-A seção Dados tem dois modos, escolhidos nas abas do topo (a escolha fica salva no navegador, `rpg.diceMode`):
+Os dados ficam no **chat de rolagens**, um box de fundo branco que ocupa a aba Mesa do painel da direita: histórico em cima
+e, embaixo dele, o formulário. O formulário tem dois modos, escolhidos nas abas acima do campo (a escolha fica salva no navegador, `rpg.diceMode`):
 
 **Teste de perícia/atributo** (padrão)
 - O seletor lista só o que foi preenchido na ficha do personagem (ver 3.4): atributos primeiro, depois as perícias
@@ -124,7 +125,7 @@ A seção Dados tem dois modos, escolhidos nas abas do topo (a escolha fica salv
 | `2d20kh1` | rola 2d20 e fica com o maior (`kh` = keep highest; `k` sozinho também) |
 | `2d20kl1` | rola 2d20 e fica com o menor |
 
-**Somar ou Individual:** botão abaixo do campo de expressão. Começa sempre em **Somar** (a escolha não fica salva).
+**Somar ou Individual:** botão abaixo dos botões rápidos. Começa sempre em **Somar** (a escolha não fica salva).
 - **Somar:** `2d20+34` soma os dois d20 e o 34, com um total só.
 - **Individual** (`rollIndividual`): `2d20+34` vira `1d20+34` duas vezes, cada uma com o seu total, para regras como
   "role dois dados e escolha o melhor". Quem rola escolhe qual vale; o sistema mostra todos os totais.
@@ -150,20 +151,22 @@ então se o formato mudar, ajuste `src/lib/diceAnim.ts`.
 esse grupo mantém **um** dado. Ex.: `1d20+5` e `2d20kh1` marcam; `3d20` não marca.
 Tormenta20 tem margens de ameaça diferentes por arma; o sistema destaca apenas o 20 e o 1 naturais.
 
-**Botões rápidos:** d4, d6, d8, d10, d12, d20 e d100 rolam `1dN` somando o valor do campo "mod".
+**Botões rápidos:** d4, d6, d8, d10, d12, d20 e d100 rolam `1dN` na hora, sem modificador (para somar bônus, escreva no campo: `1d20+5`).
 
 **Descrição:** texto opcional (ex.: "Ataque") gravado na coluna `label`.
 
 **Autor:** jogadores rolam com o nome do personagem e o `character_id`. O mestre rola como "Mestre" e sem `character_id`.
 
 **Rolagem escondida:** só o mestre tem a opção. Fica gravada com `is_hidden = true` e o banco não a entrega
-para jogadores, nem na leitura nem pelo Realtime. Na tela do mestre aparece tracejada com o selo "escondida".
+para jogadores, nem na leitura nem pelo Realtime. Na tela do mestre aparece com fundo cinza e o selo "escondida".
 
-**Histórico:** mostra as 150 rolagens mais recentes, da mais nova para a mais antiga, com duas abas:
+**Histórico:** mostra as 150 rolagens mais recentes como num chat, da mais antiga (em cima) para a mais nova (embaixo).
+Mensagem nova rola o chat para o fim, a não ser que a pessoa tenha subido para ler as antigas; a própria rolagem sempre
+leva ao fim. Tem duas abas:
 - **Todos:** todas as rolagens que a pessoa pode ver.
 - **Minhas:** para jogadores, as rolagens do seu personagem; para o mestre, as rolagens feitas como "Mestre".
 
-**Limpar histórico:** botão só do mestre; apaga todas as rolagens.
+**Limpar:** botão só do mestre; apaga todas as rolagens.
 
 ### 3.2 Animação 3D dos dados
 
@@ -182,7 +185,7 @@ Arquivos: `src/components/DiceOverlay.tsx` e `src/lib/diceAnim.ts`. Biblioteca: 
 - Os dados aparecem **apenas sobre a área do mapa** (incluindo as faixas pretas laterais), nunca sobre o painel.
 - Ao parar, aparece um destaque com quem rolou, a descrição e o total (no modo Individual, todos os totais); tudo some depois de cerca de 2,2 s.
 - Se chegar uma rolagem nova durante uma animação, a anterior é interrompida.
-- Cada pessoa pode desligar a animação na seção Dados ("Animação 3D dos dados"), salvo no navegador (`rpg.diceAnim`).
+- Cada pessoa pode desligar a animação no chat de rolagens ("Animação 3D"), salvo no navegador (`rpg.diceAnim`).
 - A biblioteca (~140 KB comprimidos) só é baixada na primeira animação.
 
 ### 3.3 Mapa, grid e tokens
@@ -314,7 +317,7 @@ Box **Turnos** à esquerda do mapa, para todos (`src/components/TurnosPanel.tsx`
   na lista, do maior para o menor; no empate, quem rolou antes fica na frente. Fora dessa espera, rolar iniciativa não muda nada.
 - Conta como iniciativa toda rolagem cuja descrição começa com "Iniciativa": o teste da ficha ou uma rolagem comum com essa
   descrição. Se o texto do teste mudar, ajuste o gatilho `rolls_iniciativa` (`0025`).
-- A do mestre vale para o Mestre: pelo campo "Minha", que aparece na box, ou pela seção Dados. Se ele usar a ficha de um personagem da
+- A do mestre vale para o Mestre: pelo campo "Minha", que aparece na box, ou pelo chat de rolagens. Se ele usar a ficha de um personagem da
   cena ("Iniciativa · Tuk"), vale para o personagem. Rolagem escondida entra na posição certa, com "?" no lugar do valor.
 - Quando todos rolaram, a vez vai para o primeiro, no turno 1. **Começar sem esperar** adianta isso.
 - O nome de quem está na vez fica circulado. Só o mestre passa a vez (**Passar a vez** e **Voltar**). Do último para o primeiro,
@@ -653,7 +656,7 @@ src/
     AreaToolbar.tsx ...... barra de ferramentas: mãozinha/ponteiro e áreas (forma, tamanho, unidade)
     HabilidadesPanel.tsx . aba Habilidades: lista, formulário (com envio das imagens) e Usar
     SpellEffectNode.tsx .. animação do projétil e da imagem no alvo
-    DicePanel.tsx ........ modos teste/comum, campo de rolagem, botões rápidos, histórico Minhas/Todos
+    DicePanel.tsx ........ chat de rolagens: histórico Todos/Minhas, modos teste/comum, campo de rolagem, botões rápidos
     DiceOverlay.tsx ...... animação 3D sobre o mapa
     GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, NpcsTab, CharactersTab (com SheetEditor)
     PlayerPanel.tsx ...... aba Personagem do jogador: imagem e tamanho do token, ficha (reusa SheetEditor)
@@ -686,7 +689,7 @@ e desfaz relendo o banco se der erro.
 | `rpg.turnosBox` | box de turnos aberta ou recolhida |
 | `rpg.pvPmBox` | box de PV e PM dos personagens aberto ou recolhido |
 | `rpg.diceAnim` | animação 3D ligada/desligada |
-| `rpg.diceMode` | modo da seção Dados: teste de perícia/atributo ou rolagem comum |
+| `rpg.diceMode` | modo do chat de rolagens: teste de perícia/atributo ou rolagem comum |
 | `rpg.volume` | volume da música neste navegador (0 a 1) |
 | `rpg.areaTool` | tamanho de cada forma de área, unidade (metros/quadrados), cor escolhida e mãozinha/ponteiro |
 
