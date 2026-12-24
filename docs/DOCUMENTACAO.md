@@ -440,6 +440,11 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
 - **Biblioteca de magias** (tabela `magias`, `0027`): igual para todos; jogadores só leem e, no banco, só o mestre altera (ainda
   não há tela para isso). O botão no Grimório abre uma janela com busca (nome e resumo) e filtros de círculo, tipo (as universais
   entram em arcanas e em divinas) e escola. Clicar no nome mostra o texto completo e as melhorias.
+- As 249 magias vêm dos livros Jogo do Ano, Heróis de Arton e Deuses de Arton (`fonte`): 36 do `0027` e 213 do `0028`. Os
+  textos são resumos próprios: a tabela é aberta a quem tem o link do site, então não cole o texto dos livros. O custo de cada
+  uma é o do círculo (1, 3, 6, 10 e 15 PM). Melhorias de 0 PM servem para trocar os dados quando a magia tem mais de um
+  efeito (ex.: "Contra mortos-vivos"). O site não confere pré-requisitos de círculo, devoto ou classe: estão escritos na
+  descrição da melhoria.
 - **Grimório**: as habilidades do personagem com `circulo` preenchido, separadas por círculo. **Adicionar** copia a magia da
   biblioteca para `habilidades`, com `magia_id` apontando para a original; o mestre adiciona no grimório do personagem que
   escolheu na aba. Por ser cópia, editar a magia no grimório não muda a biblioteca nem o grimório dos outros, e mudar a
@@ -536,7 +541,7 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   (`/sprites/areas/fogo.png`, 5 quadros de 128 px, GIF "fire field" do Tenor convertido; `/sprites/areas/consagrar.png`,
   selo dourado 768×768; `/sprites/projeteis/bola-de-fogo.png`).
 
-- As **magias do Tuk** (`0018`) usam `public/sprites/magias/`, `projeteis/` e `ajudantes/`. Origem e licença de cada imagem
+- As **magias do Tuk** (`0018`) e as da biblioteca (`0028`) usam `public/sprites/magias/`, `projeteis/` e `ajudantes/`. Origem e licença de cada imagem
   em `public/sprites/CREDITOS.md` (uso não comercial, com crédito).
 
 **Padrão das folhas de projétil** (o mesmo da Bola de Fogo):
@@ -645,8 +650,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0025_turnos.sql` | tabela `turnos` (ordem, vez e turno de cada cena), RLS, Realtime e o gatilho que põe a iniciativa na ordem |
 | `0026_playlists.sql` | tabelas `playlists` e `playlist_tracks` (só o mestre), `music_state.playlist_id`, `tracks.compressed`; a lista antiga vira a playlist "Geral" |
 | `0027_grimorio.sql` | tabela `magias` (biblioteca, todos leem), RLS, Realtime; `habilidades.circulo` e `magia_id`; as magias de Tuk e Somni entram na biblioteca e viram o grimório deles |
+| `0028_magias_dos_livros.sql` | mais 213 magias na biblioteca; tipo, escola, alcance etc. das 36 que já existiam; Consagrar e Cólera de Azgher completas |
 
-Para mudar o banco, **crie um arquivo novo** (`0028_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0029_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 O banco usa o motor **OrioleDB** (1.10), que tem um defeito: um `update` que muda uma coluna **indexada** numa linha grande (como as
