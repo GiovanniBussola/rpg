@@ -73,6 +73,7 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 | areas | tudo | sim | não | sim (qualquer uma; a interface limita às próprias) |
 | scene_images | tudo | não | não | não |
 | habilidades | tudo | sim | sim | sim (a interface limita ao próprio personagem) |
+| magias | tudo | não | não | não |
 | auras | tudo | sim | não | sim (qualquer uma; a interface limita às que lançou e às que estão nele) |
 | tracks | tudo | não | não | não |
 | music_state | tudo | não | não | não |
@@ -434,7 +435,17 @@ e as migrações `0012`, `0013`, `0017`, `0018` e `0020`. Tabelas `habilidades` 
 por isso combos e magias viraram uma coisa só. Não existem mais magias fixas no código: Bola de Fogo e Consagrar
 foram migradas para habilidades de um personagem (ver o fim do `0012`).
 
-- Aba **Habilidades** no painel lateral, para jogadores e mestre.
+- Aba **Habilidades** no painel lateral, para jogadores e mestre, com duas listas: **Grimório** (as magias) e **Outras** (o
+  resto). Abre no Grimório, a não ser que o personagem só tenha outras habilidades.
+- **Biblioteca de magias** (tabela `magias`, `0027`): igual para todos; jogadores só leem e, no banco, só o mestre altera (ainda
+  não há tela para isso). O botão no Grimório abre uma janela com busca (nome e resumo) e filtros de círculo, tipo (as universais
+  entram em arcanas e em divinas) e escola. Clicar no nome mostra o texto completo e as melhorias.
+- **Grimório**: as habilidades do personagem com `circulo` preenchido, separadas por círculo. **Adicionar** copia a magia da
+  biblioteca para `habilidades`, com `magia_id` apontando para a original; o mestre adiciona no grimório do personagem que
+  escolheu na aba. Por ser cópia, editar a magia no grimório não muda a biblioteca nem o grimório dos outros, e mudar a
+  biblioteca não muda as cópias (tire e adicione de novo). Cada magia entra uma vez só (a interface garante; ver o aviso no
+  `0027` sobre índices). O site não confere classe, círculo nem limite de magias. **Tirar** fica na biblioteca e no editar.
+- **Nova habilidade** só existe em Outras: magia entra pela biblioteca.
 - Uma habilidade tem **nome**, **resumo** (opcional, até 140 caracteres, o texto que aparece na lista),
   **descrição** completa (opcional, até 1000 caracteres), **dados com modificadores** (opcional, mesma
   sintaxe do rolador, ex.: `6d6`), **custo em PM** (0 a 999) e, opcionalmente, uma **área de efeito** (forma e tamanho em
@@ -633,10 +644,14 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0024_magia_acelerada.sql` | melhoria "Magia Acelerada" (+4 PM, sem outro efeito) em todas as magias |
 | `0025_turnos.sql` | tabela `turnos` (ordem, vez e turno de cada cena), RLS, Realtime e o gatilho que põe a iniciativa na ordem |
 | `0026_playlists.sql` | tabelas `playlists` e `playlist_tracks` (só o mestre), `music_state.playlist_id`, `tracks.compressed`; a lista antiga vira a playlist "Geral" |
+| `0027_grimorio.sql` | tabela `magias` (biblioteca, todos leem), RLS, Realtime; `habilidades.circulo` e `magia_id`; as magias de Tuk e Somni entram na biblioteca e viram o grimório deles |
 
-Para mudar o banco, **crie um arquivo novo** (`0027_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0028_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
+O banco usa o motor **OrioleDB** (1.10), que tem um defeito: um `update` que muda uma coluna **indexada** numa linha grande (como as
+habilidades com `melhorias`) derruba o banco por alguns segundos. Não indexe colunas que mudam em `habilidades` e `magias`, e
+teste migrações antes com `docker run orioledb/orioledb:latest-pg17`.
 
 Relações principais:
 - `tokens.scene_id` → `scenes` (apagar cena apaga tokens)
@@ -654,6 +669,7 @@ Relações principais:
 - `scene_images.scene_id` → `scenes` (apagar cena apaga as imagens)
 - `auras.token_id` → `tokens`, `auras.scene_id` → `scenes`, `auras.character_id` → `characters` (apagar qualquer um apaga a aura)
 - `habilidades.character_id` → `characters` (apagar personagem apaga as habilidades dele)
+- `habilidades.magia_id` → `magias` (apagar a magia da biblioteca deixa nulo; a do grimório continua)
 
 Storage: bucket público `musicas` (pasta `faixas/`; só o mestre envia; MP3, OGG e M4A até 50 MB).
 Bucket público `assets`, com pastas `maps/` (mapas), `imagens/` (imagens livres) e `tokens/` (personagens e NPCs), onde só o mestre envia.
@@ -696,7 +712,8 @@ src/
     Table.tsx ............ tela da mesa: estado geral, abas, cena ativa x em edição, gravação do grid
     MapView.tsx .......... mapa, grid, imagens livres, tokens, áreas, zoom e pan (react-konva)
     AreaToolbar.tsx ...... barra de ferramentas: mãozinha/ponteiro e áreas (forma, tamanho, unidade)
-    HabilidadesPanel.tsx . aba Habilidades: lista, formulário (com envio das imagens) e Usar
+    MagiaLibrary.tsx ..... janela da biblioteca de magias (busca, filtros, texto completo, adicionar ao grimório)
+    HabilidadesPanel.tsx . aba Habilidades: grimório e outras, lista, formulário (com envio das imagens) e Usar
     SpellEffectNode.tsx .. animação do projétil e da imagem no alvo
     DicePanel.tsx ........ chat de rolagens: histórico Todos/Minhas, modos teste/comum, campo de rolagem
     DiceOverlay.tsx ...... animação 3D sobre o mapa

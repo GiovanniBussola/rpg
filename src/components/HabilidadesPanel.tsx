@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { PLAYERS_BUCKET, PLAYER_IMAGE_MAX_BYTES, supabase, uploadImage } from '../lib/supabase'
 import { danosDe, juntarDados, limparDanos, type Dano } from '../lib/danos'
 import { rollExpression } from '../lib/dice'
@@ -14,10 +14,12 @@ import {
   MAX_REPETICOES,
   melhoriasDe,
   montarUso,
+  paraGrimorio,
   poderDe,
   SPRITE_MODE_LABEL,
   EFEITO_EM_LABEL,
   areaTexto,
+  custoTexto,
   escolherMelhoria,
   extrasTexto,
   validarHabilidade,
@@ -25,6 +27,7 @@ import {
   type HabilidadeDraft,
   type EfeitoEm,
   type HabilidadeUse,
+  type Magia,
   type Melhoria,
   type PoderMagia,
   type SpriteMode,
@@ -33,6 +36,7 @@ import { useTable } from '../hooks/useTable'
 import type { AreaKind, Aura, Character, Token } from '../lib/types'
 import { available } from '../lib/vitals'
 import { SizeSelect } from './GmPanel'
+import { MagiaLibrary } from './MagiaLibrary'
 import { Section } from './Section'
 import { NumberInput as CampoNumero } from './VitalsPanel'
 
@@ -64,7 +68,7 @@ const AREA_KINDS: AreaKind[] = ['esfera', 'cone', 'linha', 'quadrado']
 const EFEITOS_EM: EfeitoEm[] = ['alvo', 'varios', 'voce']
 const SPRITE_MODES: SpriteMode[] = ['quadrado', 'geral']
 
-/** Aba Habilidades: cada jogador vê só as do próprio personagem; o mestre escolhe o personagem. */
+/** Aba Habilidades: o grimório (magias) e as outras habilidades. Cada jogador vê só as do próprio personagem; o mestre escolhe. */
 export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSceneIds, ajudantes, onDismiss, auras, onRemoveAuras, onSelectToken, onPoder }: Props) {
   const [gmCharId, setGmCharId] = useState('')
   const character = (isGm ? characters.find((c) => c.id === gmCharId) ?? characters[0] : characters[0]) ?? null
@@ -76,7 +80,14 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
     order: ['sort', true],
     enabled: Boolean(charId),
   })
-  const habilidades = table.rows
+  const todas = table.rows
+  const magias = todas.filter((h) => h.circulo).sort((a, b) => a.circulo! - b.circulo! || a.sort - b.sort)
+  const outras = todas.filter((h) => !h.circulo)
+  // Sem escolha, abre no grimório, a não ser que o personagem só tenha outras habilidades.
+  const [visao, setVisao] = useState<'grimorio' | 'outras' | null>(null)
+  const noGrimorio = visao ? visao === 'grimorio' : magias.length > 0 || outras.length === 0
+  const habilidades = noGrimorio ? magias : outras
+  const [biblioteca, setBiblioteca] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Habilidade usada por último: o aviso de erro aparece nela, e não no fim da lista.
   const [erroEm, setErroEm] = useState<string | null>(null)
@@ -130,19 +141,37 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
       invocacao: draft.invocacao,
       melhorias: draft.melhorias,
     }
-    const sort = habilidades.length ? Math.max(...habilidades.map((h) => h.sort)) + 1 : 0
     const { error } = id
       ? await supabase.from('habilidades').update(fields).eq('id', id).eq('character_id', charId)
-      : await supabase.from('habilidades').insert({ ...fields, character_id: charId, sort })
+      : await supabase.from('habilidades').insert({ ...fields, character_id: charId, sort: proximoSort() })
     setBusy(false)
-    if (error) return setError(`${error.message} (a migração 0021 foi aplicada?)`)
+    if (error) return setError(`${error.message} (a migração 0027 foi aplicada?)`)
     setEditing(null)
     table.reload()
   }
 
+  const proximoSort = () => (todas.length ? Math.max(...todas.map((h) => h.sort)) + 1 : 0)
+
+  /** Copia uma magia da biblioteca para o grimório. Devolve a mensagem de erro ou nulo. */
+  async function adicionarMagia(m: Magia): Promise<string | null> {
+    const { data, error } = await supabase
+      .from('habilidades')
+      .insert({ ...paraGrimorio(m), character_id: charId, sort: proximoSort() })
+      .select()
+      .single()
+    if (error) return error.message
+    const nova = data as Habilidade
+    table.setRows((rs) => (rs.some((x) => x.id === nova.id) ? rs : [...rs, nova]))
+    setVisao('grimorio')
+    return null
+  }
+
   async function remove(id: string) {
-    const h = habilidades.find((x) => x.id === id)
-    if (!h || !confirm(`Excluir a habilidade "${h.name}"?`)) return
+    const h = todas.find((x) => x.id === id)
+    const pergunta = h?.circulo
+      ? `Tirar "${h.name}" do grimório? O que foi mudado nela se perde. A magia continua na biblioteca.`
+      : `Excluir a habilidade "${h?.name}"?`
+    if (!h || !confirm(pergunta)) return
     setEditing(null)
     setError(null)
     setErroEm(null)
@@ -223,6 +252,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
               setError(null)
               setBusca('')
               setAberto(null)
+              setVisao(null)
             }}
           >
             {characters.map((c) => (
@@ -292,6 +322,30 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
         </div>
       )}
 
+      <div className="escolha hab-visao" role="group" aria-label="O que mostrar">
+        {([true, false] as const).map((g) => (
+          <button
+            key={String(g)}
+            type="button"
+            className={noGrimorio === g ? 'active' : ''}
+            aria-pressed={noGrimorio === g}
+            onClick={() => {
+              setVisao(g ? 'grimorio' : 'outras')
+              setChoosing(null)
+              setAberto(null)
+              setBusca('')
+            }}
+          >
+            {g ? `Grimório (${magias.length})` : `Outras (${outras.length})`}
+          </button>
+        ))}
+      </div>
+      {noGrimorio && (
+        <button type="button" className="primary hab-biblioteca" onClick={() => setBiblioteca(true)}>
+          Biblioteca de magias
+        </button>
+      )}
+
       {poder && (
         <details className="poder-resumo">
           <summary>Poder de magia: {poderTexto(poder)}</summary>
@@ -305,13 +359,17 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-4-4" />
           </svg>
-          <input type="search" value={busca} placeholder="Buscar habilidade" aria-label="Buscar habilidade" onChange={(e) => setBusca(e.target.value)} />
+          <input type="search" value={busca} placeholder={noGrimorio ? 'Buscar no grimório' : 'Buscar habilidade'} aria-label={noGrimorio ? 'Buscar no grimório' : 'Buscar habilidade'} onChange={(e) => setBusca(e.target.value)} />
         </label>
       )}
-      {termo && lista.length === 0 && <p className="muted small-text">Nenhuma habilidade encontrada.</p>}
-      {habilidades.length === 0 && !editing && !table.loading && <p className="muted small-text">Nenhuma habilidade ainda.</p>}
+      {termo && lista.length === 0 && <p className="muted small-text">{noGrimorio ? 'Nenhuma magia encontrada no grimório.' : 'Nenhuma habilidade encontrada.'}</p>}
+      {habilidades.length === 0 && !editing && !table.loading && (
+        <p className="muted small-text">
+          {noGrimorio ? 'Grimório vazio. Procure as magias na biblioteca e adicione.' : 'Nenhuma habilidade ainda.'}
+        </p>
+      )}
       <ul className="spell-list hab-list">
-        {lista.map((h) => {
+        {lista.map((h, i) => {
           const area = areaTexto(h)
           const { custo: pm, dadosTexto: dados } = montarUso(h, [], poder)
           const semPm = pm > 0 && (character.mp === null || pmTotal(character) < pm)
@@ -328,7 +386,9 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
           const travada = semPm && !mels.some((m) => m.truque)
           const resumo = h.resumo || h.description
           return (
-            <li key={h.id} style={{ borderLeftColor: h.color ?? character.color }}>
+            <Fragment key={h.id}>
+            {h.circulo && h.circulo !== lista[i - 1]?.circulo && <li className="hab-circulo">{h.circulo}º círculo</li>}
+            <li style={{ borderLeftColor: h.color ?? character.color }}>
               {h.sprite_url && <SpriteThumb url={h.sprite_url} frames={h.sprite_frames} />}
               <div className="spell-info">
                 <button type="button" className="hab-nome" aria-expanded={inteira} title="Ver os detalhes" onClick={() => setAberto(inteira ? null : h.id)}>
@@ -420,6 +480,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
                 </p>
               )}
             </li>
+            </Fragment>
           )
         })}
       </ul>
@@ -429,14 +490,26 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
         </p>
       )}
 
-      <div className="row hab-foot">
-        <button className="small" onClick={() => editar({ ...EMPTY_HABILIDADE })}>
-          + Nova habilidade
-        </button>
-      </div>
+      {!noGrimorio && (
+        <div className="row hab-foot">
+          <button className="small" onClick={() => editar({ ...EMPTY_HABILIDADE })}>
+            + Nova habilidade
+          </button>
+        </div>
+      )}
+      {biblioteca && (
+        <MagiaLibrary
+          personagem={character.name}
+          grimorio={magias}
+          onAdd={adicionarMagia}
+          onRemove={(id) => void remove(id)}
+          onClose={() => setBiblioteca(false)}
+        />
+      )}
       {editing && (
         <HabilidadeForm
           draft={editing}
+          magia={Boolean(todas.find((h) => h.id === editing.id)?.circulo)}
           busy={busy}
           error={error}
           onChange={setEditing}
@@ -481,9 +554,6 @@ function PoderEditor({ poder, onChange }: { poder: PoderMagia; onChange: (p: Pod
 /** Habilidade aberta para usar: quantas vezes cada melhoria e quantos ajudantes (nulo = o normal da habilidade). */
 type Escolha = { id: string; qtd: number[]; ajudantes: number | null }
 
-/** Custo de uma melhoria: "+2 PM", "sem custo" ou "truque" (a magia inteira sai por 0 PM). */
-const custoTexto = (m: Melhoria) => (m.truque ? 'truque, 0 PM' : m.custo > 0 ? `+${m.custo} PM` : 'sem custo')
-
 /** PM que dá para gastar: atual + temporário. */
 function pmTotal(c: Character): number {
   return available({ value: c.mp, temp: c.mp_temp ?? 0 }) ?? 0
@@ -514,7 +584,7 @@ function pmTexto(c: Character): string {
 }
 
 /** Um quadro da imagem, como miniatura. Nas animadas, um do começo para o meio: o primeiro costuma ser vazio. */
-function SpriteThumb({ url, frames }: { url: string; frames: number }) {
+export function SpriteThumb({ url, frames }: { url: string; frames: number }) {
   return (
     <span
       className="hab-thumb"
@@ -533,6 +603,7 @@ type Envio = 'sprite' | 'projetil' | 'ajudante'
 /** Criar ou editar uma habilidade, num modal no meio da tela. */
 function HabilidadeForm({
   draft: d,
+  magia,
   busy,
   error,
   onChange,
@@ -542,6 +613,8 @@ function HabilidadeForm({
   onDelete,
 }: {
   draft: HabilidadeDraft
+  /** É uma magia do grimório: muda o título e o botão de tirar. */
+  magia: boolean
   busy: boolean
   error: string | null
   onChange: (d: HabilidadeDraft) => void
@@ -612,7 +685,7 @@ function HabilidadeForm({
     >
       <form className="hab-form" onSubmit={onSubmit}>
         <header className="hab-modal-topo">
-          <h2 id="hab-modal-titulo">{d.id ? 'Editar habilidade' : 'Nova habilidade'}</h2>
+          <h2 id="hab-modal-titulo">{magia ? 'Editar magia do grimório' : d.id ? 'Editar habilidade' : 'Nova habilidade'}</h2>
           <button type="button" className="small" onClick={fechar} aria-label="Fechar">
             ✕
           </button>
@@ -824,7 +897,7 @@ function HabilidadeForm({
         <footer className="hab-modal-pe">
           {d.id && (
             <button type="button" className="danger hab-excluir" disabled={busy} onClick={() => d.id && onDelete(d.id)}>
-              Excluir
+              {magia ? 'Tirar do grimório' : 'Excluir'}
             </button>
           )}
           {error && (

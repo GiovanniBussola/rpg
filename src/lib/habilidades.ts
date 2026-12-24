@@ -60,11 +60,56 @@ export type Habilidade = {
   invocacao: Invocacao | null
   /** Acréscimos escolhidos na hora de usar (0013_melhorias.sql). */
   melhorias: Melhoria[]
+  /** Círculo da magia: preenchido = está no grimório; nulo = não é magia (0027_grimorio.sql). */
+  circulo: number | null
+  /** Magia da biblioteca de onde esta foi copiada. */
+  magia_id: string | null
   sort: number
   created_at: string
 }
 
-export type HabilidadeDraft = Omit<Habilidade, 'id' | 'character_id' | 'sort' | 'created_at'> & { id?: string }
+export type HabilidadeDraft = Omit<Habilidade, 'id' | 'character_id' | 'circulo' | 'magia_id' | 'sort' | 'created_at'> & { id?: string }
+
+export type TipoMagia = 'arcana' | 'divina' | 'universal'
+
+/** Magia da biblioteca (0027_grimorio.sql): todos leem, só o mestre altera. Os textos do cabeçalho podem faltar. */
+export type Magia = Omit<Habilidade, 'character_id' | 'circulo' | 'magia_id' | 'sort'> & {
+  circulo: number
+  tipo: TipoMagia | null
+  escola: string | null
+  execucao: string | null
+  alcance: string | null
+  alvo: string | null
+  duracao: string | null
+  resistencia: string | null
+  fonte: string | null
+}
+
+/** O que uma magia da biblioteca leva para o grimório: uma cópia, que o personagem pode mudar sem mexer na biblioteca. */
+export function paraGrimorio(m: Magia) {
+  return {
+    magia_id: m.id,
+    circulo: m.circulo,
+    name: m.name,
+    resumo: m.resumo,
+    description: m.description,
+    expression: m.expression,
+    danos: m.danos,
+    mp_cost: m.mp_cost,
+    color: m.color,
+    area_kind: m.area_kind,
+    area_size: m.area_size,
+    sprite_url: m.sprite_url,
+    sprite_mode: m.sprite_mode,
+    sprite_frames: m.sprite_frames,
+    projectile_url: m.projectile_url,
+    efeito_em: m.efeito_em,
+    efeito_tamanho: m.efeito_tamanho,
+    aura: m.aura,
+    invocacao: m.invocacao,
+    melhorias: m.melhorias,
+  }
+}
 
 export const EMPTY_HABILIDADE: HabilidadeDraft = {
   name: '',
@@ -203,6 +248,9 @@ export type AreaMelhoria = {
 export const MAX_REPETICOES = 20
 
 export const EMPTY_MELHORIA: Melhoria = { nome: '', custo: 1, dados: '', repetivel: false }
+
+/** Custo de uma melhoria: "+2 PM", "sem custo" ou "truque" (a magia inteira sai por 0 PM). */
+export const custoTexto = (m: Melhoria) => (m.truque ? 'truque, 0 PM' : m.custo > 0 ? `+${m.custo} PM` : 'sem custo')
 
 /** Lê a coluna melhorias com tolerância (antes do 0013 ela não existe). */
 export function melhoriasDe(h: { melhorias?: Melhoria[] | null }): Melhoria[] {
