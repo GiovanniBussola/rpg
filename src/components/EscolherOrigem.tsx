@@ -1,0 +1,70 @@
+import { ORIGENS, beneficiosDaOrigem, origemDe, temUnico, type Origem, type OrigemEscolhida } from '../lib/origens'
+import { idDe } from '../lib/livros'
+import { nomeTreino } from '../lib/personagem'
+import { poderDe } from '../lib/poderes'
+import { Escolhas, Fonte, ListaDetalhe, Opcao } from './CriarPartes'
+
+const resumo = (o: Origem) => o.pericias.map(nomeTreino).join(', ')
+
+/** Origem: no livro base, dois benefícios da lista; no Heróis de Arton, o benefício vem inteiro. */
+export function EscolherOrigem({ escolha, jaTreinadas, onChange }: { escolha: OrigemEscolhida | null; /** Perícias que a classe ou a raça já dá. */ jaTreinadas: string[]; onChange: (e: OrigemEscolhida) => void }) {
+  const origem = origemDe(escolha?.id)
+  const marcados = escolha?.beneficios ?? []
+
+  return (
+    <ListaDetalhe itens={ORIGENS} marcado={escolha?.id} tipo="origem" resumo={resumo} onMarcar={(o) => onChange({ id: o.id, ...(escolha?.notas ? { notas: escolha.notas } : {}) })}>
+      {!origem || !escolha ? (
+        <p className="muted">Clique numa origem para ver os benefícios.</p>
+      ) : (
+        <>
+          <div>
+            <h4 className="criar-raca-nome">{origem.nome}</h4>
+            <Fonte de={origem} />
+          </div>
+          {origem.quantos > 0 && (
+            <Escolhas titulo="Benefícios" marcadas={marcados.length} quantos={origem.quantos}>
+              {beneficiosDaOrigem(origem).map((b) => {
+                const on = marcados.includes(b.id)
+                const repetida = b.tipo === 'pericia' && jaTreinadas.includes(b.valor)
+                return (
+                  <Opcao
+                    key={b.id}
+                    on={on}
+                    disabled={!on && (repetida || marcados.length >= origem.quantos)}
+                    title={repetida ? 'Já é treinado pela classe ou pela raça' : undefined}
+                    onClick={() => onChange({ ...escolha, beneficios: on ? marcados.filter((x) => x !== b.id) : [...marcados, b.id] })}
+                  >
+                    {b.tipo === 'pericia' ? nomeTreino(b.valor) : b.valor}
+                  </Opcao>
+                )
+              })}
+            </Escolhas>
+          )}
+          {origem.quantos === 0 && origem.pericias.length > 0 && <p>Treinado em {origem.pericias.map(nomeTreino).join(', ')}.</p>}
+          <ul className="raca-beneficios">
+            <li>
+              <strong>{origem.unico.nome}.</strong> {origem.unico.texto} {!temUnico(origem, escolha) && <span className="muted">(se escolher)</span>}
+            </li>
+            {origem.poderes.map((nome) => {
+              const p = poderDe(idDe(nome))!
+              return (
+                <li key={p.id}>
+                  <strong>{p.nome}.</strong> {p.texto} <Fonte de={p} />
+                  {!marcados.includes(`g:${p.id}`) && <span className="muted"> (se escolher)</span>}
+                </li>
+              )
+            })}
+          </ul>
+          {marcados.includes('aberto') && <p className="muted small-text">{origem.aberto}: marque em Poderes gerais.</p>}
+          <p className="small-text">
+            <strong>Itens:</strong> {origem.itens}
+          </p>
+          <label className="field">
+            <span>Outras escolhas da origem (itens, detalhes…)</span>
+            <textarea rows={2} maxLength={500} value={escolha.notas ?? ''} onChange={(e) => onChange({ ...escolha, notas: e.target.value })} />
+          </label>
+        </>
+      )}
+    </ListaDetalhe>
+  )
+}

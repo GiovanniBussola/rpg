@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { supabase, uploadImage } from '../lib/supabase'
 import { rollDie } from '../lib/dice'
 import {
   CUSTO,
-  LIVROS,
   PONTOS,
   RACAS,
   faltaNaRaca,
@@ -15,10 +14,18 @@ import {
   type Grupo,
   type RacaEscolhida,
 } from '../lib/racas'
-import { ATRIBUTOS, type AtributoId } from '../lib/sheet'
-import { chave } from '../lib/texto'
+import { classeDe, gruposDaClasse, type ClasseEscolhida } from '../lib/classes'
+import { origemDe, treinosDaOrigem, type OrigemEscolhida } from '../lib/origens'
+import { SEM_PERICIAS, calcular, nomeTreino, oficiosPedidos, temOrigem, treinamento, type EscolhaPericias, type Escolhas as Dados } from '../lib/personagem'
+import { DEUSES, type PoderEscolhido } from '../lib/poderes'
+import { ATRIBUTOS, type AtributoId, type Sheet } from '../lib/sheet'
 import type { Character } from '../lib/types'
 import { Avatar } from './Avatar'
+import { Escolhas, Fonte, ListaDetalhe, Opcao } from './CriarPartes'
+import { EscolherClasse } from './EscolherClasse'
+import { EscolherOrigem } from './EscolherOrigem'
+import { EscolherPericias } from './EscolherPericias'
+import { EscolherPoderes } from './EscolherPoderes'
 import { Beneficios } from './RacaResumo'
 
 const CORES = ['#e5484d', '#3e63dd', '#30a46c', '#f76b15', '#8e4ec6', '#12a594']
@@ -37,7 +44,7 @@ function rolar(): Rolagem {
   return { dados, valor: valorDaRolagem(dados[0] + dados[1] + dados[2]) }
 }
 
-/** Jogo do Ano, p. 17: rola os seis e, enquanto somarem menos de 6, rola de novo o menor. */
+/** Livro base, p. 17: rola os seis e, enquanto somarem menos de 6, rola de novo o menor. */
 function rolarSeis(): Rolagem[] {
   const r = Array.from({ length: 6 }, rolar)
   while (r.reduce((s, x) => s + x.valor, 0) < 6) {
@@ -55,6 +62,10 @@ function parseMax(text: string): number | null | undefined {
 }
 
 const comSinal = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0')
+/** Texto livre: some da ficha se ficou vazio. */
+function semNotaVazia<T extends { notas?: string }>({ notas, ...resto }: T) {
+  return notas?.trim() ? { ...resto, notas: notas.trim() } : resto
+}
 const semZero = (n: number) => (n < 0 ? `−${-n}` : `${n}`)
 
 type Props = {
@@ -63,15 +74,16 @@ type Props = {
   onCreated: (c: Character) => void
 }
 
-/** Janela de criar personagem (só o mestre): nome, atributos e raça. Nada é gravado antes do botão Criar. */
+/** Janela de criar personagem (só o mestre): atributos, raça, classe, origem, perícias e poderes gerais. Nada é gravado antes do botão Criar. */
 export function CreateCharacter({ characters, onClose, onCreated }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [name, setName] = useState('')
   const [color, setColor] = useState(CORES[characters.length % CORES.length])
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
-  const [pv, setPv] = useState('')
-  const [pm, setPm] = useState('')
+  // Nulo = usa o valor calculado.
+  const [pvDigitado, setPv] = useState<string | null>(null)
+  const [pmDigitado, setPm] = useState<string | null>(null)
   const [metodo, setMetodo] = useState<Metodo>('pontos')
   const [pontos, setPontos] = useState<number[]>(() => ATRIBUTOS.map(() => 0))
   const [rolagens, setRolagens] = useState<Rolagem[] | null>(null)
@@ -79,6 +91,11 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
   const [ordem, setOrdem] = useState<number[]>(() => ATRIBUTOS.map((_, i) => i))
   const [digitados, setDigitados] = useState<string[]>(() => ATRIBUTOS.map(() => '0'))
   const [escolha, setEscolha] = useState<RacaEscolhida | null>(null)
+  const [classe, setClasse] = useState<ClasseEscolhida | null>(null)
+  const [origem, setOrigem] = useState<OrigemEscolhida | null>(null)
+  const [divindade, setDivindade] = useState('')
+  const [pericias, setPericias] = useState<EscolhaPericias>(SEM_PERICIAS)
+  const [poderes, setPoderes] = useState<PoderEscolhido[]>([])
   const [busy, setBusy] = useState(false)
   // Depois da primeira tentativa, o que falta aparece no rodapé e some assim que é resolvido.
   const [tentou, setTentou] = useState(false)
@@ -103,12 +120,26 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
     return digitados[i].trim() !== '' && Number.isInteger(n) && Math.abs(n) <= 99 ? n : null
   })
 
+  const dados: Dados = {
+    atributos: Object.fromEntries(ATRIBUTOS.map((a, i) => [a.id, (base[i] ?? 0) + (mods[a.id] ?? 0)])),
+    raca: escolha,
+    classe,
+    origem,
+    divindade,
+    pericias,
+    poderes,
+  }
+  const calculo = calcular(dados)
+  const pv = pvDigitado ?? (calculo ? String(calculo.pv) : '')
+  const pm = pmDigitado ?? (calculo ? String(calculo.pm) : '')
+  const daClasseOuRaca = treinamento(dados)
+
   function trocar(i: number, rolagem: number) {
     setOrdem((o) => o.map((r, j) => (j === i ? rolagem : r === rolagem ? o[i] : r)))
   }
 
   const mexeu =
-    Boolean(name.trim() || file || pv || pm || escolha || rolagens) || pontos.some((v) => v !== 0) || digitados.some((v) => v !== '0')
+    Boolean(name.trim() || file || pvDigitado || pmDigitado || escolha || classe || origem || divindade || poderes.length || rolagens) || pontos.some((v) => v !== 0) || digitados.some((v) => v !== '0')
 
   function fechar() {
     if (busy || (mexeu && !confirm('Fechar sem criar o personagem?'))) return
@@ -122,7 +153,27 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
     if (base.some((v) => v === null)) return 'Preencha os seis atributos com números inteiros.'
     if (!raca || !escolha) return 'Escolha uma raça.'
     if (parseMax(pv) === undefined || parseMax(pm) === undefined) return 'PV e PM precisam ser números inteiros de 0 a 9999.'
-    return faltaNaRaca(raca, escolha)
+    return faltaNaRaca(raca, escolha) ?? faltaNoResto()
+  }
+
+  function faltaNoResto(): string | null {
+    const c = classeDe(classe?.id)
+    if (!c || !classe) return 'Escolha uma classe.'
+    const grupo = gruposDaClasse(c, classe).find((g) => !g.opcoes.some((o) => o.id === classe.opcoes?.[g.id]))
+    if (grupo) return `${c.nome}: escolha uma opção em ${grupo.nome}.`
+    if (temOrigem(escolha)) {
+      const o = origemDe(origem?.id)
+      if (!o) return 'Escolha uma origem.'
+      if ((origem?.beneficios?.length ?? 0) < o.quantos) return `${o.nome}: escolha ${o.quantos} benefícios.`
+      const repetida = o.quantos > 0 && treinosDaOrigem(o, origem!).find((t) => t !== 'oficio' && !treinamento(dados).origem.includes(t))
+      if (repetida) return `${o.nome}: você já é treinado em ${nomeTreino(repetida)}. Troque esse benefício.`
+    }
+    if (c.fixas.some((f, i) => Array.isArray(f) && !f.includes(pericias.alternativas[i]))) return 'Perícias: falta escolher uma das duas da classe.'
+    const t = treinamento(dados)
+    if (t.classe.length < t.quantasClasse) return `Perícias: escolha ${t.quantasClasse} da lista de ${c.nome.toLowerCase()} (${t.classe.length} até agora).`
+    if (t.inteligencia.length < t.quantasInteligencia) return `Perícias: escolha ${t.quantasInteligencia} por Inteligência (${t.inteligencia.length} até agora).`
+    if (oficiosPedidos(t).some((f) => !pericias.oficios[f]?.trim())) return 'Perícias: diga qual é o Ofício.'
+    return null
   }
 
   async function criar(e: FormEvent) {
@@ -130,12 +181,22 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
     const p = problema()
     setTentou(true)
     setFalha('')
-    if (p || !escolha) return
+    if (p || !escolha || !classe || !calculo) return
     setBusy(true)
     try {
-      const atributos = Object.fromEntries(ATRIBUTOS.map((a, i) => [a.id, base[i]! + (mods[a.id] ?? 0)]))
-      const notas = escolha.notas?.trim()
-      const { notas: _, ...semNotas } = escolha
+      const c = classeDe(classe.id)!
+      const validos = gruposDaClasse(c, classe).map((g) => [g.id, classe.opcoes![g.id]])
+      const sheet: Sheet = {
+        atributos: dados.atributos,
+        pericias: calculo.pericias,
+        oficios: calculo.oficios,
+        raca: semNotaVazia(escolha),
+        classe: semNotaVazia({ ...classe, opcoes: Object.fromEntries(validos) }),
+        ...(origem && temOrigem(escolha) ? { origem: semNotaVazia(origem) } : {}),
+        ...(divindade ? { divindade } : {}),
+        poderes: poderes.map(({ id, nota }) => (nota?.trim() ? { id, nota: nota.trim() } : { id })),
+        treinadas: calculo.treinadas,
+      }
       const hp_max = parseMax(pv) as number | null
       const mp_max = parseMax(pm) as number | null
       const { data, error } = await supabase
@@ -145,7 +206,7 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
           color,
           image_url: file ? await uploadImage(file, 'tokens') : null,
           sort: Math.max(-1, ...characters.map((c) => c.sort)) + 1,
-          sheet: { atributos, raca: { ...semNotas, ...(notas ? { notas } : {}) } },
+          sheet,
           hp_max,
           mp_max,
           // Começa cheio.
@@ -279,6 +340,32 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
           <h3>Raça</h3>
           <EscolherRaca escolha={escolha} onChange={setEscolha} />
 
+          <h3>Classe</h3>
+          <EscolherClasse escolha={classe} onChange={setClasse} />
+
+          <h3>Origem</h3>
+          {temOrigem(escolha) ? (
+            <EscolherOrigem escolha={origem} jaTreinadas={[...daClasseOuRaca.fixas, ...daClasseOuRaca.raca]} onChange={setOrigem} />
+          ) : (
+            <p className="muted">{raca?.nome} não tem origem: recebe um poder geral, que você marca em Poderes gerais.</p>
+          )}
+
+          <h3>Perícias</h3>
+          <EscolherPericias dados={dados} onChange={setPericias} />
+
+          <h3>Poderes gerais</h3>
+          <label className="field criar-divindade">
+            <span>Divindade (opcional)</span>
+            <select value={divindade} onChange={(e) => setDivindade(e.target.value)}>
+              <option value="">Não é devoto</option>
+              {DEUSES.map((d) => (
+                <option key={d}>{d}</option>
+              ))}
+              <option>Panteão</option>
+            </select>
+          </label>
+          <EscolherPoderes dados={dados} onChange={setPoderes} />
+
           <h3>PV e PM</h3>
           <div className="row">
             <label className="field">
@@ -289,7 +376,13 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
               <span>PM máximo</span>
               <input type="number" min={0} max={9999} step={1} value={pm} onChange={(e) => setPm(e.target.value)} />
             </label>
-            <p className="muted small-text grow">Opcional: dependem da classe. Junto com as perícias, dá para preencher depois na ficha.</p>
+            {pvDigitado !== null || pmDigitado !== null ? (
+              <button type="button" className="small" onClick={() => (setPv(null), setPm(null))}>
+                Voltar ao calculado
+              </button>
+            ) : (
+              <p className="muted small-text grow">Calculados pela classe, nível, atributos e bônus fixos. Dá para trocar aqui ou depois, na ficha.</p>
+            )}
           </div>
         </div>
 
@@ -313,8 +406,6 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
 
 /** Lista de raças à esquerda; à direita, os benefícios e as escolhas da raça marcada. */
 function EscolherRaca({ escolha, onChange }: { escolha: RacaEscolhida | null; onChange: (e: RacaEscolhida) => void }) {
-  const [busca, setBusca] = useState('')
-  const termo = chave(busca.trim())
   const raca = racaDe(escolha?.id)
   const livres = raca && escolha ? livresDe(raca, escolha) : undefined
 
@@ -344,110 +435,56 @@ function EscolherRaca({ escolha, onChange }: { escolha: RacaEscolhida | null; on
   const impedidas = raca && escolha ? (raca.grupos ?? []).flatMap((g) => g.opcoes.filter((o) => escolha.opcoes?.[g.id]?.includes(o.id)).flatMap((o) => o.exclui ?? [])) : []
 
   return (
-    <div className="criar-raca">
-      <div className="criar-raca-lista">
-        <input
-          type="search"
-          value={busca}
-          placeholder="Buscar raça"
-          aria-label="Buscar raça"
-          onChange={(e) => setBusca(e.target.value)}
-          // Enter na busca não cria o personagem.
-          onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
-        />
-        <div className="criar-raca-rolagem">
-          {LIVROS.map((livro) => {
-            const achadas = RACAS.filter((r) => r.livro === livro && chave(r.nome).includes(termo))
-            if (achadas.length === 0) return null
+    <ListaDetalhe itens={RACAS} marcado={escolha?.id} tipo="raça" resumo={resumoMods} onMarcar={(r) => onChange({ id: r.id, ...(escolha?.notas ? { notas: escolha.notas } : {}) })}>
+      {!raca || !escolha ? (
+        <p className="muted">Clique numa raça para ver os modificadores e os benefícios.</p>
+      ) : (
+        <>
+          <div>
+            <h4 className="criar-raca-nome">{raca.nome}</h4>
+            <span className="muted small-text">
+              {resumoMods(raca)} · <Fonte de={raca} />
+            </span>
+          </div>
+          {(raca.grupos ?? []).map((g) => {
+            const marcadas = escolha.opcoes?.[g.id] ?? []
             return (
-              <div key={livro} role="group" aria-label={livro}>
-                <h4>{livro}</h4>
-                {achadas.map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    className={r.id === escolha?.id ? 'active' : ''}
-                    aria-pressed={r.id === escolha?.id}
-                    onClick={() => r.id !== escolha?.id && onChange({ id: r.id, ...(escolha?.notas ? { notas: escolha.notas } : {}) })}
-                  >
-                    {r.nome}
-                    <span className="muted">{resumoMods(r)}</span>
-                  </button>
-                ))}
-              </div>
-            )
-          })}
-          {!RACAS.some((r) => chave(r.nome).includes(termo)) && <p className="muted">Nenhuma raça com “{busca.trim()}”.</p>}
-        </div>
-      </div>
-
-      <div className="criar-raca-detalhe">
-        {!raca || !escolha ? (
-          <p className="muted">Clique numa raça para ver os modificadores e os benefícios.</p>
-        ) : (
-          <>
-            <div>
-              <h4 className="criar-raca-nome">{raca.nome}</h4>
-              <span className="muted small-text">
-                {resumoMods(raca)} · {raca.livro}, p. {raca.pagina}
-              </span>
-            </div>
-            {(raca.grupos ?? []).map((g) => {
-              const marcadas = escolha.opcoes?.[g.id] ?? []
-              return (
-                <Escolhas key={g.id} titulo={g.nome} marcadas={marcadas.length} quantos={g.quantos}>
-                  {g.opcoes.map((o) => {
-                    const on = marcadas.includes(o.id)
-                    return (
-                      <button
-                        key={o.id}
-                        type="button"
-                        className={`small ${on ? 'active' : ''}`}
-                        aria-pressed={on}
-                        disabled={impedidas.includes(o.id) || (!on && g.quantos > 1 && marcadas.length >= g.quantos)}
-                        onClick={() => marcarOpcao(g, o.id)}
-                      >
-                        {o.nome}
-                      </button>
-                    )
-                  })}
-                </Escolhas>
-              )
-            })}
-            {livres && (
-              <Escolhas titulo={`+${livres.valor} em`} marcadas={escolha.livres?.length ?? 0} quantos={livres.quantos}>
-                {ATRIBUTOS.filter((a) => !livres.exceto?.includes(a.id)).map((a) => {
-                  const on = escolha.livres?.includes(a.id) ?? false
+              <Escolhas key={g.id} titulo={g.nome} marcadas={marcadas.length} quantos={g.quantos}>
+                {g.opcoes.map((o) => {
+                  const on = marcadas.includes(o.id)
                   return (
-                    <button key={a.id} type="button" className={`small ${on ? 'active' : ''}`} aria-pressed={on} disabled={!on && (escolha.livres?.length ?? 0) >= livres.quantos} onClick={() => marcarLivre(a.id)}>
-                      {a.nome}
-                    </button>
+                    <Opcao
+                      key={o.id}
+                      on={on}
+                      disabled={impedidas.includes(o.id) || (!on && g.quantos > 1 && marcadas.length >= g.quantos)}
+                      onClick={() => marcarOpcao(g, o.id)}
+                    >
+                      {o.nome}
+                    </Opcao>
                   )
                 })}
               </Escolhas>
-            )}
-            <Beneficios raca={raca} escolha={escolha} />
-            <label className="field">
-              <span>Outras escolhas da raça (perícias, poder, magia…)</span>
-              <textarea rows={2} maxLength={500} value={escolha.notas ?? ''} onChange={(e) => onChange({ ...escolha, notas: e.target.value })} />
-            </label>
-          </>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function Escolhas({ titulo, marcadas, quantos, children }: { titulo: string; marcadas: number; quantos: number; children: ReactNode }) {
-  return (
-    <div className="criar-escolhas" role="group" aria-label={titulo}>
-      <span>
-        <strong>{titulo}</strong>{' '}
-        <span className={marcadas < quantos ? 'criar-falta' : 'muted'}>
-          {marcadas} de {quantos}
-        </span>
-      </span>
-      <div>{children}</div>
-    </div>
+            )
+          })}
+          {livres && (
+            <Escolhas titulo={`+${livres.valor} em`} marcadas={escolha.livres?.length ?? 0} quantos={livres.quantos}>
+              {ATRIBUTOS.filter((a) => !livres.exceto?.includes(a.id)).map((a) => {
+                const on = escolha.livres?.includes(a.id) ?? false
+                return (
+                  <Opcao key={a.id} on={on} disabled={!on && (escolha.livres?.length ?? 0) >= livres.quantos} onClick={() => marcarLivre(a.id)}>
+                    {a.nome}
+                  </Opcao>
+                )
+              })}
+            </Escolhas>
+          )}
+          <Beneficios raca={raca} escolha={escolha} />
+          <label className="field">
+            <span>Outras escolhas da raça (perícias, poder, magia…)</span>
+            <textarea rows={2} maxLength={500} value={escolha.notas ?? ''} onChange={(e) => onChange({ ...escolha, notas: e.target.value })} />
+          </label>
+        </>
+      )}
+    </ListaDetalhe>
   )
 }

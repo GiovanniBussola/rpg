@@ -7,7 +7,7 @@ O objetivo é facilitar ajustes futuros. Para instalar e rodar, veja o [README](
 
 Mesa virtual para jogar Tormenta20 online com **1 mestre e até 4 jogadores**, cada um no seu computador.
 As fichas continuam físicas: o sistema **não** controla inventário e **não calcula** nada pelas regras,
-fora a soma dos modificadores da raça ao criar um personagem (ver 3.4).
+fora a criação de personagem, que calcula atributos, PV, PM e perícias (ver 3.4).
 Cada personagem tem só uma **ficha mínima**: PV e PM máximos e os valores totais de atributos e perícias, informados pelo mestre ou pelo próprio jogador.
 No box à esquerda do mapa cada um anota o PV e o PM que perdeu ou recuperou.
 O foco é rolar dados à vista de todos e mover tokens num mapa com grid.
@@ -261,20 +261,32 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
 - **Criar personagem** (`src/components/CreateCharacter.tsx`): botão na tela inicial e em **+ Novo personagem** na aba. Só o
   mestre cria, porque o banco não deixa o `anon` inserir em `characters`; sem login, o botão da tela inicial leva ao login e a
   janela abre em seguida. Nada é gravado antes de **Criar personagem**.
-  - **Atributos** (Jogo do Ano, p. 17), em três modos: **Pontos** (10 pontos; −1 devolve 1, e 1, 2, 3 e 4 custam 1, 2, 4 e 7),
+  - **Atributos** (livro base, p. 17), em três modos: **Pontos** (10 pontos; −1 devolve 1, e 1, 2, 3 e 4 custam 1, 2, 4 e 7),
     **Rolagem** (4d6 sem o menor, seis vezes; enquanto a soma dos atributos for menor que 6, o menor é rolado de novo; os valores
     são distribuídos livremente) e **Digitar** (valores prontos, antes da raça). Sobrar pontos não impede criar.
-  - **Raça** (`src/lib/racas.ts`): 17 do Jogo do Ano e as 29 da Tabela A-1 do Ameaças de Arton (p. 416). Os modificadores são
+  - **Raça** (`src/lib/racas.ts`): 17 do livro base e as 29 da Tabela A-1 do Ameaças de Arton (p. 416). Os modificadores são
     somados aos atributos e a ficha recebe o **total**. Bônus à escolha e opções fechadas (herança, chassi, bênçãos…) são
     botões; escolhas abertas (perícias, poder, magia) vão num campo de texto. Os "+1 em dois atributos" de minauro, moreau e
     golem podem cair no atributo que a raça já aumenta, porque o livro não proíbe (no meio-orc, proíbe).
-  - Os benefícios são **só informação**: o site não soma os bônus de perícia, PV ou Defesa. Os textos são resumos próprios, porque o
-    site é aberto a quem tem o link: não cole o texto dos livros.
-  - PV e PM máximos são opcionais (dependem da classe). Se preenchidos, o personagem começa cheio.
+  - **Classe** (`src/lib/classes.ts`): 14 do livro base, treinador e 14 variantes do Heróis de Arton, e o frade do Deuses de Arton.
+    Uma classe só, do 1º ao 20º nível. Mostra as habilidades fixas; os **poderes de classe** não estão no site (vão no campo de texto).
+  - **Origem** (`src/lib/origens.ts`): 35 do livro base (dois benefícios da lista), 30 do Heróis de Arton (benefício único, vem
+    inteiro) e "Origem própria". Golem, golem desperto e mashin não têm origem.
+  - **Perícias**: as da classe, a quantidade da lista da classe, uma por ponto de Inteligência e "Outras" (raça, poder, habilidade),
+    sem limite. Cada perícia conta em uma fonte só. Origem do Heróis de Arton que repete uma treinada dá outra da lista da classe.
+  - **Poderes gerais** (`src/lib/poderes.ts`): 392, de combate, destino, magia, concedidos, Tormenta, raça e grupo, do livro base, Heróis e
+    Deuses de Arton. Pré-requisito que falta **só avisa**, e não há limite de quantidade: quem decide é o mestre.
+  - **Cálculo** (`src/lib/personagem.ts`): PV, PM e valor das perícias (metade do nível + atributo + treino + bônus fixos). Perícia que
+    só vale treinada fica vazia sem treino. PV e PM podem ser trocados antes de criar; o personagem começa cheio.
+    **Não entram**: penalidade de armadura, tamanho, bônus condicionais, trocas de atributo, a perda de Carisma por poderes da Tormenta
+    (há um aviso) e o que foi escrito em campo de texto. Depois de criado, nada recalcula: ao subir de nível, edite a ficha.
+  - **Livro**: raça, classe, habilidade, origem e poder mostram de que livro e página vêm (`src/lib/livros.ts`). "Livro base" é o
+    Tormenta20 Edição Jogo do Ano. O Ameaças de Arton só traz raças. Habilidade que a variante herda cita o livro base.
+  - Os textos são resumos próprios, porque o site é aberto a quem tem o link: não cole o texto dos livros.
 - Apagar um personagem apaga os tokens dele em todas as cenas; as rolagens antigas ficam, sem vínculo.
 - **PV e PM** (colunas `hp_max`/`mp_max` para os máximos e `hp`/`mp` para os atuais; nulo = não preenchido):
   - Os **máximos** ficam na ficha (seção "Pontos de vida e de mana"), gravados junto com ela no "Salvar ficha".
-    Inteiros de 0 a 9999, copiados da ficha física; nada é calculado.
+    Inteiros de 0 a 9999. Só a criação do personagem os calcula; depois são digitados, copiados da ficha física.
   - Os **atuais** ficam no box **PV e PM**, à esquerda do mapa (`src/components/VitalsPanel.tsx`). A barra **só mostra**
     (ex.: `12 / 20`) e não é editável. Embaixo dela, um campo recebe a quantidade: **Perder** (ou Enter) diminui do atual e
     **Recuperar** soma, até o máximo (quem já está acima dele fica como está).
@@ -296,7 +308,7 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
 **Ficha** (botão "Ficha" em cada personagem; listas em `src/lib/sheet.ts`)
 - O mestre preenche aqui; o jogador preenche a do próprio personagem na aba **Personagem**. Os dois editam a mesma ficha
   (quem salvar por último vale). Os valores são os **totais** que já estão na ficha física (ex.: SAB 6, Fortitude 15);
-  o sistema não soma atributo, nível nem treinamento.
+  o editor não soma atributo, nível nem treinamento (só a criação do personagem faz isso).
 - Atributos: Força, Destreza, Constituição, Inteligência, Sabedoria e Carisma (como em Tormenta20 Edição Jogo do Ano,
   onde o atributo já é o valor somado ao teste).
 - Perícias: as 28 do livro (Acrobacia a Vontade) mais **Ofício**, que pode ter várias entradas com nome livre
@@ -309,8 +321,10 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
   `{"atributos":{"sab":6},"pericias":{"fortitude":15},"oficios":[{"nome":"Ferreiro","valor":8}]}`.
   As chaves de atributo e perícia são os `id` de `ATRIBUTOS` e `PERICIAS` em `src/lib/sheet.ts`;
   mudar um `id` lá apaga o valor das fichas já preenchidas.
-- Quem foi criado com raça tem também `sheet.raca` (`{"id":"moreau","livres":["des","int"],"opcoes":{"heranca":["raposa"]},"notas":"…"}`),
-  mostrada recolhida no topo da ficha (`RacaResumo.tsx`), só para leitura. Salvar a ficha a preserva.
+- Quem foi criado pela janela tem também a parte da criação: `raca`, `classe` (com `nivel` e `opcoes`), `origem`, `divindade`,
+  `poderes` e `treinadas`. Ex. de `sheet.raca`: (`{"id":"moreau","livres":["des","int"],"opcoes":{"heranca":["raposa"]},"notas":"…"}`),
+  Aparece recolhida no topo da ficha (`PersonagemResumo.tsx`), só para leitura. Salvar a ficha a preserva. Mudar um `id` nas
+  listas (ou o nome de um poder ou origem, de onde o `id` sai) perde a escolha de quem já foi criado.
 
 ### 3.5 NPCs (biblioteca)
 
@@ -548,7 +562,7 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
 - A imagem da área é desenhada acima do mapa e **abaixo dos tokens**; o projétil, **acima** dos tokens. A área se apaga
   como qualquer outra (botão direito, "Apagar minhas", "Apagar todas"). A URL, o modo e os quadros ficam gravados na
   área (`areas.sprite`, `sprite_mode`, `sprite_frames`), então apagar ou mudar a habilidade não muda áreas já colocadas.
-- O sistema não calcula dano nem nada pelas regras (fichas são físicas).
+- O sistema não calcula dano nem nada pelas regras (fichas são físicas), fora a criação de personagem (3.4).
 - **Visibilidade**: cada jogador vê e altera só as habilidades do próprio personagem; o mestre escolhe o personagem na
   aba e vê/edita/usa as de todos (a área sai como "Mestre"; o projétil sai do token do personagem escolhido). Sem senha
   nem login: como no resto da mesa (ver 2), a separação é feita na interface e o banco deixa o `anon` ler e alterar a
@@ -724,6 +738,11 @@ src/
     ajudantes.ts ......... tokens conjurados e de NPCs: tamanhos, numeração e casas livres perto de um ponto
     turnos.ts ............ ordem dos turnos: quem está na cena, passar a vez e mudar de lugar
     racas.ts ............. raças: modificadores, benefícios, escolhas e a conta dos atributos
+    classes.ts ........... classes e variantes: PV, PM, perícias e habilidades
+    origens.ts ........... origens e benefícios
+    poderes.ts ........... poderes gerais, pré-requisitos e deuses
+    personagem.ts ........ contas da criação: treinos, PV, PM, perícias e pré-requisitos
+    livros.ts ............ livros citados e a etiqueta "livro, página"
     vitals.ts ............ PV/PM temporários: perdas e gastos saem primeiro do temporário
   hooks/
     useTable.ts .......... lê uma tabela e relê a cada mudança vinda do Realtime
@@ -732,7 +751,10 @@ src/
     useSpellEffects.ts ... projéteis de habilidades em andamento, enviados a todos pelo Broadcast do Realtime
   components/
     Home.tsx ............. escolha de personagem, botão de criar e login do mestre
-    CreateCharacter.tsx .. janela de criar personagem: atributos e raça (só mestre)
+    CreateCharacter.tsx .. janela de criar personagem (só mestre): atributos, raça e gravação
+    Escolher*.tsx ........ seções da janela: classe, origem, perícias e poderes gerais
+    CriarPartes.tsx ...... peças dessas seções: lista com busca, botões de escolha e etiqueta do livro
+    PersonagemResumo.tsx . raça, classe, origem e poderes na ficha
     RacaResumo.tsx ....... raça e benefícios na ficha
     Table.tsx ............ tela da mesa: estado geral, abas, cena ativa x em edição, gravação do grid
     MapView.tsx .......... mapa, grid, imagens livres, tokens, áreas, zoom e pan (react-konva)

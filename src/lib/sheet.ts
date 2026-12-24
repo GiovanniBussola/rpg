@@ -1,8 +1,12 @@
 /**
  * Ficha mínima para rolagens: o mestre informa os valores totais de cada atributo e perícia
- * (ex.: Sabedoria 6, Fortitude 15). Nada é calculado a partir das regras.
+ * (ex.: Sabedoria 6, Fortitude 15). Só a criação do personagem calcula valores pelas regras (`personagem.ts`);
+ * depois disso, a ficha guarda o que for digitado.
  */
 
+import type { ClasseEscolhida } from './classes'
+import type { OrigemEscolhida } from './origens'
+import type { PoderEscolhido } from './poderes'
 import type { RacaEscolhida } from './racas'
 
 export type Oficio = { nome: string; valor: number }
@@ -13,6 +17,14 @@ export type Sheet = {
   oficios?: Oficio[]
   /** Raça escolhida ao criar o personagem. Os modificadores já estão somados em `atributos`. */
   raca?: RacaEscolhida
+  /** Classe, nível, origem, divindade e poderes gerais da criação. São informativos: PV, PM e perícias já saíram calculados. */
+  classe?: ClasseEscolhida
+  origem?: OrigemEscolhida
+  /** Um dos deuses ou "Panteão". */
+  divindade?: string
+  poderes?: PoderEscolhido[]
+  /** Perícias treinadas na criação: ids de perícia e "oficio:nome". */
+  treinadas?: string[]
 }
 
 export const ATRIBUTOS = [

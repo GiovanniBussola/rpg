@@ -612,6 +612,21 @@ dialog.criar-personagem { width: min(860px, calc(100vw - 32px)); }
 .criar-raca-nome { font-size: 1.15rem; }
 .criar-escolhas > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .criar-falta { color: var(--accent-2); }
+.criar-raca-detalhe details summary, .criar-pericias details summary { cursor: pointer; }
+.criar-raca-detalhe details .raca-beneficios { margin-top: 8px; }
+.criar-nivel, .criar-divindade { max-width: 200px; }
+.criar-pericias, .criar-poderes { display: flex; flex-direction: column; gap: 14px; }
+.criar-pericias p, .criar-poderes p { margin: 0; }
+.criar-divindade { margin-bottom: 14px; }
+.criar-poderes-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.criar-poderes-filtros input[type='search'] { flex: 1 1 200px; min-width: 0; }
+.criar-poderes-filtros select { width: auto; }
+.criar-poderes-lista, .criar-poderes-marcados { margin: 0; padding: 0; list-style: none; line-height: 1.45; overflow-wrap: anywhere; }
+.criar-poderes-lista { max-height: 420px; overflow-y: auto; }
+.criar-poderes-lista > li, .criar-poderes-marcados > li { padding: 10px 4px; border-top: 1px solid var(--border); }
+.criar-poder-topo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.criar-poder-topo button { margin-left: auto; }
+.fonte { white-space: nowrap; font-size: 0.8rem; font-weight: 400; color: var(--muted); }
 .raca-beneficios { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; line-height: 1.45; overflow-wrap: anywhere; }
 .raca-resumo summary { cursor: pointer; }
 .raca-resumo p { margin: 8px 0; }

@@ -1,3 +1,4 @@
+import { idDe, type Livro } from './livros'
 import { ATRIBUTOS, type AtributoId } from './sheet'
 
 /**
@@ -27,15 +28,13 @@ export type Grupo = { id: string; nome: string; quantos: number; opcoes: Opcao[]
 export type Raca = {
   id: string
   nome: string
-  livro: (typeof LIVROS)[number]
+  livro: Livro
   pagina: number
   mods?: Mods
   livres?: Livres
   beneficios: Beneficio[]
   grupos?: Grupo[]
 }
-
-export const LIVROS = ['Jogo do Ano', 'Ameaças de Arton'] as const
 
 /** O que a ficha guarda (`sheet.raca`). Os modificadores já estão somados nos atributos. */
 export type RacaEscolhida = {
@@ -63,13 +62,6 @@ const REPETIDA = 'Se aprender de novo, ela custa −1 PM.'
 const EMPUNHADURA = 'Com arma feita para uma categoria de tamanho acima da sua, a penalidade no ataque cai para −2.'
 
 const magias = (nomes: string[]): Opcao[] => nomes.map((nome) => ({ id: idDe(nome), nome }))
-function idDe(nome: string) {
-  return nome
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-}
 
 const ELEMENTOS: Opcao[] = [
   { id: 'agua', nome: 'Água (frio)' },
@@ -78,7 +70,7 @@ const ELEMENTOS: Opcao[] = [
   { id: 'terra', nome: 'Terra (ácido)' },
 ]
 
-// Jogo do Ano, capítulo 1 -----------------------------------------------------------------------------------
+// Livro base, capítulo 1 ------------------------------------------------------------------------------------
 
 const OSTEON_NATUREZA: Beneficio[] = [
   ['Natureza Esquelética', 'Morto-vivo com visão no escuro e imunidade a cansaço, efeitos metabólicos, trevas e veneno. Não respira, não come e não dorme. Cura mágica de luz causa dano em você, dano de trevas recupera PV, e itens de alimentação não fazem efeito.'],
@@ -659,7 +651,7 @@ const AMEACAS: Omit<Raca, 'livro'>[] = [
 ]
 
 export const RACAS: Raca[] = [
-  ...BASE.map((r): Raca => ({ ...r, livro: 'Jogo do Ano' })),
+  ...BASE.map((r): Raca => ({ ...r, livro: 'Livro base' })),
   ...AMEACAS.map((r): Raca => ({ ...r, livro: 'Ameaças de Arton' })),
 ]
 
@@ -703,7 +695,7 @@ export function faltaNaRaca(raca: Raca, e: RacaEscolhida): string | null {
   return null
 }
 
-const sinalizado = (n: number) => (n > 0 ? `+${n}` : `−${-n}`)
+export const sinalizado = (n: number) => (n > 0 ? `+${n}` : `−${-n}`)
 
 /** "Con +2, Sab +1, Des −1". */
 export function modsTexto(mods: Mods | undefined): string {
@@ -724,7 +716,7 @@ export function resumoMods(raca: Raca): string {
   return fixos.join(', ')
 }
 
-// Atributos (Jogo do Ano, p. 17) ------------------------------------------------------------------------------
+// Atributos (livro base, p. 17) -------------------------------------------------------------------------------
 
 export const PONTOS = 10
 export const CUSTO: Record<number, number> = { [-1]: -1, 0: 0, 1: 1, 2: 2, 3: 4, 4: 7 }

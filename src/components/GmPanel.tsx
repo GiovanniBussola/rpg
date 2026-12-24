@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { supabase, uploadImage } from '../lib/supabase'
 import type { Character, Npc, Scene, SceneImage, Session, Token } from '../lib/types'
 import { ATRIBUTOS, PERICIAS, type Oficio } from '../lib/sheet'
+import { daCriacao } from '../lib/personagem'
 import { TOKEN_SIZES, proximosNomes, tokensDoNpc } from '../lib/ajudantes'
 import { Avatar } from './Avatar'
 import { CreateCharacter } from './CreateCharacter'
-import { RacaResumo } from './RacaResumo'
+import { PersonagemResumo } from './PersonagemResumo'
 import { Section } from './Section'
 
 async function run(p: PromiseLike<{ error: { message: string } | null }>) {
@@ -623,9 +624,8 @@ export function SheetEditor({ character, onSave, onClose }: { character: Charact
       return
     }
     setError(null)
-    // O rascunho não tem a raça: ela continua como está.
-    const raca = character.sheet?.raca
-    onSave(raca ? { ...result, sheet: { ...result.sheet, raca } } : result)
+    // O rascunho só tem números: raça, classe, origem e poderes continuam como estão.
+    onSave({ ...result, sheet: { ...daCriacao(character.sheet), ...result.sheet } })
     setDraft(toDraft(result))
   }
 
@@ -644,7 +644,7 @@ export function SheetEditor({ character, onSave, onClose }: { character: Charact
   return (
     <div className="sheet-edit">
       <p className="muted small-text">Valores totais, como na ficha física. Deixe vazio o que não for usar.</p>
-      <RacaResumo escolha={character.sheet?.raca} />
+      <PersonagemResumo sheet={character.sheet} />
       <h4>Pontos de vida e de mana</h4>
       <div className="sheet-grid">
         <label className="sheet-field">
