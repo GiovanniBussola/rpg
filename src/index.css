@@ -580,3 +580,44 @@ button.small.music-modo.active { border-color: transparent; }
 .music-loader-card h2 { margin: 0; font-size: 1.2rem; color: var(--accent-2); }
 .music-loader-card p { margin: 0; }
 .music-loader-card .row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Criar personagem (tela inicial e aba Personagens) e o resumo da raça na ficha */
+.char-novo { border-style: dashed; }
+.char-novo-mais { display: grid; place-items: center; width: 56px; height: 56px; border: 2px dashed var(--borda-ativa); border-radius: 50%; font-size: 1.6rem; color: var(--muted); }
+.home-aviso { margin: 12px 0 0; }
+.stack > .home-aviso { margin: 0; }
+dialog.criar-personagem { width: min(860px, calc(100vw - 32px)); }
+.criar-personagem h3 { margin: 22px 0 8px; }
+.criar-personagem h4 { margin: 0; }
+.criar-identidade { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+.criar-identidade .field { min-width: 180px; }
+.criar-metodos { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.criar-metodos strong { margin: 0 0 0 8px; }
+.criar-metodos .rolar { margin-left: 8px; }
+.criar-personagem button.active { border-color: var(--accent-2); color: var(--accent-2); font-weight: 600; }
+.criar-atributos { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 0 24px; }
+.criar-atributo { display: grid; grid-template-columns: minmax(0, 1fr) 116px 60px 28px; align-items: center; gap: 8px; min-height: 40px; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.criar-atributo > strong { font-size: 1.15rem; text-align: right; }
+.criar-atributo select, .criar-atributo input { width: 100%; padding: 4px 6px; }
+.criar-passo { display: flex; align-items: center; justify-content: space-between; }
+.criar-passo button { width: 32px; height: 30px; padding: 0; font-size: 1rem; }
+.criar-raca { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; }
+.criar-raca-lista { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.criar-raca-rolagem { height: 380px; overflow-y: auto; }
+.criar-raca-rolagem h4 { padding: 8px 4px 4px; font-size: 0.8rem; color: var(--muted); }
+.criar-raca-rolagem button { display: flex; flex-direction: column; width: 100%; margin-bottom: 4px; text-align: left; border-color: transparent; }
+.criar-raca-rolagem button:hover { border-color: #8f96a6; }
+.criar-raca-rolagem .muted { font-size: 0.8rem; font-weight: 400; }
+.criar-raca-detalhe { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.criar-raca-nome { font-size: 1.15rem; }
+.criar-escolhas > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.criar-falta { color: var(--accent-2); }
+.raca-beneficios { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; line-height: 1.45; overflow-wrap: anywhere; }
+.raca-resumo summary { cursor: pointer; }
+.raca-resumo p { margin: 8px 0; }
+.raca-notas { white-space: pre-wrap; }
+@media (max-width: 640px) {
+  .criar-raca { grid-template-columns: minmax(0, 1fr); }
+  .criar-raca-rolagem { height: 220px; }
+  .criar-atributos { grid-template-columns: minmax(0, 1fr); }
+}

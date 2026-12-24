@@ -6,7 +6,8 @@ O objetivo é facilitar ajustes futuros. Para instalar e rodar, veja o [README](
 ## 1. Visão geral
 
 Mesa virtual para jogar Tormenta20 online com **1 mestre e até 4 jogadores**, cada um no seu computador.
-As fichas continuam físicas: o sistema **não** controla inventário e **não calcula** nada pelas regras.
+As fichas continuam físicas: o sistema **não** controla inventário e **não calcula** nada pelas regras,
+fora a soma dos modificadores da raça ao criar um personagem (ver 3.4).
 Cada personagem tem só uma **ficha mínima**: PV e PM máximos e os valores totais de atributos e perícias, informados pelo mestre ou pelo próprio jogador.
 No box à esquerda do mapa cada um anota o PV e o PM que perdeu ou recuperou.
 O foco é rolar dados à vista de todos e mover tokens num mapa com grid.
@@ -50,7 +51,7 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
   escolher a cena que os jogadores veem; fazer rolagens escondidas; limpar o histórico.
 
 ### Jogador
-- Não faz login. Abre o site, escolhe um personagem na tela inicial e entra.
+- Não faz login. Abre o site, escolhe um personagem na tela inicial e entra. Não cria personagens (ver 3.4).
 - A escolha fica no `localStorage` do navegador (`rpg.me`). "Sair" apaga a escolha.
 - Não há trava contra dois jogadores escolherem o mesmo personagem. Entre amigos isso foi considerado aceitável.
 - Se o personagem escolhido for apagado pelo mestre, o jogador volta para a tela de escolha.
@@ -257,6 +258,19 @@ Arquivo: `src/components/MapView.tsx`.
 Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
 - Campos usados: nome, cor, imagem, ficha e PV/PM. A ordem segue a coluna `sort` (ordem de criação).
 - Cores padrão de novos personagens alternam entre 6 cores.
+- **Criar personagem** (`src/components/CreateCharacter.tsx`): botão na tela inicial e em **+ Novo personagem** na aba. Só o
+  mestre cria, porque o banco não deixa o `anon` inserir em `characters`; sem login, o botão da tela inicial leva ao login e a
+  janela abre em seguida. Nada é gravado antes de **Criar personagem**.
+  - **Atributos** (Jogo do Ano, p. 17), em três modos: **Pontos** (10 pontos; −1 devolve 1, e 1, 2, 3 e 4 custam 1, 2, 4 e 7),
+    **Rolagem** (4d6 sem o menor, seis vezes; enquanto a soma dos atributos for menor que 6, o menor é rolado de novo; os valores
+    são distribuídos livremente) e **Digitar** (valores prontos, antes da raça). Sobrar pontos não impede criar.
+  - **Raça** (`src/lib/racas.ts`): 17 do Jogo do Ano e as 29 da Tabela A-1 do Ameaças de Arton (p. 416). Os modificadores são
+    somados aos atributos e a ficha recebe o **total**. Bônus à escolha e opções fechadas (herança, chassi, bênçãos…) são
+    botões; escolhas abertas (perícias, poder, magia) vão num campo de texto. Os "+1 em dois atributos" de minauro, moreau e
+    golem podem cair no atributo que a raça já aumenta, porque o livro não proíbe (no meio-orc, proíbe).
+  - Os benefícios são **só informação**: o site não soma os bônus de perícia, PV ou Defesa. Os textos são resumos próprios, porque o
+    site é aberto a quem tem o link: não cole o texto dos livros.
+  - PV e PM máximos são opcionais (dependem da classe). Se preenchidos, o personagem começa cheio.
 - Apagar um personagem apaga os tokens dele em todas as cenas; as rolagens antigas ficam, sem vínculo.
 - **PV e PM** (colunas `hp_max`/`mp_max` para os máximos e `hp`/`mp` para os atuais; nulo = não preenchido):
   - Os **máximos** ficam na ficha (seção "Pontos de vida e de mana"), gravados junto com ela no "Salvar ficha".
@@ -295,6 +309,8 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
   `{"atributos":{"sab":6},"pericias":{"fortitude":15},"oficios":[{"nome":"Ferreiro","valor":8}]}`.
   As chaves de atributo e perícia são os `id` de `ATRIBUTOS` e `PERICIAS` em `src/lib/sheet.ts`;
   mudar um `id` lá apaga o valor das fichas já preenchidas.
+- Quem foi criado com raça tem também `sheet.raca` (`{"id":"moreau","livres":["des","int"],"opcoes":{"heranca":["raposa"]},"notas":"…"}`),
+  mostrada recolhida no topo da ficha (`RacaResumo.tsx`), só para leitura. Salvar a ficha a preserva.
 
 ### 3.5 NPCs (biblioteca)
 
@@ -707,6 +723,7 @@ src/
     texto.ts ............. comparação de textos em buscas (sem acentos)
     ajudantes.ts ......... tokens conjurados e de NPCs: tamanhos, numeração e casas livres perto de um ponto
     turnos.ts ............ ordem dos turnos: quem está na cena, passar a vez e mudar de lugar
+    racas.ts ............. raças: modificadores, benefícios, escolhas e a conta dos atributos
     vitals.ts ............ PV/PM temporários: perdas e gastos saem primeiro do temporário
   hooks/
     useTable.ts .......... lê uma tabela e relê a cada mudança vinda do Realtime
@@ -714,7 +731,9 @@ src/
     useMusic.ts .......... música: biblioteca, playlists, envio e compressão, estado, relógio do servidor, downloads, motor e comandos do mestre
     useSpellEffects.ts ... projéteis de habilidades em andamento, enviados a todos pelo Broadcast do Realtime
   components/
-    Home.tsx ............. escolha de personagem e login do mestre
+    Home.tsx ............. escolha de personagem, botão de criar e login do mestre
+    CreateCharacter.tsx .. janela de criar personagem: atributos e raça (só mestre)
+    RacaResumo.tsx ....... raça e benefícios na ficha
     Table.tsx ............ tela da mesa: estado geral, abas, cena ativa x em edição, gravação do grid
     MapView.tsx .......... mapa, grid, imagens livres, tokens, áreas, zoom e pan (react-konva)
     AreaToolbar.tsx ...... barra de ferramentas: mãozinha/ponteiro e áreas (forma, tamanho, unidade)

@@ -4,6 +4,8 @@ import type { Character, Npc, Scene, SceneImage, Session, Token } from '../lib/t
 import { ATRIBUTOS, PERICIAS, type Oficio } from '../lib/sheet'
 import { TOKEN_SIZES, proximosNomes, tokensDoNpc } from '../lib/ajudantes'
 import { Avatar } from './Avatar'
+import { CreateCharacter } from './CreateCharacter'
+import { RacaResumo } from './RacaResumo'
 import { Section } from './Section'
 
 async function run(p: PromiseLike<{ error: { message: string } | null }>) {
@@ -478,15 +480,7 @@ function TokensSection(props: {
 // =============================================================================
 
 export function CharactersTab({ characters, onUpdate }: { characters: Character[]; onUpdate: (id: string, p: Partial<Character>) => void }) {
-  async function add() {
-    await run(
-      supabase.from('characters').insert({
-        name: 'Novo personagem',
-        sort: characters.length,
-        color: ['#e5484d', '#3e63dd', '#30a46c', '#f76b15', '#8e4ec6', '#12a594'][characters.length % 6],
-      }),
-    )
-  }
+  const [criando, setCriando] = useState(false)
 
   return (
     <div className="gm">
@@ -496,7 +490,8 @@ export function CharactersTab({ characters, onUpdate }: { characters: Character[
             <CharacterRow key={c.id} character={c} onUpdate={onUpdate} />
           ))}
         </ul>
-        <button onClick={add}>+ Novo personagem</button>
+        <button onClick={() => setCriando(true)}>+ Novo personagem</button>
+        {criando && <CreateCharacter characters={characters} onClose={() => setCriando(false)} onCreated={() => setCriando(false)} />}
       </section>
     </div>
   )
@@ -628,7 +623,9 @@ export function SheetEditor({ character, onSave, onClose }: { character: Charact
       return
     }
     setError(null)
-    onSave(result)
+    // O rascunho não tem a raça: ela continua como está.
+    const raca = character.sheet?.raca
+    onSave(raca ? { ...result, sheet: { ...result.sheet, raca } } : result)
     setDraft(toDraft(result))
   }
 
@@ -647,6 +644,7 @@ export function SheetEditor({ character, onSave, onClose }: { character: Charact
   return (
     <div className="sheet-edit">
       <p className="muted small-text">Valores totais, como na ficha física. Deixe vazio o que não for usar.</p>
+      <RacaResumo escolha={character.sheet?.raca} />
       <h4>Pontos de vida e de mana</h4>
       <div className="sheet-grid">
         <label className="sheet-field">

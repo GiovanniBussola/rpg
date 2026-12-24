@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import type { Character, Me } from '../lib/types'
 import { useTable } from '../hooks/useTable'
 import { Avatar } from './Avatar'
+import { CreateCharacter } from './CreateCharacter'
 
 type Props = {
   hasGmSession: boolean
@@ -10,11 +11,21 @@ type Props = {
 }
 
 export function Home({ hasGmSession, onChoose }: Props) {
-  const { rows: characters, loading } = useTable<Character>('characters', { order: ['sort', true] })
+  const { rows: characters, loading, reload } = useTable<Character>('characters', { order: ['sort', true] })
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // Só o mestre cria personagens (o banco não deixa jogadores): sem login, o botão pede para entrar antes.
+  const [criar, setCriar] = useState(false)
+  const [criado, setCriado] = useState('')
+  const emailRef = useRef<HTMLInputElement>(null)
+
+  function novoPersonagem() {
+    setCriado('')
+    setCriar(true)
+    if (!hasGmSession) emailRef.current?.focus()
+  }
 
   async function login(e: FormEvent) {
     e.preventDefault()
@@ -23,7 +34,8 @@ export function Home({ hasGmSession, onChoose }: Props) {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     setBusy(false)
     if (error) setError('E-mail ou senha incorretos')
-    else onChoose({ role: 'gm' })
+    // Quem entrou para criar um personagem fica aqui, e a janela de criar abre.
+    else if (!criar) onChoose({ role: 'gm' })
   }
 
   return (
@@ -44,7 +56,18 @@ export function Home({ hasGmSession, onChoose }: Props) {
                 <span>{c.name}</span>
               </button>
             ))}
+            <button className="char-pick char-novo" disabled={loading} onClick={novoPersonagem}>
+              <span className="char-novo-mais" aria-hidden="true">
+                +
+              </span>
+              <span>Criar personagem</span>
+            </button>
           </div>
+          {criado && (
+            <p className="home-aviso" role="status">
+              {criado} foi criado. As perícias, o PV e o PM você completa na ficha.
+            </p>
+          )}
         </section>
 
         <section className="card">
@@ -55,7 +78,12 @@ export function Home({ hasGmSession, onChoose }: Props) {
             </button>
           ) : (
             <form className="stack" onSubmit={login}>
-              <input type="email" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              {criar && (
+                <p className="home-aviso" role="status">
+                  Só o mestre cria personagens. Entre aqui e a criação abre em seguida.
+                </p>
+              )}
+              <input ref={emailRef} type="email" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required />
               <input
                 type="password"
                 placeholder="Senha"
@@ -71,6 +99,17 @@ export function Home({ hasGmSession, onChoose }: Props) {
           )}
         </section>
       </div>
+      {criar && hasGmSession && (
+        <CreateCharacter
+          characters={characters}
+          onClose={() => setCriar(false)}
+          onCreated={(c) => {
+            setCriar(false)
+            setCriado(c.name)
+            void reload()
+          }}
+        />
+      )}
     </div>
   )
 }

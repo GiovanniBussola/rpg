@@ -3,12 +3,16 @@
  * (ex.: Sabedoria 6, Fortitude 15). Nada é calculado a partir das regras.
  */
 
+import type { RacaEscolhida } from './racas'
+
 export type Oficio = { nome: string; valor: number }
 
 export type Sheet = {
   atributos?: Partial<Record<AtributoId, number>>
   pericias?: Partial<Record<PericiaId, number>>
   oficios?: Oficio[]
+  /** Raça escolhida ao criar o personagem. Os modificadores já estão somados em `atributos`. */
+  raca?: RacaEscolhida
 }
 
 export const ATRIBUTOS = [
