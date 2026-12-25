@@ -1,4 +1,4 @@
-import { classeDe } from '../lib/classes'
+import { classesDe } from '../lib/classes'
 import { DEVOCOES, concedidosDe, devocaoDe, podeSerDevoto, quantosConcedidos, sempreDevota, type Devocao } from '../lib/deuses'
 import type { Escolhas as Dados } from '../lib/personagem'
 import type { PoderEscolhido } from '../lib/poderes'
@@ -8,30 +8,31 @@ export type EscolhaDevocao = { divindade: string; fundamentalista: boolean; pode
 
 /** Divindade, crenças, obrigações e poderes concedidos. Quem não pode ser devoto só é avisado: o mestre decide. */
 export function EscolherDivindade({ dados, onChange }: { dados: Dados; onChange: (e: EscolhaDevocao) => void }) {
-  const { raca, classe, poderes, fundamentalista } = dados
+  const { raca, poderes, fundamentalista } = dados
+  const classes = classesDe(dados)
   const d = devocaoDe(dados.divindade)
-  const obrigada = sempreDevota(classe)
-  const quantos = quantosConcedidos(d, classe, fundamentalista)
+  const obrigada = sempreDevota(classes)
+  const quantos = quantosConcedidos(d, classes, fundamentalista)
   const concedidos = d ? concedidosDe(d) : []
   const marcados = concedidos.filter((p) => poderes.some((x) => x.id === p.id))
-  const permissao = d && podeSerDevoto(d, raca, classe)
+  const permissao = d && podeSerDevoto(d, raca, classes)
 
   /** Trocar de deus solta os poderes concedidos que o novo não dá. */
   function marcar(novo: Devocao | null) {
     const saem = concedidos.filter((p) => !novo || !p.deuses?.includes(novo.id)).map((p) => p.id)
-    onChange({ divindade: novo?.id ?? '', fundamentalista: Boolean(novo) && fundamentalista, poderes: poderes.filter((p) => !saem.includes(p.id)) })
+    onChange({ divindade: novo?.id ?? '', fundamentalista: Boolean(novo?.dogma) && fundamentalista, poderes: poderes.filter((p) => !saem.includes(p.id)) })
   }
 
   const resumo = (x: Devocao) => {
-    const { ok } = podeSerDevoto(x, raca, classe)
-    return ok || !raca || !classe ? x.titulo : `${x.titulo} · ${ok === null ? 'com o mestre' : 'não aceita'}`
+    const { ok } = podeSerDevoto(x, raca, classes)
+    return ok || !raca || classes.length === 0 ? x.titulo : `${x.titulo} · ${ok === null ? 'com o mestre' : 'não aceita'}`
   }
 
   return (
     <>
       <p className="muted">
         {obrigada
-          ? `${classeDe(classe!.id)!.nome} é sempre devoto: escolha a quem.`
+          ? `${obrigada.nome} é sempre devoto: escolha a quem.`
           : 'Opcional. O devoto segue as obrigações do deus e recebe um poder concedido.'}
       </p>
       {!obrigada && (
@@ -52,14 +53,29 @@ export function EscolherDivindade({ dados, onChange }: { dados: Dados; onChange:
                 {d.titulo} · <Fonte de={d} />
               </span>
             </div>
-            <p className={permissao.ok ? 'muted small-text' : 'criar-falta'}>{permissao.texto}</p>
+            <p className={permissao.ok ? 'muted small-text' : 'criar-falta'}>
+              {permissao.texto}
+              {permissao.ok === false && (
+                <>
+                  {' '}
+                  Com Devoções Abertas, se a mesa usar, vale qualquer deus. <span className="fonte">Heróis de Arton, p. 281</span>
+                </>
+              )}
+            </p>
             <SobreDevocao d={d} fundamentalista={fundamentalista} />
-            <label className="check">
-              <input type="checkbox" checked={fundamentalista} onChange={(e) => onChange({ divindade: d.id, fundamentalista: e.target.checked, poderes })} />
-              <span>
-                Fundamentalista: segue um dogma mais rígido e recebe um poder a mais <span className="fonte">Deuses de Arton, p. 11</span>
-              </span>
-            </label>
+            {d.dogma && (
+              <label className="check">
+                <input type="checkbox" checked={fundamentalista} onChange={(e) => onChange({ divindade: d.id, fundamentalista: e.target.checked, poderes })} />
+                <span>
+                  Fundamentalista: segue um dogma mais rígido e recebe um poder a mais <span className="fonte">Deuses de Arton, p. 11</span>
+                </span>
+              </label>
+            )}
+            {d.status && (
+              <p>
+                Deus menor, de status divino {d.status}: um só poder concedido, e magias divinas só até o {d.status}º círculo. As classes que teriam dois poderes ganham no lugar {1 + d.status} PM (até o seu nível), já somados.
+              </p>
+            )}
             {d.ampla ? (
               <p>Não recebe poder concedido: ganha 2 PM por patamar, já somados.{fundamentalista && ' O poder a mais do fundamentalista você marca em Poderes.'}</p>
             ) : (
@@ -114,7 +130,7 @@ export function SobreDevocao({ d, fundamentalista }: { d: Devocao; fundamentalis
       <p>
         <strong>Obrigações e restrições.</strong> {d.obrigacoes}
       </p>
-      {fundamentalista && (
+      {fundamentalista && d.dogma && (
         <p>
           <strong>Dogma.</strong> {d.dogma}{!d.ampla && ' Só usa a arma do deus.'} <span className="fonte">Deuses de Arton, p. {d.paginaDogma}</span>
         </p>

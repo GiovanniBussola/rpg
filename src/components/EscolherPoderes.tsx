@@ -1,13 +1,17 @@
 import { useState } from 'react'
-import { CLASSES } from '../lib/classes'
+import { CLASSES, classesDe, nivelDe } from '../lib/classes'
+import { DISTINCOES } from '../lib/distincoes'
 import { LIVROS, idDe, type Livro } from '../lib/livros'
-import { carismaPerdido, classeBasica, habilidadesDaClasse, patamar, poderesDaClasse, poderesGastos, poderesTotais, requisitos, treinadas, type Escolhas as Dados, type Requisito } from '../lib/personagem'
+import { carismaPerdido, classeBasica, habilidadesDe, patamar, poderesDasClasses, poderesDasComplicacoes, poderesGastos, poderesTotais, requisitos, treinadas, type Escolhas as Dados, type Requisito } from '../lib/personagem'
 import { RACAS, racaDe } from '../lib/racas'
 import { PODERES, TIPOS, ehAumento, ehDaRaca, poderDe, type Poder, type PoderEscolhido, type TipoPoder } from '../lib/poderes'
-import { ATRIBUTOS } from '../lib/sheet'
+import { ATRIBUTOS, type AtributoId } from '../lib/sheet'
 import { tipoDe } from '../lib/gastos'
 import { chave } from '../lib/texto'
 import { Busca, Fonte } from './CriarPartes'
+
+/** Velhos e anciões não aumentam os atributos físicos pelo poder (Heróis de Arton, p. 290). */
+const FISICOS: AtributoId[] = ['for', 'des', 'con']
 
 /** Classes com poderes próprios: as variantes usam os da básica. */
 const BASICAS = CLASSES.filter((c) => PODERES.some((p) => p.classe === c.id))
@@ -21,13 +25,14 @@ type Props = {
   subindo?: { antes: PoderEscolhido[]; quantos: number }
 }
 
-/** Poderes de classe e gerais: os escolhidos em cima e, embaixo, a lista por tipo (ou classe), livro e busca. Os que não cumprem requisito vêm no fim, apagados. */
+/** Poderes de classe, gerais e de distinção: os escolhidos em cima e, embaixo, a lista por tipo (ou classe), livro e busca. Os que não cumprem requisito vêm no fim, apagados. */
 export function EscolherPoderes({ dados, onChange, mestre, subindo }: Props) {
   const [busca, setBusca] = useState('')
   const [tipo, setTipo] = useState<TipoPoder | 'todos'>(subindo ? 'todos' : 'classe')
   // Vazio = a do personagem.
   const [outraClasse, setOutraClasse] = useState('')
   const [outraRaca, setOutraRaca] = useState('')
+  const [outraDistincao, setOutraDistincao] = useState('')
   const [livro, setLivro] = useState<Livro | ''>('')
   const [soPossiveis, setSoPossiveis] = useState(false)
   const lista = treinadas(dados)
@@ -38,21 +43,23 @@ export function EscolherPoderes({ dados, onChange, mestre, subindo }: Props) {
   const antigo = (id: string) => subindo?.antes.find((p) => p.id === id)
   const visiveis = escolhidos.filter((p) => !antigo(p.id) || deNovo.includes(p.id))
   const daOrigem = totais.filter((id) => !escolhidos.some((p) => p.id === id))
-  const { classe } = dados
-  const minha = classeBasica(classe?.id)
-  const daClasse = outraClasse || minha
+  const nivel = nivelDe(dados)
+  const minhas = classesDe(dados).map((c) => classeBasica(c.id))
+  const daClasse = outraClasse || minhas[0]
+  const distincoes = dados.distincoes.map((d) => d.id)
+  const daDistincao = outraDistincao || distincoes[0] || DISTINCOES[0].id
   const raca = racaDe(dados.raca?.id)
   // Vazio = a do personagem; "todas" = sem filtro.
   const daRaca = outraRaca || raca?.id || 'todas'
-  const habilidades = habilidadesDaClasse(classe).map(idDe)
+  const habilidades = habilidadesDe(dados).map(idDe)
   /** Já vem como habilidade da classe (ex.: Alquimista Iniciado do alquimista). */
   const vemDaClasse = (p: Poder) => p.tipo === 'classe' && habilidades.includes(idDe(p.nome))
   const mudar = (id: string, m: Partial<PoderEscolhido>) => onChange(escolhidos.map((x) => (x.id === id ? { ...x, ...m } : x)))
   const termo = chave(busca.trim())
   const doTipo = (p: Poder) =>
     tipo === 'todos'
-      ? p.tipo !== 'classe' || p.classe === minha
-      : p.tipo === tipo && (tipo !== 'classe' || p.classe === daClasse) && (tipo !== 'raca' || daRaca === 'todas' || ehDaRaca(p, daRaca))
+      ? p.classe ? minhas.includes(p.classe) : !p.distincao || distincoes.includes(p.distincao)
+      : p.tipo === tipo && (tipo !== 'classe' || p.classe === daClasse) && (tipo !== 'distincao' || p.distincao === daDistincao) && (tipo !== 'raca' || daRaca === 'todas' || ehDaRaca(p, daRaca))
   // A busca olha todos os tipos; sem ela, só o tipo marcado.
   const doFiltro = PODERES.filter(
     (p) =>
@@ -77,6 +84,10 @@ export function EscolherPoderes({ dados, onChange, mestre, subindo }: Props) {
   }
 
   const perda = carismaPerdido(dados)
+  const aMais = poderesDasComplicacoes(dados)
+  const presos = dados.idade === 'velho' || dados.idade === 'anciao' ? FISICOS : []
+  /** O que os Aumentos de outras classes já deram a cada atributo: o limite por patamar é um só. */
+  const jaAumentado = (id: string) => (a: AtributoId) => escolhidos.reduce((s, p) => s + (p.id !== id && ehAumento(p.id) ? (p.atributos?.[a] ?? 0) : 0), 0)
 
   const pre = (reqs: Requisito[]) => {
     if (reqs.length === 0) return null
@@ -102,9 +113,15 @@ export function EscolherPoderes({ dados, onChange, mestre, subindo }: Props) {
           Este nível dá <strong>{subindo.quantos === 0 ? 'nenhum poder' : subindo.quantos === 1 ? 'um poder' : `${subindo.quantos} poderes`}</strong>. Escolhidos agora:{' '}
           <strong>{poderesGastos(dados) - poderesGastos({ ...dados, poderes: subindo.antes })}</strong>.
         </p>
-      ) : classe && (
+      ) : minhas.length > 0 && (
         <p role="status">
-          Pela classe, no {classe.nivel}º nível: <strong>{poderesDaClasse(classe)}</strong>, de classe, de raça ou gerais. Escolhidos aqui: <strong>{poderesGastos(dados)}</strong>, sem contar os da devoção. Raça e outras habilidades podem dar mais.
+          {minhas.length > 1 ? 'Pelas classes' : 'Pela classe'}, no {nivel}º nível: <strong>{poderesDasClasses(dados)}</strong>, de classe, de raça, de distinção ou gerais.{' '}
+          {aMais > 0 && (
+            <>
+              Pelas complicações: <strong>{aMais}</strong>, {aMais === 1 ? 'geral' : 'gerais'}.{' '}
+            </>
+          )}
+          Escolhidos aqui: <strong>{poderesGastos(dados)}</strong>, sem contar os da devoção. Raça e outras habilidades podem dar mais.
         </p>
       )}
       {daOrigem.length > 0 && (
@@ -119,14 +136,14 @@ export function EscolherPoderes({ dados, onChange, mestre, subindo }: Props) {
             return (
               <li key={e.id}>
                 <div className="criar-poder-topo">
-                  <strong>{p.nome}</strong> {p.classe && <span className="muted small-text">{tipoDe(p)}</span>} <Fonte de={p} />
+                  <strong>{p.nome}</strong> {(p.classe || p.distincao) && <span className="muted small-text">{tipoDe(p)}</span>} <Fonte de={p} />
                   <button type="button" className="small" aria-label={`Tirar ${p.nome}`} onClick={() => tirar(e.id)}>
                     Tirar
                   </button>
                 </div>
                 {pre(requisitos(p, dados, lista))}
                 {ehAumento(p.id) ? (
-                  <Aumentos escolhido={e} antes={antigo(e.id)} nivel={classe?.nivel ?? 1} onChange={(atributos) => mudar(e.id, { atributos })} />
+                  <Aumentos escolhido={e} antes={antigo(e.id)} nivel={nivel || 1} presos={presos} ja={jaAumentado(e.id)} onChange={(atributos) => mudar(e.id, { atributos })} />
                 ) : (
                   p.varias && (
                     <label className="field criar-vezes">
@@ -186,11 +203,23 @@ export function EscolherPoderes({ dados, onChange, mestre, subindo }: Props) {
       {!termo && tipo === 'classe' && (
         <label className="field criar-divindade">
           <span>Poderes de</span>
-          <select value={daClasse ?? ''} onChange={(e) => setOutraClasse(e.target.value === minha ? '' : e.target.value)}>
-            {!minha && <option value="">Escolha a classe</option>}
+          <select value={daClasse ?? ''} onChange={(e) => setOutraClasse(e.target.value === minhas[0] ? '' : e.target.value)}>
+            {!minhas[0] && <option value="">Escolha a classe</option>}
             {BASICAS.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!termo && tipo === 'distincao' && (
+        <label className="field criar-divindade">
+          <span>Poderes de</span>
+          <select value={daDistincao} onChange={(e) => setOutraDistincao(e.target.value)}>
+            {DISTINCOES.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.nome}
               </option>
             ))}
           </select>
@@ -210,7 +239,7 @@ export function EscolherPoderes({ dados, onChange, mestre, subindo }: Props) {
         </label>
       )}
       {/* A chave volta a lista ao começo quando o filtro muda. */}
-      <ul key={`${tipo} ${daClasse} ${daRaca} ${termo}`} className="criar-poderes-lista" aria-label="Poderes para escolher">
+      <ul key={`${tipo} ${daClasse} ${daRaca} ${daDistincao} ${termo}`} className="criar-poderes-lista" aria-label="Poderes para escolher">
         {achados.map(({ p, reqs }) => {
           const daHabilidade = vemDaClasse(p)
           const repete = Boolean(antigo(p.id)) && !deNovo.includes(p.id) && (ehAumento(p.id) || p.varias)
@@ -237,7 +266,24 @@ export function EscolherPoderes({ dados, onChange, mestre, subindo }: Props) {
 }
 
 /** Aumento de Atributo: +1 por vez, cada atributo no máximo uma vez por patamar. */
-function Aumentos({ escolhido, antes, nivel, onChange }: { escolhido: PoderEscolhido; /** O que já tinha: não dá para tirar. */ antes?: PoderEscolhido; nivel: number; onChange: (a: PoderEscolhido['atributos']) => void }) {
+function Aumentos({
+  escolhido,
+  antes,
+  nivel,
+  presos,
+  ja,
+  onChange,
+}: {
+  escolhido: PoderEscolhido
+  /** O que já tinha: não dá para tirar. */
+  antes?: PoderEscolhido
+  nivel: number
+  /** Atributos que a idade não deixa aumentar. */
+  presos: AtributoId[]
+  /** Quanto os Aumentos de outra classe já deram ao atributo. */
+  ja: (a: AtributoId) => number
+  onChange: (a: PoderEscolhido['atributos']) => void
+}) {
   const limite = patamar(nivel)
   const marcados = escolhido.atributos ?? {}
   return (
@@ -254,7 +300,7 @@ function Aumentos({ escolhido, antes, nivel, onChange }: { escolhido: PoderEscol
                 −
               </button>
               <strong>{n > 0 ? `+${n}` : 0}</strong>
-              <button type="button" className="small" aria-label={`Aumentar ${a.nome} pelo poder`} disabled={n >= limite} onClick={() => por(n + 1)}>
+              <button type="button" className="small" aria-label={`Aumentar ${a.nome} pelo poder`} disabled={n + ja(a.id) >= limite || presos.includes(a.id)} onClick={() => por(n + 1)}>
                 +
               </button>
             </div>
@@ -262,7 +308,7 @@ function Aumentos({ escolhido, antes, nivel, onChange }: { escolhido: PoderEscol
         })}
       </div>
       <p className={`small-text ${Object.values(marcados).some((n) => n > limite) ? 'criar-falta' : 'muted'}`}>
-        No {nivel}º nível, até {limite} em cada atributo.
+        No {nivel}º nível, até {limite} em cada atributo.{presos.length > 0 && ' Pela idade, nada em Força, Destreza e Constituição.'}
       </p>
     </>
   )

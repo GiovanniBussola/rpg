@@ -1,5 +1,5 @@
 /** Livros de onde vêm os recursos da criação de personagem. "Livro base" é o Tormenta20 Edição Jogo do Ano. */
-export const LIVROS = ['Livro base', 'Ameaças de Arton', 'Heróis de Arton', 'Deuses de Arton', 'Bestiário de Arton'] as const
+export const LIVROS = ['Livro base', 'Ameaças de Arton', 'Heróis de Arton', 'Deuses de Arton', 'Bestiário de Arton', 'Atlas de Arton'] as const
 export type Livro = (typeof LIVROS)[number]
 
 export type Fonte = { livro: Livro; pagina: number }

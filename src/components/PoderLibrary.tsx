@@ -15,9 +15,9 @@ type Props = {
   onClose: () => void
 }
 
-type Filtro = 'meus' | 'raca' | 'origem' | 'geral' | (string & {})
+type Filtro = 'meus' | 'raca' | 'origem' | 'distincao' | 'geral' | (string & {})
 
-/** Janela com tudo que gasta PM nos livros: classe, raça, origem e poderes. Abre no que o personagem tem. */
+/** Janela com tudo que gasta PM nos livros: classe, raça, origem, distinções e poderes. Abre no que o personagem tem. */
 export function PoderLibrary({ personagem, sheet, jaTem, onAdd, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const meus = gastosDaFicha(sheet)
@@ -75,6 +75,7 @@ export function PoderLibrary({ personagem, sheet, jaTem, onAdd, onClose }: Props
           <option value="">Todas</option>
           <option value="raca">Raças</option>
           <option value="origem">Origens</option>
+          <option value="distincao">Distinções</option>
           <option value="geral">Poderes gerais</option>
           <optgroup label="Classes">
             {CLASSES.filter((c) => !c.varianteDe).map((c) => (

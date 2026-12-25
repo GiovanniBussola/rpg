@@ -1,5 +1,7 @@
 import type { Treino } from './classes'
 import { idDe, type Livro } from './livros'
+import type { Mods } from './racas'
+import type { AtributoId } from './sheet'
 
 /**
  * Origens de Tormenta20 para a criação de personagem.
@@ -13,7 +15,9 @@ export type Origem = {
   livro: Livro
   pagina: number
   itens: string
-  /** Livro base: escolhe `quantos` entre perícias e poderes. Heróis de Arton: recebe tudo. */
+  /** Reino ou região de onde é preciso ser ou ter crescido (Atlas de Arton). */
+  regiao?: string
+  /** Livro base: escolhe `quantos` entre perícias e poderes. Heróis e Atlas de Arton: recebe tudo. */
   quantos: number
   pericias: Treino[]
   /** Poderes gerais da lista de benefícios (nomes de `poderes.ts`). */
@@ -24,6 +28,10 @@ export type Origem = {
   unico: { nome: string; texto: string }
   /** O único vem sempre, sem gastar escolha. */
   unicoFixo?: boolean
+  /** Aumento de atributo que ela dá. */
+  atributos?: Mods
+  /** +1 em um atributo à escolha. */
+  atributoLivre?: boolean
 }
 
 type Base = [nome: string, pagina: number, pericias: Treino[], poderes: string[], unico: [string, string], itens: string, aberto?: string]
@@ -103,9 +111,87 @@ const HEROIS: Heroi[] = [
   ['Suporte de Tropas', 53, [], 'As suas ajudas dão +2 a mais, e flanquear com você dá +4 no ataque.', 'Equipamento de viagem, instrumentos de ofício, maleta de medicamentos.'],
 ]
 
+/** Mais do que [nome, região, página, treinos, benefício, itens] em uma origem regional. */
+type Regional = [nome: string, regiao: string, pagina: number, treinos: Treino[], beneficio: string, itens: string, mais?: Partial<Pick<Origem, 'poderes' | 'aberto' | 'atributos' | 'atributoLivre'>>]
+
+const ALIKUNHA = 'Um alikunhá, espírito de um elemento: parceiro iniciante, fora do limite, do tipo que o elemento permite (p. 471).'
+
+/** Origens regionais (Atlas de Arton, p. 470 a 479): para quem nasceu ou cresceu na região. */
+const ATLAS: Regional[] = [
+  ['Agricultor Sambur', 'Sambúrdia', 470, ['adestramento', 'sobrevivencia'], 'Uma vez por cena, 1 PM por +1d6 em um teste de perícia.', 'Ferramenta agrícola (como uma lança), T$ 100.'],
+  ['Amazona de Hippion', 'Deheon e Namalkah', 470, ['cavalgar'], 'Sem armadura pesada, soma o Carisma no PM, até o seu nível e só depois de um dia. Isso o site não soma.', 'Uma arma simples ou marcial, cavalo de guerra.'],
+  ['Amoque Púrpura', 'Ermos Púrpuras', 470, ['intimidacao'], '+2 no dano sob Fúria, Fúria Divina ou Poder Oculto.', 'Uma arma simples, estandarte da tribo.'],
+  ['Anão de Armas', 'Doherimm', 470, ['oficio:armeiro'], '+2 no dano com as armas tradicionais dos anões: machados, martelos, marretas e picaretas.', 'Uma arma marcial tradicional anã, instrumentos de armeiro.'],
+  ['Andarilho Ubaneri', 'Ubani', 470, [], `Proficiente em escudos; se já era, o escudo dá mais 1 de Defesa. ${ALIKUNHA}`, 'Escudo pesado, lança.'],
+  ['Aprendiz de Dragoeiro', 'Sckharshantallas', 470, [], '+2 em Reflexos, e na Defesa contra criaturas maiores que você. Passar em Reflexos dá +1d8 de dano contra quem causou o efeito, até o fim da cena.', 'Uma arma simples ou marcial, troféu de caça, treckod.'],
+  ['Aprendiz de Drogadora', 'Galrasia', 470, ['cura', 'oficio:alquimista'], 'Usa partes do próprio corpo na alquimia: preparados e poções custam só 1/4 do preço em matéria-prima.', 'Dois bálsamos restauradores, duas poções de Curar Ferimentos, maleta de medicamentos.'],
+  ['Aristocrata Dai’zenshi', 'Tamu-ra', 471, ['nobreza'], 'Ao descansar, 1 PM temporário a cada dois níveis, se não testou Enganação, Furtividade nem Ladinagem desde o último descanso.', 'Katana com uma melhoria (menos material especial), traje da corte.'],
+  ['Armeiro Armado', 'Zakharov', 471, ['oficio:armeiro'], 'Fabrica armas com uma melhoria. Se aprender a fazer armas superiores de outro jeito, paga só 1/4 do preço das melhorias.', 'Uma arma marcial, instrumentos de armeiro.'],
+  ['Aspirante a Herói', 'Deheon', 471, [], '+1 em um atributo à escolha, já nas contas.', 'Essência de mana, mochila de aventureiro.', { atributoLivre: true }],
+  ['Assistente Forense', 'Salistick', 471, ['investigacao'], 'Investigação também serve para necropsia, itens alquímicos e rastros. Na cena de um crime, identifica criaturas que já se foram, e a raça delas, com −1 por dia passado.', 'Lupa (+1 em Investigação).'],
+  ['Bandoleiro da Fortaleza', 'Khalifor', 471, ['furtividade', 'intimidacao'], 'Resistência a medo +5.', 'Adaga, gazua, manto camuflado (urbano).'],
+  ['Barão Arruinado', 'Trebuck', 471, ['nobreza'], 'Falhar em uma perícia e se dar mal por isso dá +2 nela até o fim da cena.', 'Anel da família (T$ 200), títulos vencidos (+2 em Diplomacia com nobres e burocratas), traje da corte.'],
+  ['Catador da Cidade Velha', 'Nova Malpetrim', 471, ['fortitude', 'percepcao'], '1 PM: até o fim da cena, nada com o seu deslocamento (ou +3 m, se já nadava) e prende a respiração pelo dobro do tempo.', 'Luneta, luvas de pelica, tranqueiras do mar (2 espaços, T$ 100).'],
+  ['Cativo das Fadas', 'Pondsmânia', 472, [], '+1 PV por nível, e resistência a espíritos e a magia +2.', 'Corda, essência de mana, 10 rações de viagem.'],
+  ['Competidor do Circuito', 'Trebuck', 472, [], 'Recebe o poder Torcida. Com a torcida a favor, derrubar um inimigo no corpo a corpo recupera 1 PM.', 'Uma arma marcial, T$ 100.', { poderes: ['Torcida'] }],
+  ['Cosmopolita', 'Valkaria', 472, [], 'Um poder a mais, que pode ser trocado por outro uma vez por aventura, depois de dormir.', 'Equipamento de viagem, traje de viajante, uma peça de arte de origem incerta (T$ 100).', { aberto: 'Um poder geral, ou de uma classe em que tenha dois níveis, menos concedido ou da Tormenta' }],
+  ['Cria da Favela', 'Valkaria', 472, [], '+1 em Constituição, já nas contas. O descanso nunca é pior que o normal.', 'Andrajos, corda, vara de madeira.', { atributos: { con: 1 } }],
+  ['Criado pelas Voracis', 'Galrasia', 472, [], '+2 na Defesa e em Sobrevivência, e +3 m de deslocamento.', 'Uma arma simples, uma armadura leve, lança.'],
+  ['De Outro Mundo', 'Éter Divino', 472, [], 'Um dom ou aparelho do seu mundo com o efeito de uma magia de 1º círculo, e o atributo-chave que quiser. O aparelho ocupa 1 espaço, vai na mão e tem +2 no limite de PM. Decida com o mestre se o efeito é mágico.', 'Trajes exóticos, um item de até T$ 100 do seu mundo.'],
+  ['Descendente Colleniano', 'Ahlen', 473, [], '+2 em Percepção. Lança Visão Mística; se aprender de novo, ela custa −1 PM.', 'Uma arma simples, estojo de disfarces, 5 rações de viagem.'],
+  ['Desertor da Supremacia', 'Supremacia Purista', 473, ['guerra'], 'Proficiente em espada bastarda e escudos. Com ela e um escudo pesado nas mãos, +2 no ataque.', 'Brunea de símbolo raspado, escudo pesado, espada bastarda, 10 rações de viagem.'],
+  ['Duplo Feérico', 'Pondsmânia', 474, [], 'É a cópia de alguém. Recebe uma habilidade de 1º nível de outra classe, como se tivesse um nível nela. Se for Magias, só uma magia e +1 PM, que o site não soma.', 'Essência de mana, uma marca que o original não tem.'],
+  ['Duyshidakk Infiltrado', 'Tyrondir', 474, [], '+2 em Furtividade e Vontade, e pode usar Sabedoria em Enganação.', 'Uma arma marcial, T$ 100 em peças sobressalentes.'],
+  ['Emissário Ubaneri', 'Ubani', 474, [], `Pode usar Sabedoria em Misticismo. ${ALIKUNHA}`, 'Essência de mana, mochila de aventureiro.'],
+  ['Escudeiro da Luz', 'Bielefeld', 474, ['nobreza'], '+2 na Defesa e +3 PM.', 'Cota de malha ou escudo pesado, enfeite de elmo da Ordem da Luz.'],
+  ['Escudeiro Solitário', 'Bielefeld', 474, ['enganacao', 'ladinagem'], '+10 em Enganação para se passar por cavaleiro da Luz. Atacar pelas costas não quebra o seu código de honra.', 'Cota de malha, enfeite de elmo, escudo pesado.'],
+  ['Estandarte Vivo', 'Ermos Púrpuras', 474, [], '+2 em Sobrevivência e mais um poder.', 'Uma arma simples ou marcial, gibão de peles, pedaço do estandarte do seu povo (vestido, +1 em Vontade).', { aberto: 'Um poder de combate ou da Tormenta à escolha' }],
+  ['Estudante da Academia', 'Academia Arcana', 474, [], 'Lança uma magia arcana de 1º círculo (Inteligência). Testa Misticismo sem treino ou, se treinado, com +2.', 'Uma coleção de livros, duas essências de mana.'],
+  ['Estudante do Colégio Real', 'Salistick', 475, ['cura'], 'Os seus efeitos de cura recuperam +2 PV por dado. Virar devoto acaba com isso.', 'Três bálsamos restauradores, maleta de medicamentos.'],
+  ['Explorador de Ruínas', 'Tyrondir', 475, [], '+2 em Ladinagem, Percepção e Reflexos, e +3 m de deslocamento.', 'Mochila de aventureiro, tocha, vara de madeira.'],
+  ['Filhote da Revoada', 'Lamnor', 475, ['acrobacia', 'pilotagem'], '1 PM para rolar um dado a mais nessas perícias e ficar com o melhor.', 'Instrumentos de artesão, T$ 100.'],
+  ['Futura Lenda', 'Nova Malpetrim', 475, [], 'Já começa com um poder da sua classe.', 'Uma arma simples ou marcial de nome pomposo, duas essências de mana.', { aberto: 'Um poder da sua classe à escolha' }],
+  ['Ginete de Tumarkhân', 'Khubar', 475, ['cavalgar'], 'Um tumarkhân como parceiro iniciante, que dá +2 em Adestramento e Cavalgar com ele. Pode ser também a montaria de outra habilidade, e o bônus soma.', 'Bálsamo restaurador, sela.'],
+  ['Grumete Pirata', 'Três Mares', 475, ['acrobacia', 'atletismo', 'reflexos'], 'Só uma falha por 10 ou mais derruba ou afunda você ao se equilibrar, escalar ou nadar.', 'Adaga, corda, tatuagem da antiga tripulação (+1 em Intimidação).'],
+  ['Guardião Glacial', 'Montanhas Uivantes', 475, [], 'Redução de frio 5. Proficiente em arco longo e machado de batalha; se já era, +2 no dano com eles.', 'Casaco longo, cavalo glacial.'],
+  ['Iniciado dos Caça-Monstros', 'Montanhas Sanguinárias', 475, [], 'Identifica criaturas com uma ação de movimento. Ao acertar uma que não seja humanoide, 1 PM por +1d8 de dano.', 'Uma arma simples ou marcial, gibão de peles.'],
+  ['Insurgente Tapistano', 'Império de Tauron', 475, [], '+1 em Fortitude, Reflexos e Vontade. +3 PV, e mais 1 por nível depois do 1º.', 'Amuleto dos rebeldes, uma arma simples.'],
+  ['Irmão sem Esporas', 'Namalkah', 476, [], 'Um cavalo de guerra iniciante que cresceu com você e dá +1 no ataque e em Reflexos. Pode ser também a montaria de outra habilidade, e o bônus soma.', 'Bálsamo restaurador, sela.'],
+  ['Legionário', 'Império de Tauron', 476, ['guerra'], 'Proficiente em gládio e escudos. Com ele e um escudo pesado nas mãos, +1 na Defesa e na margem de ameaça.', 'Brunea da sua legião, escudo pesado, gládio, 10 rações de viagem.'],
+  ['Lenhador de Tollon', 'Floresta de Tollon', 476, ['oficio:artesão'], '+5 em perícias ligadas a madeira, menos para atacar. Proficiente em machadinha e machado de batalha; se já era, +2 no dano com eles.', 'Um item superior de madeira Tollon.'],
+  ['Liricista de Lenórienn', 'Lamnor', 476, ['atuacao'], '+2 em Atuação, e pode usar Carisma em Misticismo.', 'Alaúde élfico, cópia de uma peça de arte élfica (T$ 50).'],
+  ['Membro do Principado', 'Sambúrdia', 476, ['diplomacia', 'intuicao'], 'Na primeira visita da aventura a uma cidade, Diplomacia (CD 20) dá 10% de desconto em tudo ali, que soma com a barganha.', 'Carroça, mercadorias (8 espaços, T$ 400).'],
+  ['Nitamuraniano', 'Valkaria', 476, [], 'Proficiente em katana e arco longo; se receber de novo, +2 no dano com eles. Falhou em uma perícia de Sabedoria: 2 PM para repetir, uma vez.', 'Arco longo ou katana, camisa bufante ou traje de seda.'],
+  ['Nobre Zakharoviano', 'Zakharov', 476, ['oficio:armeiro'], 'Uma arma da família, com uma melhoria (menos material especial). Com ela há um dia, +2 PM por patamar, que o site não soma.', 'A arma da família, traje da corte.'],
+  ['Nômade Sar-Allan', 'Halak-Tûr', 476, [], '+2 em Fortitude e Sobrevivência, e no dano com alfange, arco curto e cimitarra.', 'Uma arma simples ou marcial, corcel do deserto ou dromedário, manto camuflado (deserto).'],
+  ['Pescador Parrudo', 'Khubar', 477, [], '+3 PV e +2 em Atletismo, Fortitude e Sobrevivência. Nada com o deslocamento inteiro.', 'Peixes raros salgados (T$ 50), vara de pesca (sustento com Sobrevivência).'],
+  ['Plebeu Arcano', 'Wynlla', 477, [], '+2 PM. Uma vez por rodada, ao falhar numa resistência contra magia, 1 PM para repetir.', 'Bandoleira de poções, gorro de ervas, uma poção arcana de 1º círculo.'],
+  ['Prisioneiro das Catacumbas', 'Catacumbas de Leverick', 477, ['percepcao', 'reflexos'], '+5 contra armadilhas e efeitos de movimento.', 'Uma arma marcial achada nas Catacumbas.'],
+  ['Procurado: Vivo ou Morto', 'Smokestone', 477, [], 'Proficiente em armas de fogo. Com quem conhece a sua fama, +5 em Intimidação e −5 em Diplomacia. Caçadores de recompensa podem aparecer uma vez por aventura.', 'Pistola, 20 balas cruéis.'],
+  ['Profeta do Akzath', 'Lamnor', 477, ['religiao'], 'Lança magias mesmo em Fúria Divina.', 'Uma arma simples ou marcial, bordão, pergaminho do Akzath.'],
+  ['Querido Filho', 'Aslothia', 477, [], 'Redução de frio e trevas 5, e visão no escuro. Quem já a tinha recebe +2 em Percepção, que o site não soma.', 'Essência de sombra, manto camuflado (urbano).'],
+  ['Rebelde Agitador', 'Sckharshantallas', 477, ['iniciativa'], 'Uma vez por aventura, um dia e Diplomacia (CD 10) para juntar uma pessoa, mais uma a cada 10 pontos acima. Cada uma serve de parceiro iniciante por uma cena, fora do limite.', 'Uma arma simples ou marcial, panfleto revolucionário, T$ 6d12.'],
+  ['Receptador das Nuvens', 'Vectora', 478, [], 'Onde tiver contatos, um dia rende um aparato que só você usa: na mão, lança uma magia de 1º círculo (Inteligência). No máximo dois, sem valor de venda.', 'Mercadorias raras (2 espaços, T$ 300).'],
+  ['Recruta Arcano', 'Wynlla', 478, [], 'As suas magias arcanas têm +1 na CD e no dano.', 'Duas essências de mana, varinha arcana.'],
+  ['Recruta da Fênix', 'Triunphus', 478, ['cavalgar'], '+1 PV por nível e redução de fogo 5.', 'Uma arma marcial, brunea, grifo iniciante.'],
+  ['Sábio Matemático', 'Halak-Tûr', 478, ['conhecimento'], 'Faz Concentração de Combate e Orientação por cálculo, sem ser magia.', 'Uma coleção de livros, luneta.'],
+  ['Selvagem Sanguinário', 'Montanhas Sanguinárias', 478, ['sobrevivencia'], 'Sem armadura pesada, +1 no dano com armas e redução de dano 1.', 'Uma arma marcial, gibão de peles.'],
+  ['Sucateiro de Batalhas', 'Conflagração do Aço', 478, ['guerra', 'investigacao'], 'Ao rolar tesouro, pode repetir uma vez o dado de dinheiro e o de item.', 'Uma arma simples ou marcial, escudo, bálsamo restaurador, essência de mana, 5 rações de viagem, T$ 4d6.'],
+  ['Tamalu', 'Khubar', 478, ['diplomacia', 'nobreza'], 'Uma tatuagem mística, que só funciona à mostra (p. 479): +1 na Defesa, resistência a magia +2 ou uma magia de 1º círculo (Sabedoria).', 'Traje da corte.'],
+  ['Tocado pela Dama Altiva', 'Moreania', 478, ['adestramento'], 'Um minuto e 1 PM chamam um animal Minúsculo, que dá +2 em uma perícia até o fim da cena. Ao mesmo tempo, até a sua Sabedoria (no mínimo um).', 'Bordão, 5 rações de viagem.'],
+  ['Tocado pelo Indomável', 'Moreania', 479, ['atletismo'], '+2 no dano desarmado e com armas naturais.', 'Couro de um animal que caçou (como um gibão de peles), trapos.'],
+  ['Tradicionalista Svalano', 'Svalas', 479, [], '+1 em Fortitude e Vontade. Testa Conhecimento e Nobreza sem treino, e pode usar Sabedoria neles.', 'Uma arma simples ou marcial, corda, mochila de aventureiro, vara de madeira.'],
+  ['Trapaceiro Ahleniense', 'Ahlen', 479, [], '+2 em Enganação e Furtividade, e pode usar Carisma em Ladinagem.', 'Essência de sombra, estojo de disfarces, gazua.'],
+  ['Turista da Academia', 'Academia Arcana', 479, [], 'Resistência a magia +2. Usa qualquer pergaminho arcano de 1º círculo, mesmo sem conhecer a magia.', 'Três pergaminhos de magias arcanas de 1º círculo.'],
+  ['Um com os Kami', 'Tamu-ra', 479, [], 'Pode usar Sabedoria em Misticismo. Um kami invisível, fora do limite de parceiros, faz você ver o que é incorpóreo e invisível e torna mágicos os seus ataques. Uma vez por rodada, 1 PM para ele mexer em um objeto solto em alcance curto.', 'Bálsamo restaurador, essência de mana.'],
+]
+
+/** Origens em que o nativo de Wynlla pode pegar Presente de Wynlla (Atlas de Arton, p. 111). */
+const DE_WYNLLA = ['Acólito', 'Aristocrata', 'Artesão', 'Artista', 'Assistente de Laboratório', 'Curandeiro', 'Estudioso', 'Guarda', 'Marujo', 'Membro de Guilda', 'Mercador', 'Minerador', 'Soldado', 'Trabalhador']
+
 const TODAS: Origem[] = [
   ...BASE.map(([nome, pagina, pericias, poderes, unico, itens, aberto]): Origem => ({
-    id: idDe(nome), nome, livro: 'Livro base', pagina, itens, quantos: 2, pericias, poderes, unico: { nome: unico[0], texto: unico[1] }, ...(aberto ? { aberto } : {}),
+    id: idDe(nome), nome, livro: 'Livro base', pagina, itens, quantos: 2, pericias, poderes: DE_WYNLLA.includes(nome) ? [...poderes, 'Presente de Wynlla'] : poderes, unico: { nome: unico[0], texto: unico[1] }, ...(aberto ? { aberto } : {}),
   })),
   {
     id: 'amnesico', nome: 'Amnésico', livro: 'Livro base', pagina: 86, quantos: 0, pericias: [], poderes: [], unicoFixo: true,
@@ -120,6 +206,9 @@ const TODAS: Origem[] = [
   ...HEROIS.map(([nome, pagina, pericias, texto, itens]): Origem => ({
     id: idDe(nome), nome, livro: 'Heróis de Arton', pagina, itens, quantos: 0, pericias, poderes: [], unicoFixo: true, unico: { nome: 'Benefício', texto },
   })),
+  ...ATLAS.map(([nome, regiao, pagina, pericias, texto, itens, mais]): Origem => ({
+    id: idDe(nome), nome, livro: 'Atlas de Arton', pagina, regiao, itens, quantos: 0, pericias, poderes: [], unicoFixo: true, unico: { nome: 'Benefício', texto }, ...mais,
+  })),
 ]
 
 export const ORIGENS = TODAS.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
@@ -131,6 +220,8 @@ export type OrigemEscolhida = {
   id: string
   /** Livro base: o que foi escolhido, como "p:cura" (perícia), "g:medicina" (poder geral), "unico" ou "aberto". */
   beneficios?: string[]
+  /** Onde vai o +1 de `atributoLivre`. */
+  atributo?: AtributoId
   notas?: string
 }
 
@@ -154,5 +245,8 @@ export function treinosDaOrigem(o: Origem, e: OrigemEscolhida): Treino[] {
 /** O poder único está valendo (é fixo ou foi escolhido). */
 export const temUnico = (o: Origem, e: OrigemEscolhida) => Boolean(o.unicoFixo || e.beneficios?.includes('unico'))
 
-/** Ids dos poderes gerais escolhidos na origem. */
-export const poderesDaOrigem = (o: Origem, e: OrigemEscolhida) => o.poderes.map(idDe).filter((id) => e.beneficios?.includes(`g:${id}`))
+/** Ids dos poderes gerais que vieram da origem: os escolhidos ou, sem escolha, todos. */
+export const poderesDaOrigem = (o: Origem, e: OrigemEscolhida) => o.poderes.map(idDe).filter((id) => o.quantos === 0 || e.beneficios?.includes(`g:${id}`))
+
+/** O que a origem soma nos atributos. */
+export const atributosDaOrigem = (o: Origem, e: OrigemEscolhida): Mods => (o.atributoLivre ? (e.atributo ? { [e.atributo]: 1 } : {}) : (o.atributos ?? {}))

@@ -11,6 +11,7 @@ export type Mods = Partial<Record<AtributoId, number>>
 /** Bônus que o jogador distribui: `valor` em `quantos` atributos diferentes, fora os de `exceto`. */
 type Livres = { quantos: number; valor: number; exceto?: AtributoId[] }
 type Beneficio = [nome: string, texto: string]
+export type Mudancas = Partial<Record<AtributoId, AtributoId>>
 
 export type Opcao = {
   id: string
@@ -20,10 +21,21 @@ export type Opcao = {
   beneficios?: Beneficio[]
   /** Opções (de outros grupos) que não combinam com esta. */
   exclui?: string[]
+  /** Nomes dos benefícios que esta opção substitui. */
+  troca?: string[]
 }
 
 /** Uma escolha que a raça pede, entre opções fechadas. */
-export type Grupo = { id: string; nome: string; quantos: number; opcoes: Opcao[] }
+export type Grupo = {
+  id: string
+  nome: string
+  quantos: number
+  /** Dá para marcar mais que `quantos`, até este limite; as de fora da conta gastam poderes. */
+  ate?: number
+  /** Pode ficar sem escolha. */
+  opcional?: true
+  opcoes: Opcao[]
+}
 
 export type Raca = {
   id: string
@@ -41,6 +53,8 @@ export type RacaEscolhida = {
   id: string
   livres?: AtributoId[]
   opcoes?: Record<string, string[]>
+  /** Raças Abertas (Heróis de Arton, p. 281): para onde vai cada modificador fixo que mudou de atributo. */
+  abertos?: Mudancas
   /** Escolhas abertas: perícias, poder, magia… */
   notas?: string
 }
@@ -82,6 +96,34 @@ const TROG_COMUM: Beneficio[] = [
   ['Sangue Frio', 'Sofre 1 ponto de dano a mais por dado de dano de frio.'],
 ]
 const CRIA_TORMENTA = 'Monstro, com +5 em testes de resistência contra efeitos de lefeu e da Tormenta.'
+
+/** Suraggel variantes (Deuses de Arton, p. 36 e 37): cada uma troca a habilidade da herança comum. */
+const PLANARES: Opcao[] = (
+  [
+    ['Al-Gazara', 'Sorteie um atributo: ele recebe +1. O site não soma: ajuste na ficha.'],
+    ['Arbória', 'Recebe Forma Selvagem, do druida, só para a forma ágil, a sorrateira ou a veloz. Se receber de novo, essa forma custa −1 PM.'],
+    ['Chacina', 'Recebe Forma Selvagem, do druida, só para a forma feroz ou a resistente. Se receber de novo, essa forma custa −1 PM.'],
+    ['Deathok', '+2 em duas perícias, que você troca toda manhã. O site não soma.'],
+    ['Drashantyr', '+1 PM e redução 5 contra ácido, eletricidade, fogo, frio, luz e trevas.'],
+    ['Kundali', '+2 na Defesa e em manobras de combate.'],
+    ['Magika', `Lança uma magia arcana de 1º círculo (Inteligência ou Carisma). ${REPETIDA}`],
+    ['Nivenciuén', '+2 em Misticismo, e Graça de Glórienn ou Sangue Mágico, dos elfos. O PM de Sangue Mágico o site não soma.'],
+    ['Odisseia', '+2 em Iniciativa e Percepção, e carrega 2 espaços a mais.'],
+    ['Ordine', '+2 em Intuição, Investigação e testes em que escolhe 0, 10 ou 20.'],
+    ['Pelágia', 'Três perícias à escolha: com 1 PM, escolhe 10 nelas mesmo sob pressão, menos para atacar.'],
+    ['Pyra', '2 PM para refazer uma resistência, ou o teste de atributo que livra de uma condição.'],
+    ['Ramknal', 'Duas entre Acrobacia, Enganação, Furtividade, Jogatina e Ladinagem: 2 PM dão +5 em um teste delas.'],
+    ['Serena', '+2 na Defesa e nas resistências contra quem você ainda não feriu nem prejudicou na cena.'],
+    ['Skerry', '1 PM em um teste de Ofício: conta como treinado ou rola dois dados e fica com o melhor.'],
+    ['Solaris', 'De dia, +1 em todas as perícias, ou +2 direto sob o sol.'],
+    ['Sombria', 'À noite, +1 em todas as perícias, ou +2 onde não houver luz artificial.'],
+    ['Sora', '+2 em Nobreza, Vontade e testes estendidos.'],
+    ['Terápolis', '+2 em Intuição e Vontade. Testa contra ilusões só de vê-las, sem interagir.'],
+    ['Venomia', '+2 em Enganação e para escapar de manobras e de efeitos de movimento.'],
+    ['Vitalia', '+5 PV por patamar, e o descanso cura como se fosse uma categoria melhor.'],
+    ['Werra', '+1 no ataque com armas, e proficiência com armas marciais ou com duas exóticas.'],
+  ] as Beneficio[]
+).map(([plano, texto]) => ({ id: idDe(plano), nome: plano, beneficios: [[`Herança de ${plano}`, texto]], troca: ['Luz Sagrada', 'Sombras Profanas'] }))
 
 const BASE: Omit<Raca, 'livro'>[] = [
   {
@@ -221,6 +263,7 @@ const BASE: Omit<Raca, 'livro'>[] = [
           { id: 'sulfure', nome: 'Sulfure', mods: { des: 2, int: 1 }, beneficios: [['Sombras Profanas', `+2 em Enganação e Furtividade. Lança Escuridão, como divina (Inteligência). ${REPETIDA}`]] },
         ],
       },
+      { id: 'planar', nome: 'Herança de um plano, no lugar de Luz Sagrada ou Sombras Profanas (Deuses de Arton, p. 36)', quantos: 1, opcional: true, opcoes: PLANARES },
     ],
   },
   {
@@ -703,9 +746,111 @@ const BESTIARIO: Omit<Raca, 'livro'>[] = [
   },
 ]
 
+// Heróis de Arton, capítulo 1 -------------------------------------------------------------------------------
+
+const LANCA_COMO_ARCANISTA = (nome: string) => `Lança ${nome} (Carisma), com os aprimoramentos que um arcanista do seu nível teria.`
+const afinidade = (id: string, nome: string, texto: string): Opcao => ({
+  id: `afinidade-${id}`, nome: `Afinidade Elemental (${nome})`, beneficios: [[`Afinidade Elemental (${nome})`, `${texto} Usa Carisma. Se aprender uma delas de novo, ela custa −1 PM.`]],
+})
+const presente = (nome: string, texto: string): Opcao => ({ id: idDe(nome), nome, beneficios: [[nome, texto]] })
+
+const HEROIS: Omit<Raca, 'livro'>[] = [
+  {
+    id: 'duende', nome: 'Duende', pagina: 8, livres: { quantos: 2, valor: 1 },
+    beneficios: [
+      ['Espírito', 'Criatura do tipo espírito. Nenhum duende é igual a outro: natureza, tamanho, dons e presentes são à sua escolha.'],
+      ['Presentes de Magia e de Caos', 'Três presentes, com CD de Carisma. Uma vez por patamar, pode pegar outro no lugar de um poder de classe: marque aqui mesmo.'],
+      ['Aversão a Ferro', '1 ponto de dano a mais por dado contra armas de ferro ou aço, e 1d6 de dano por rodada empunhando ou vestindo esses metais.'],
+      ['Aversão a Sinos', 'Ouvir um sino deixa você alquebrado e esmorecido pela cena. Em lugar com templos, um 1 em 1d6 no começo da cena faz um tocar.'],
+      ['Tabu', 'Uma proibição criada com o mestre, que dá −5 em uma perícia. Quebrá-la deixa você fatigado por um dia, exausto no segundo e morto no terceiro.'],
+    ],
+    grupos: [
+      {
+        id: 'natureza', nome: 'Natureza', quantos: 1,
+        opcoes: [
+          ...ATRIBUTOS.map((a): Opcao => ({ id: `animal-${a.id}`, nome: `Animal (+1 em ${a.nome})`, mods: { [a.id]: 1 } })),
+          {
+            id: 'vegetal', nome: 'Vegetal',
+            beneficios: [
+              ['Natureza Vegetal', 'Imune a atordoamento e metamorfose, mas sofre o que afeta plantas monstruosas (sempre com direito a Fortitude).'],
+              ['Florescer Feérico', 'Uma vez por rodada, gasta PM até a Constituição: cada PM cura 2d8 em você no começo do próximo turno.'],
+            ],
+          },
+          { id: 'mineral', nome: 'Mineral', beneficios: [['Natureza Mineral', 'Imune a efeitos metabólicos e redução 5 contra corte, fogo e perfuração. Itens de alimentação não fazem efeito.']] },
+        ],
+      },
+      {
+        id: 'tamanho', nome: 'Tamanho', quantos: 1,
+        opcoes: [
+          { id: 'minusculo', nome: 'Minúsculo (For −1)', mods: { for: -1 }, beneficios: [['Tamanho Minúsculo', '+5 em Furtividade, −5 em manobras, deslocamento de 6 m e armas reduzidas.']] },
+          { id: 'pequeno', nome: 'Pequeno', beneficios: [['Tamanho Pequeno', '+2 em Furtividade, −2 em manobras e deslocamento de 6 m.']] },
+          { id: 'medio', nome: 'Médio', beneficios: [['Tamanho Médio', 'Deslocamento de 9 m.']] },
+          { id: 'grande', nome: 'Grande (Des −1)', mods: { des: -1 }, beneficios: [['Tamanho Grande', '−2 em Furtividade, +2 em manobras, deslocamento de 9 m e armas aumentadas.']] },
+        ],
+      },
+      {
+        id: 'presentes', nome: 'Presentes', quantos: 3, ate: 7,
+        opcoes: [
+          afinidade('agua', 'água', 'Nada com o seu deslocamento e lança Criar Elementos (só água) e Névoa.'),
+          afinidade('fogo', 'fogo', 'Redução de fogo 5 e lança Criar Elementos (só fogo) e Explosão de Chamas.'),
+          afinidade('vegetacao', 'vegetação', 'Terreno difícil natural não atrapalha, e lança Armamento da Natureza e Controlar Plantas.'),
+          presente('Encantar Objetos', 'Ação de movimento e 3 PM: um item tocado ganha um encanto sem pré-requisitos até o fim da cena, um item por vez.'),
+          presente('Enfeitiçar', LANCA_COMO_ARCANISTA('Enfeitiçar')),
+          presente('Invisibilidade', LANCA_COMO_ARCANISTA('Invisibilidade')),
+          presente('Língua da Natureza', '+2 em Adestramento e Sobrevivência, e conversa com animais e plantas.'),
+          presente('Maldição', 'Ação padrão e 3 PM: quem falhar na resistência, em alcance curto, fica amaldiçoado até você cancelar. Uma maldição por vez; o efeito (lista na p. 10) e a resistência se escolhem agora.'),
+          presente('Mais Lá do que Aqui', 'Ação padrão e 2 PM: some quase inteiro pela cena, com camuflagem leve e +5 em Furtividade.'),
+          presente('Metamorfose Animal', 'Ação completa e 3 PM: assume uma das formas selvagens do druida, sempre a mesma e na versão básica. Ainda fala e lança magias.'),
+          presente('Sonhos Proféticos', 'Uma vez por cena, 3 PM: role 1d20 e use esse resultado no lugar do dado de alguém em alcance curto até o fim da cena.'),
+          presente('Velocidade do Pensamento', 'No primeiro turno da cena, 2 PM por uma ação padrão a mais, mas perde o turno da segunda rodada.'),
+          presente('Visão Feérica', 'Visão na penumbra, e sempre sob Visão Mística que enxerga o invisível.'),
+          presente('Voo', 'Flutua a 1,5 m do chão com +3 m de deslocamento. 1 PM por rodada para voar, com +6 m.'),
+        ],
+      },
+      { id: 'tabu', nome: 'O tabu dá −5 em', quantos: 1, opcoes: (['Diplomacia', 'Iniciativa', 'Luta', 'Percepção'] as const).map((nome) => ({ id: `tabu-${idDe(nome)}`, nome })) },
+      { id: 'sonhos', nome: 'Regra opcional (p. 9)', quantos: 1, opcional: true, opcoes: [{ id: 'sonhos-malucos', nome: 'Sorteei tudo nos dados: +2 PM' }] },
+    ],
+  },
+  {
+    id: 'eiradaan', nome: 'Eiradaan', pagina: 12, mods: { sab: 2, car: 1, for: -1 },
+    beneficios: [
+      ['Essência Feérica', 'Espírito com visão na penumbra, que conversa com animais à vontade.'],
+      ['Magia Instintiva', 'Pode usar Sabedoria nas magias arcanas e em Misticismo. Cada magia tem 1 PM a mais só para aprimoramentos.'],
+      ['Sentidos Místicos', 'Sempre sob o efeito básico de Visão Mística.'],
+      ['Canção da Melancolia', 'Em Vontade contra efeitos mentais, rola dois dados e fica com o pior.'],
+    ],
+  },
+  {
+    id: 'galokk', nome: 'Galokk', pagina: 13, mods: { for: 1, con: 1, car: -1 }, livres: { quantos: 1, valor: 1 },
+    beneficios: [
+      ['Força dos Titãs', '1 PM ao acertar corpo a corpo ou com arremesso: cada dado de dano da arma no valor máximo rende outro dado, até a sua Força.'],
+      ['Meio-Gigante', 'Humanoide (gigante) de tamanho Grande. Pode usar Força em Intimidação.'],
+      ['Infância entre os Pequenos', 'Treinado em uma perícia à escolha: marque em Outras perícias.'],
+    ],
+  },
+  {
+    id: 'meio-elfo', nome: 'Meio-elfo', pagina: 14, mods: { int: 1 }, livres: { quantos: 2, valor: 1, exceto: ['con'] },
+    beneficios: [
+      ['Ambição Herdada', 'Um poder geral ou o poder único de uma origem, à escolha.'],
+      ['Entre Dois Mundos', '+1 nas perícias de Carisma.'],
+      ['Sangue Élfico', 'Visão na penumbra e +1 PM a cada nível ímpar. Conta como elfo para o que depende de raça.'],
+    ],
+  },
+  {
+    id: 'satiro', nome: 'Sátiro', pagina: 15, mods: { car: 2, des: 1, sab: -1 },
+    beneficios: [
+      ['Festeiro Feérico', 'Espírito com visão na penumbra e +2 em Atuação e Fortitude.'],
+      ['Instrumentista Mágico', 'Com um instrumento musical nas mãos, lança Amedrontar, Enfeitiçar, Hipnotismo e Sono (Carisma). Se aprender uma delas de novo, ela custa −1 PM.'],
+      arma('marrada', '1d6, impacto', 'Marrada'),
+      ['Pernas Caprinas', 'Deslocamento de 12 m, e pode usar Destreza em Atletismo.'],
+    ],
+  },
+]
+
 export const RACAS: Raca[] = [
   ...BASE.map((r): Raca => ({ ...r, livro: 'Livro base' })),
   ...AMEACAS.map((r): Raca => ({ ...r, livro: 'Ameaças de Arton' })),
+  ...HEROIS.map((r): Raca => ({ ...r, livro: 'Heróis de Arton' })),
   ...BESTIARIO.map((r): Raca => ({ ...r, livro: 'Bestiário de Arton' })),
 ]
 
@@ -723,26 +868,35 @@ export function livresDe(raca: Raca, e: RacaEscolhida): Livres | undefined {
   return raca.livres ?? opcoesMarcadas(raca, e).find((o) => o.livres)?.livres
 }
 
+/** Modificadores que não se escolhem: os da raça e os das opções marcadas, antes de Raças Abertas. */
+export function modsFixos(raca: Raca, e: RacaEscolhida): Mods {
+  const total: Mods = {}
+  for (const m of [raca.mods, ...opcoesMarcadas(raca, e).map((o) => o.mods)])
+    for (const a of ATRIBUTOS) if (m?.[a.id]) total[a.id] = (total[a.id] ?? 0) + m[a.id]!
+  return total
+}
+
 /** Soma dos modificadores da raça, das opções marcadas e dos bônus distribuídos. */
 export function modificadores(raca: Raca, e: RacaEscolhida): Mods {
   const total: Mods = {}
   const somar = (id: AtributoId, n: number) => (total[id] = (total[id] ?? 0) + n)
-  for (const m of [raca.mods, ...opcoesMarcadas(raca, e).map((o) => o.mods)])
-    for (const a of ATRIBUTOS) if (m?.[a.id]) somar(a.id, m[a.id]!)
+  for (const [a, n] of Object.entries(modsFixos(raca, e))) somar(e.abertos?.[a as AtributoId] ?? (a as AtributoId), n)
   const livres = livresDe(raca, e)
   if (livres) for (const id of e.livres ?? []) somar(id, livres.valor)
   return total
 }
 
 export function beneficiosDe(raca: Raca, e: RacaEscolhida): Beneficio[] {
-  return [...raca.beneficios, ...opcoesMarcadas(raca, e).flatMap((o) => o.beneficios ?? [])]
+  const opcoes = opcoesMarcadas(raca, e)
+  const trocados = opcoes.flatMap((o) => o.troca ?? [])
+  return [...raca.beneficios, ...opcoes.flatMap((o) => o.beneficios ?? [])].filter(([nome]) => !trocados.includes(nome))
 }
 
 /** O que ainda falta escolher, em português; nulo = está completo. */
 export function faltaNaRaca(raca: Raca, e: RacaEscolhida): string | null {
   for (const g of raca.grupos ?? []) {
     const n = e.opcoes?.[g.id]?.length ?? 0
-    if (n < g.quantos) return `${raca.nome}: escolha ${g.quantos === 1 ? 'uma opção' : `${g.quantos} opções`} em ${g.nome}.`
+    if (n < g.quantos && !g.opcional) return `${raca.nome}: escolha ${g.quantos === 1 ? 'uma opção' : `${g.quantos} opções`} em ${g.nome}.`
   }
   const livres = livresDe(raca, e)
   if (livres && (e.livres?.length ?? 0) < livres.quantos) return `${raca.nome}: escolha onde colocar +${livres.valor} (${e.livres?.length ?? 0} de ${livres.quantos}).`
@@ -772,8 +926,18 @@ export function resumoMods(raca: Raca): string {
 
 // Atributos (livro base, p. 17) -------------------------------------------------------------------------------
 
-export const PONTOS = 10
+/** Pontos para distribuir: o padrão e os de Pontos Variados (Heróis de Arton, p. 281). */
+export const PONTOS = [
+  { valor: 5, nome: '5, para histórias pé no chão' },
+  { valor: 10, nome: '10, o padrão' },
+  { valor: 15, nome: '15, para histórias épicas' },
+]
 export const CUSTO: Record<number, number> = { [-1]: -1, 0: 0, 1: 1, 2: 2, 3: 4, 4: 7 }
 
-/** Converte a soma de 3 dados (4d6 sem o menor) no valor do atributo. */
+/** Converte uma soma (4d6 sem o menor, na regra padrão) no valor do atributo. */
 export const valorDaRolagem = (soma: number) => (soma >= 18 ? 4 : Math.max(-2, Math.floor((soma - 10) / 2)))
+
+/** No método Nimb a tabela vai mais longe para os dois lados. */
+export const valorDeNimb = (dado: number) => (dado === 20 ? 5 : dado <= 3 ? -3 : valorDaRolagem(dado))
+
+export const VALORES_DE_KHALMYR = [3, 3, 2, 1, 0, -1]

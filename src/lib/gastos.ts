@@ -1,8 +1,9 @@
-import { CLASSES, classeDe, opcoesDaClasse, type ClasseEscolhida } from './classes'
+import { CLASSES, classeDe, classesDe, opcoesDaClasse, type ClasseEscolhida } from './classes'
+import { DISTINCOES, distincaoDe, type Distincao } from './distincoes'
 import { EMPTY_HABILIDADE, type HabilidadeDraft, type Melhoria } from './habilidades'
 import { fonteTexto, idDe, type Fonte } from './livros'
-import { ORIGENS, origemDe, poderesDaOrigem, temUnico, type Origem } from './origens'
-import { classeBasica, temOrigem } from './personagem'
+import { ORIGENS, poderesDaOrigem, temUnico, type Origem } from './origens'
+import { classeBasica, origemEmVigor } from './personagem'
 import { PODERES, poderDe, type Poder, type TipoPoder } from './poderes'
 import { RACAS, beneficiosDe, racaDe, type Raca } from './racas'
 import type { Sheet } from './sheet'
@@ -17,12 +18,12 @@ export type ComPM = Fonte & {
   id: string
   nome: string
   texto: string
-  /** De onde vem: nome da classe, da raça, da origem ou tipo do poder geral. */
+  /** De onde vem: nome da classe, da raça, da origem, da distinção ou tipo do poder geral. */
   de: string
   /** Classe básica, para filtrar. */
   classe?: string
   /** O que não é de classe, para o filtro da janela. */
-  grupo?: 'raca' | 'origem' | 'geral'
+  grupo?: 'raca' | 'origem' | 'distincao' | 'geral'
   custo: number
   melhorias: Melhoria[]
 }
@@ -34,6 +35,7 @@ const NAO_GASTAM = new Set([
   'codigo-de-honra', 'codigo-do-heroi', 'poder-monetario', 'arcanista/escriba-arcano', 'arcanista/transliteracao-impossivel', 'cacador/espreitar',
   'cacador/tocaia-habilidosa', 'druida/oraculo-da-natureza', 'celebrar-ritual', 'arma-natural-habil', 'familiar-de-elemento', 'familiar-de-luz',
   'familiar-de-trevas', 'sangue-magico', 'suserano', 'provocacao-ousada', 'expurgar-a-derrota',
+  'bruxo-da-tormenta', 'cavaleiro-feerico', 'magia-instintiva', 'colecionador-monstruoso/vigor-monstruoso', 'pregador/vender-indulgencias',
 ])
 
 const NOME_MAX = 60
@@ -58,6 +60,9 @@ const CERTOS: Record<string, Custo> = {
   'ladino/mestre-envenenador': { custo: 2, melhorias: [extra('Outra melhoria', 2, true)] },
   'treinador/lider-da-matilha': { custo: 1, melhorias: [extra('Mais um amigo', 1, true)] },
   'nobre/linhagem-distinta': { custo: 5, melhorias: [] },
+  'gigante-furioso/furia-dos-gigantes': { custo: 2, melhorias: [extra('Mais uma categoria', 2, true)] },
+  'sombra-de-tenebra/clone-sombrio': { custo: 3, melhorias: [extra('Mais um clone', 3, true)] },
+  'forjador-liturgico/armamento-trabalhado': { custo: 2, melhorias: [extra('Mais uma melhoria', 2, true)] },
   'crescimento-feerico': { custo: 1, melhorias: [extra('Duas categorias e +2 (5º nível)', 2, false)] },
 }
 
@@ -117,11 +122,12 @@ const montar = (id: string, nome: string, texto: string, de: string, fonte: Font
 
 const NOME_DO_TIPO: Record<TipoPoder, string> = {
   classe: 'Poder de classe', combate: 'Poder de combate', destino: 'Poder de destino', magia: 'Poder de magia',
-  concedido: 'Poder concedido', tormenta: 'Poder da Tormenta', raca: 'Poder de raça', grupo: 'Poder de grupo',
+  concedido: 'Poder concedido', tormenta: 'Poder da Tormenta', raca: 'Poder de raça', grupo: 'Poder de grupo', distincao: 'Poder de distinção',
 }
 /** "Guerreiro", "Poder de combate"… */
-export const tipoDe = (p: Poder) => (p.classe ? classeDe(p.classe)!.nome : NOME_DO_TIPO[p.tipo])
-const doPoder = (p: Poder | undefined) => (p ? montar(p.id, p.nome, p.texto, tipoDe(p), p, p.classe, p.classe ? undefined : p.tipo === 'raca' ? 'raca' : 'geral') : [])
+export const tipoDe = (p: Poder) => (p.classe ? classeDe(p.classe)!.nome : (distincaoDe(p.distincao)?.nome ?? NOME_DO_TIPO[p.tipo]))
+const doPoder = (p: Poder | undefined) => (p ? montar(p.id, p.nome, p.texto, tipoDe(p), p, p.classe, p.classe ? undefined : p.tipo === 'raca' || p.tipo === 'distincao' ? p.tipo : 'geral') : [])
+const daMarca = (d: Distincao) => montar(d.id, d.marca[0], d.marca[1], d.nome, { livro: d.livro, pagina: d.paginaMarca }, undefined, 'distincao')
 const daOrigem = (o: Origem) => montar(`origem/${o.id}`, o.unico.nome === 'Benefício' ? `Benefício de ${o.nome}` : o.unico.nome, o.unico.texto, o.nome, o, undefined, 'origem')
 const daRaca = (r: Raca, beneficios: [string, string][]) => beneficios.flatMap(([nome, texto]) => montar(idDe(nome), nome, texto, r.nome, r, undefined, 'raca'))
 
@@ -154,19 +160,21 @@ export const TODOS: ComPM[] = [
   ...RACAS.flatMap((r) => semRepetir([...daRaca(r, r.beneficios), ...(r.grupos ?? []).flatMap((g) => g.opcoes.flatMap((o) => daRaca(r, o.beneficios ?? [])))])),
   ...ORIGENS.flatMap(daOrigem),
   ...PODERES.flatMap(doPoder),
+  ...DISTINCOES.flatMap(daMarca),
 ]
 
-/** O que o personagem criado no site tem e gasta PM: classe até o nível, raça, origem e poderes. */
+/** O que o personagem criado no site tem e gasta PM: classes até o nível, raça, origem, distinções e poderes. */
 export function gastosDaFicha(s: Sheet | null | undefined): ComPM[] {
   if (!s) return []
   const raca = racaDe(s.raca?.id)
-  const origem = temOrigem(s.raca ?? null) ? origemDe(s.origem?.id) : undefined
+  const origem = origemEmVigor({ raca: s.raca ?? null, idade: s.idade ?? '', origem: s.origem ?? null })
   return semRepetir([
-    ...(s.classe ? daClasse(s.classe) : []),
+    ...classesDe(s).flatMap(daClasse),
     ...(raca ? daRaca(raca, beneficiosDe(raca, s.raca!)) : []),
     ...(origem && temUnico(origem, s.origem!) ? daOrigem(origem) : []),
     ...(origem ? poderesDaOrigem(origem, s.origem!).flatMap((id) => doPoder(poderDe(id))) : []),
     ...(s.poderes ?? []).flatMap((p) => doPoder(poderDe(p.id))),
+    ...(s.distincoes ?? []).flatMap((d) => (distincaoDe(d.id) ? daMarca(distincaoDe(d.id)!) : [])),
   ])
 }
 

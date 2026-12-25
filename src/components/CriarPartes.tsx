@@ -7,7 +7,8 @@ export function Fonte({ de }: { de: FonteLivro }) {
   return <span className="fonte">{fonteTexto(de)}</span>
 }
 
-type Item = FonteLivro & { id: string; nome: string }
+/** `regiao` também entra na busca. */
+type Item = FonteLivro & { id: string; nome: string; regiao?: string }
 
 /** Lista com busca à esquerda, separada por livro; à direita, os detalhes e as escolhas do item marcado. */
 export function ListaDetalhe<T extends Item>({
@@ -28,7 +29,7 @@ export function ListaDetalhe<T extends Item>({
 }) {
   const [busca, setBusca] = useState('')
   const termo = chave(busca.trim())
-  const achados = itens.filter((i) => chave(i.nome).includes(termo))
+  const achados = itens.filter((i) => chave(`${i.nome} ${i.regiao ?? ''}`).includes(termo))
   return (
     <div className="criar-raca">
       <div className="criar-raca-lista">

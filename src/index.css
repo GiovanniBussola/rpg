@@ -620,6 +620,14 @@ dialog.criar-personagem { width: min(1060px, calc(100vw - 32px)); }
 .criar-metodos strong { margin: 0 0 0 8px; }
 .criar-metodos .rolar { margin-left: 8px; }
 .criar-personagem button.active { border-color: var(--accent-2); color: var(--accent-2); font-weight: 600; }
+.criar-dados { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 0 12px; }
+.criar-dados label { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.criar-dados select, .criar-metodos select, .criar-escolhas select, .criar-multiclasse > select { width: auto; }
+.criar-multiclasse { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 22px; }
+.criar-multiclasse > *, .criar-multiclasse p { margin: 0; }
+.criar-multiclasse > details { align-self: stretch; }
+.criar-multiclasse details > * + * { margin-top: 10px; }
+.criar-multiclasse .row { align-items: flex-end; }
 .criar-atributos { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 0 24px; }
 .criar-atributo { display: grid; grid-template-columns: minmax(0, 1fr) 116px 60px 28px; align-items: center; gap: 8px; min-height: 40px; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 .criar-atributo > strong { font-size: 1.15rem; text-align: right; }
@@ -674,6 +682,7 @@ dialog.criar-personagem { width: min(1060px, calc(100vw - 32px)); }
   .criar-etapas > nav { border-right: none; border-bottom: 1px solid var(--border); }
   .criar-etapas ol { display: flex; justify-content: space-between; }
   .criar-etapas nav button { width: auto; min-height: 40px; padding: 4px; }
+  .criar-etapas:not(.so-texto) nav button { padding: 4px 2px; }
   .criar-etapas.so-texto ol { flex-wrap: wrap; justify-content: flex-start; }
   .criar-etapas.so-texto nav button { padding: 4px 10px; }
   .criar-etapas .criar-etapa-nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

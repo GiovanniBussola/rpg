@@ -1,9 +1,11 @@
+import { DISTINCOES } from './distincoes'
 import { idDe, type Livro } from './livros'
 import { PODERES_CLASSE } from './poderesClasse'
 import type { AtributoId } from './sheet'
 
 /**
- * Poderes gerais de Tormenta20 para a criação de personagem. Os de classe ficam em `poderesClasse.ts` e entram aqui em `PODERES`.
+ * Poderes gerais de Tormenta20 para a criação de personagem. Os de classe (`poderesClasse.ts`) e os de distinção (`distincoes.ts`)
+ * entram aqui em `PODERES`.
  * Os textos são resumos próprios (o site é aberto a quem tem o link): não cole aqui o texto dos livros.
  * As fichas guardam os `id`, que saem do nome: mudar o nome de um poder perde a escolha de quem já foi criado.
  */
@@ -17,6 +19,7 @@ export const TIPOS = [
   { id: 'tormenta', nome: 'Tormenta' },
   { id: 'raca', nome: 'Raça' },
   { id: 'grupo', nome: 'Grupo' },
+  { id: 'distincao', nome: 'Distinção' },
 ] as const
 export type TipoPoder = (typeof TIPOS)[number]['id']
 
@@ -41,6 +44,10 @@ export type Poder = {
   classe?: string
   /** De classe: só para a variante com este id. */
   so?: string
+  /** De distinção: id dela. */
+  distincao?: string
+  /** Conta como poder da Tormenta, mesmo sendo de outro tipo. */
+  tormenta?: boolean
   /** Pode ser escolhido mais de uma vez. */
   varias?: boolean
 }
@@ -183,6 +190,10 @@ const MAGIA_BASE: Linha[] = [
   ['Preparar Poção', 131, 'Fabrica poções das magias de 1º e 2º círculos que conhece com Ofício (alquimista).', pre('Habilidade Magias', 'Treinado em Ofício (alquimista)')],
 ]
 
+const MAGIA_ATLAS: Linha[] = [
+  ['Presente de Wynlla', 111, 'Os aprimoramentos de uma magia arcana de 1º círculo sua custam −1 PM no total. Em Wynlla, vale para todas as suas arcanas, e o desconto é o atributo-chave. Pela origem, só para nativos de Wynlla.', { pre: ['Magias arcanas'], pede: 'Qual magia?' }],
+]
+
 const MAGIA_HEROIS: Linha[] = [
   ['Barreira Mística', 82, 'Ao lançar uma magia, 1 PM por +4 na Defesa até o próximo turno.', pre('Magias')],
   ['Encantar Itens Menores', 82, 'Encanta itens mágicos menores com Misticismo ou Religião. Precisa já ter o item.', pre('Magias de 3º círculo', 'Treinado em Misticismo ou Religião')],
@@ -283,6 +294,9 @@ const CONCEDIDOS_BASE: Concedido[] = [
 ]
 
 const CONCEDIDOS_DEUSES: Concedido[] = [
+  ['Liberdade Irrestrita', 231, 'Gwendolynn', '+2 para não ser agarrado e contra efeitos mentais, de medo, de metamorfose e de movimento, com uma segunda chance se falhar. Preso mesmo assim, tenta de novo a cada turno, com mais +2 por vez.'],
+  ['Guardei para Você', 233, 'Mauziell', 'Ação de movimento e 1 PM: um aliado em alcance curto recebe uma lembrança. Pode ser +1d4 em uma perícia ou um item comum que some no fim da cena. Uma por aliado.'],
+  ['Incentivador da Economia', 233, 'Tibar', 'Para cada T$ 50 vezes o seu nível que gastar na aventura, +1 PM até ela acabar.'],
   ['Abraço da Fênix', 42, 'Thyatis', 'Imune a fogo. Fogo mágico cura metade do dano que causaria.'],
   ['Adaga Noturna', 42, 'Tenebra', '1 PM: a sua arma de perfuração causa +1d6 de frio até o fim da cena.'],
   ['A Ferramenta Certa', 42, 'Hyninn', '1 PM: faz aparecer uma ferramenta ou equipamento de até T$ 400, até o fim da cena.'],
@@ -401,14 +415,7 @@ const TORMENTA_HEROIS: Linha[] = [
 // Raça ---------------------------------------------------------------------------------------------------------
 
 /** Raças dos poderes de raça que não estão em `racas.ts`. */
-export const OUTRAS_RACAS: Record<string, string> = {
-  duende: 'Duende',
-  eiradaan: 'Eiradaan',
-  galokk: 'Galokk',
-  'meio-elfo': 'Meio-elfo',
-  naidora: 'Naidora',
-  satiro: 'Sátiro',
-}
+export const OUTRAS_RACAS: Record<string, string> = { naidora: 'Naidora' }
 
 type DeRaca = [nome: string, pagina: number, racas: string, texto: string, extra?: Extra]
 const deRaca = (livro: Livro, linhas: DeRaca[]) =>
@@ -539,18 +546,37 @@ const RACA_BESTIARIO: DeRaca[] = [
   ['Resiliência Sombria', 162, 'vampiro', 'Redução de dano 5, menos contra luz.', pre('Presença Majestosa', '5º nível')],
 ]
 
+// Ameaças e Bestiário ------------------------------------------------------------------------------------------
+
+/** Gerais fora dos capítulos de poderes: junto das criaturas a que se referem. */
+const COMBATE_AMEACAS: Linha[] = [
+  ['Combate Montado', 223, 'Montado, +2 no ataque e no dano com armas.', pre('Ginete')],
+  ['Resistência Montada', 223, '2 PM ao fazer uma resistência montado: usa Cavalgar no lugar dela. Se passar no que reduziria o dano à metade, não sofre nada.', pre('Combate Montado')],
+]
+const DESTINO_AMEACAS: Linha[] = [
+  ['Adestrar Montaria', 223, '+2 em Adestramento. A sua montaria iniciante vira veterana, ou ganha também os benefícios de outro tipo de parceiro iniciante.', pre('Treinado em Adestramento', '7º nível')],
+  ['Coração de Dragão', 67, '+2 PV e +2 PM. Um dragão jovem que seja seu parceiro conta como um só no limite.', pre('Car 2', '3º nível')],
+  ['Dois Como Um', 223, 'Montado, 2 PM para rolar dois dados e usar o melhor em Atletismo, Cavalgar, Iniciativa, Luta, Percepção, Pontaria ou Reflexos.', pre('Ginete')],
+]
+const DESTINO_BESTIARIO: Linha[] = [
+  ['Controlar Licantropia', 111, 'Rola dois dados para resistir à transformação. Ação completa e 3 PM: assume a forma de propósito e fica no controle.', pre('Saber que contraiu licantropia')],
+]
+
 const HEROIS = 'Heróis de Arton'
+const AMEACAS = 'Ameaças de Arton'
+const BESTIARIO = 'Bestiário de Arton'
 const alfabetica = (l: Poder[]) => l.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
 
 export const PODERES: Poder[] = [
-  ...alfabetica([...lista('combate', 'Livro base', COMBATE_BASE), ...lista('combate', HEROIS, COMBATE_HEROIS)]),
-  ...alfabetica([...lista('destino', 'Livro base', DESTINO_BASE), ...lista('destino', HEROIS, DESTINO_HEROIS)]),
-  ...alfabetica([...lista('magia', 'Livro base', MAGIA_BASE), ...lista('magia', HEROIS, MAGIA_HEROIS)]),
+  ...alfabetica([...lista('combate', 'Livro base', COMBATE_BASE), ...lista('combate', HEROIS, COMBATE_HEROIS), ...lista('combate', AMEACAS, COMBATE_AMEACAS)]),
+  ...alfabetica([...lista('destino', 'Livro base', DESTINO_BASE), ...lista('destino', HEROIS, DESTINO_HEROIS), ...lista('destino', AMEACAS, DESTINO_AMEACAS), ...lista('destino', BESTIARIO, DESTINO_BESTIARIO)]),
+  ...alfabetica([...lista('magia', 'Livro base', MAGIA_BASE), ...lista('magia', HEROIS, MAGIA_HEROIS), ...lista('magia', 'Atlas de Arton', MAGIA_ATLAS)]),
   ...alfabetica([...concedidos('Livro base', CONCEDIDOS_BASE), ...concedidos('Deuses de Arton', CONCEDIDOS_DEUSES)]),
   ...alfabetica([...lista('tormenta', 'Livro base', TORMENTA_BASE), ...lista('tormenta', HEROIS, TORMENTA_HEROIS)]),
-  ...alfabetica([...deRaca(HEROIS, RACA_HEROIS), ...deRaca('Bestiário de Arton', RACA_BESTIARIO)]),
+  ...alfabetica([...deRaca(HEROIS, RACA_HEROIS), ...deRaca(BESTIARIO, RACA_BESTIARIO)]),
   ...lista('grupo', HEROIS, GRUPO_HEROIS),
   ...PODERES_CLASSE,
+  ...DISTINCOES.flatMap((d) => d.poderes.map((p): Poder => ({ ...p, tipo: 'distincao', distincao: d.id, livro: d.livro }))),
 ]
 
 const POR_ID = new Map(PODERES.map((p) => [p.id, p]))
@@ -568,5 +594,5 @@ export const ehAumento = (id: string) => id.endsWith('/aumento-de-atributo')
 export const quantasVezes = (p: PoderEscolhido) =>
   ehAumento(p.id) ? Object.values(p.atributos ?? {}).reduce((s, n) => s + n, 0) : (p.vezes ?? 1)
 
-/** O poder é da raça, em qualquer opção dela. */
-export const ehDaRaca = (p: Poder, raca: string) => Boolean(p.racas?.some((r) => r.split('/')[0] === raca))
+/** O poder é da raça, em qualquer opção dela. O meio-elfo conta como elfo (Heróis de Arton, p. 14). */
+export const ehDaRaca = (p: Poder, raca: string) => Boolean(p.racas?.some((r) => r.split('/')[0] === raca || (raca === 'meio-elfo' && r === 'elfo')))

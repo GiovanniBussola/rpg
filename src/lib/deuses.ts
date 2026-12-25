@@ -4,7 +4,7 @@ import { PODERES } from './poderes'
 import type { RacaEscolhida } from './racas'
 
 /**
- * Devoção (livro base, p. 96 a 105; listas de devotos, dogmas e Devoção Ampla do Deuses de Arton, p. 11 a 35).
+ * Devoção (livro base, p. 96 a 105; listas de devotos, dogmas, Devoção Ampla e deuses menores do Deuses de Arton, p. 11 a 35 e 228 a 233).
  * Os textos são resumos próprios (o site é aberto a quem tem o link): não cole aqui o texto dos livros.
  * As fichas guardam o `id` da devoção; mudar um deles perde a escolha de quem já foi criado.
  */
@@ -20,8 +20,8 @@ export type Devocao = Fonte & {
   crencas: string
   obrigacoes: string
   /** Dogma do fundamentalista (Deuses de Arton). */
-  dogma: string
-  paginaDogma: number
+  dogma?: string
+  paginaDogma?: number
   /** Raças que podem ser devotas em qualquer classe: ids de raça ou "raca/opção". */
   racas: string[]
   /** Classes básicas que podem ser devotas em qualquer raça. */
@@ -30,6 +30,10 @@ export type Devocao = Fonte & {
   todos?: boolean
   /** Devoção Ampla: sem poder concedido, com PM a mais. */
   ampla?: boolean
+  /** Deus menor: status divino, de 1 a 5. Um só poder concedido, e magias divinas só até esse círculo. */
+  status?: number
+  /** Deus menor que aceita um paladino por vez. */
+  paladinoUnico?: true
 }
 
 type Linha = Omit<Devocao, 'id' | 'livro' | 'racas' | 'classes'> & { racas?: string; classes?: string }
@@ -43,14 +47,14 @@ const DEUSES_MAIORES: Linha[] = [
   },
   {
     nome: 'Allihanna', titulo: 'Deusa da Natureza', pagina: 97, energia: 'Positiva', arma: 'Bordão', simbolo: 'Um animal ou uma árvore pequena',
-    racas: 'centauro, ceratops, dahllan, elfo, elfo-do-mar, gnoll, nagah, ogro, orc, pteros, silfide, tabrachi, velocis, voracis, elfo-do-gelo, manotauro', classes: 'barbaro, cacador, druida, treinador',
+    racas: 'centauro, ceratops, dahllan, elfo, elfo-do-mar, gnoll, nagah, ogro, orc, pteros, silfide, tabrachi, velocis, voracis, elfo-do-gelo, manotauro, duende, eiradaan, galokk, satiro', classes: 'barbaro, cacador, druida, treinador',
     crencas: 'Respeitar plantas e animais, defender os ermos, aproximá-los da civilização e enfrentar o que quebra o equilíbrio, como monstros e mortos-vivos.',
     obrigacoes: 'Não usa armadura nem escudo de metal. Não descansa em comunidade maior que uma aldeia: lá, não recupera PV nem PM.',
     dogma: 'Vive para a sua comunidade e só a deixa quando ela corre perigo, por no máximo um mês. O druida nunca ataca animais e plantas, nem deixa que ataquem, e combate devotos de Megalokk.', paginaDogma: 13,
   },
   {
     nome: 'Arsenal', titulo: 'Deus da Guerra', pagina: 98, energia: 'Qualquer', arma: 'Martelo de guerra', simbolo: 'Martelo e espada cruzados sobre um escudo',
-    racas: 'anao, bugbear, ceratops, elfo-do-mar, hobgoblin, kallyanach, kaijin, minotauro, nezumi, ogro, orc, tengu, voracis, yidishan', classes: 'barbaro, cavaleiro, guerreiro, lutador',
+    racas: 'anao, bugbear, ceratops, elfo-do-mar, hobgoblin, kallyanach, kaijin, minotauro, nezumi, ogro, orc, tengu, voracis, yidishan, galokk', classes: 'barbaro, cavaleiro, guerreiro, lutador',
     crencas: 'Promover o conflito e vencer sempre, pela força ou pela estratégia. Nunca se render nem aceitar rendição. Conhecer o inimigo e eliminar as próprias fraquezas.',
     obrigacoes: 'Não pode ser derrotado, nem sozinho nem com o grupo, em combate ou qualquer outro confronto.',
     dogma: 'Toda derrota, até num teste ou numa brincadeira, precisa ser compensada logo com uma vitória.', paginaDogma: 13,
@@ -64,7 +68,7 @@ const DEUSES_MAIORES: Linha[] = [
   },
   {
     nome: 'Hyninn', titulo: 'Deus da Trapaça', pagina: 98, energia: 'Qualquer', arma: 'Adaga', simbolo: 'Adaga atravessando uma máscara, ou uma raposa',
-    racas: 'elfo-do-mar, gnoll, goblin, harpia, hynne, kappa, nagah, silfide, lamia', classes: 'bardo, bucaneiro, ladino, inventor, nobre',
+    racas: 'elfo-do-mar, gnoll, goblin, harpia, hynne, kappa, nagah, silfide, lamia, duende, satiro', classes: 'bardo, bucaneiro, ladino, inventor, nobre',
     crencas: 'Ser esperto e astuto. Mostrar que honestidade não compensa, desafiar a lei e tirar vantagem de tudo, antes que façam o mesmo com você.',
     obrigacoes: 'Não recusa participar de um golpe ou trapaça, a não ser contra os aliados. Uma vez por dia ou sessão, comete um ato furtivo ou proibido, com Enganação ou Ladinagem (CD 15 + metade do nível).',
     dogma: 'No máximo cinco verdades por dia, e o ato furtivo diário tem CD de pelo menos 20 + metade do nível.', paginaDogma: 14,
@@ -85,7 +89,7 @@ const DEUSES_MAIORES: Linha[] = [
   },
   {
     nome: 'Lena', titulo: 'Deusa da Vida', pagina: 99, energia: 'Positiva', arma: 'Nenhuma (não lança Arma Espiritual e similares)', simbolo: 'Lua crescente prateada',
-    racas: 'ceratops, dahllan, qareen, kappa, kobolds, pteros, velocis', classes: 'nobre, paladino',
+    racas: 'ceratops, dahllan, qareen, kappa, kobolds, pteros, velocis, eiradaan', classes: 'nobre, paladino',
     crencas: 'Proteger toda forma de vida, a fertilidade e a infância. Aliviar a dor, praticar a caridade e oferecer perdão.',
     obrigacoes: 'Não causa dano letal nem perda de PV a criaturas vivas, nem ajuda outros a causar (dano não letal pode). Só mulheres podem ser clérigas, e precisam ter dado à luz; paladinos podem ser homens.',
     dogma: 'Havendo alguém ferido ao alcance da sua cura, aliado ou inimigo, não faz nada antes de curá-lo. O paladino não causa nem dano não letal.', paginaDogma: 15,
@@ -99,14 +103,14 @@ const DEUSES_MAIORES: Linha[] = [
   },
   {
     nome: 'Marah', titulo: 'Deusa da Paz', pagina: 101, energia: 'Positiva', arma: 'Nenhuma (não lança Arma Espiritual e similares)', simbolo: 'Um coração vermelho',
-    racas: 'suraggel/aggelus, elfo, gnoll, hynne, qareen, pteros, velocis, elfo-do-gelo', classes: 'bardo, nobre, paladino',
+    racas: 'suraggel/aggelus, elfo, gnoll, hynne, qareen, pteros, velocis, elfo-do-gelo, satiro', classes: 'bardo, nobre, paladino',
     crencas: 'Amar e ser grato. Levar paz, harmonia e felicidade, consolar quem sofre e oferecer perdão.',
     obrigacoes: 'Não causa dano, perda de PV nem condições a ninguém, a não ser enfeitiçado, fascinado e pasmo. No combate, só protege, cura ou foge.',
     dogma: 'Não participa de combates, nem para curar, e tenta acabar com eles sem violência. O paladino não deixa os aliados causarem dano.', paginaDogma: 16,
   },
   {
     nome: 'Megalokk', titulo: 'Deus dos Monstros', pagina: 101, energia: 'Negativa', arma: 'Maça', simbolo: 'A garra de um monstro',
-    racas: 'bugbear, centauro, ceratops, elfo-do-mar, gnoll, goblin, harpia, hobgoblin, kallyanach, kobolds, medusa, minotauro, nagah, nezumi, ogro, orc, suraggel/sulfure, tabrachi, trog, voracis, yidishan, elfo-do-gelo, manotauro',
+    racas: 'bugbear, centauro, ceratops, elfo-do-mar, gnoll, goblin, harpia, hobgoblin, kallyanach, kobolds, medusa, minotauro, nagah, nezumi, ogro, orc, suraggel/sulfure, tabrachi, trog, voracis, yidishan, elfo-do-gelo, manotauro, galokk',
     classes: 'barbaro, cacador, druida, lutador, treinador',
     crencas: 'Viver pela violência e pela lei do mais forte. Seguir os instintos, não aceitar controle, não perdoar e eliminar os fracos.',
     obrigacoes: 'Não usa perícias de Inteligência nem de Carisma, menos Adestramento e Intimidação. Não prepara ações, não escolhe 10 ou 20 e não sustenta efeitos.',
@@ -114,7 +118,7 @@ const DEUSES_MAIORES: Linha[] = [
   },
   {
     nome: 'Nimb', titulo: 'Deus do Caos', pagina: 102, energia: 'Qualquer', arma: 'Nenhuma e todas', simbolo: 'Um dado de seis faces',
-    racas: 'gnoll, goblin, orc, qareen, silfide, tabrachi, yidishan', classes: 'arcanista, barbaro, bardo, bucaneiro, inventor, ladino, treinador',
+    racas: 'gnoll, goblin, orc, qareen, silfide, tabrachi, yidishan, duende, satiro', classes: 'arcanista, barbaro, bardo, bucaneiro, inventor, ladino, treinador',
     crencas: 'Celebrar o acaso, a sorte e o azar. Ser ousado, desafiar regras e bom senso, e deixar o mundo mais interessante, para o bem ou para o mal.',
     obrigacoes: 'Não perde PM por quebrar obrigações, mas é visto como louco: −5 em perícias de Carisma. Toda cena de ação começa com 1d6 seu: se der 1, você fica confuso.',
     dogma: 'Uma vez por sessão, corre de propósito um risco real de morrer, de 5% ou mais.', paginaDogma: 17,
@@ -156,7 +160,7 @@ const DEUSES_MAIORES: Linha[] = [
   },
   {
     nome: 'Thyatis', titulo: 'Deus da Ressurreição e da Profecia', pagina: 104, energia: 'Positiva', arma: 'Espada longa', simbolo: 'Uma fênix',
-    racas: 'suraggel/aggelus, salamandra', classes: 'cavaleiro, guerreiro, inventor, lutador, paladino',
+    racas: 'suraggel/aggelus, salamandra, eiradaan', classes: 'cavaleiro, guerreiro, inventor, lutador, paladino',
     crencas: 'Dar novas chances a quem precisa. Negar a morte e a mentira, ajudar os perdidos a achar seu destino e oferecer perdão.',
     obrigacoes: 'Não mata criaturas inteligentes (Inteligência −3 ou mais). Pode derrubá-las e prendê-las.',
     dogma: 'Não mata nenhum ser vivo, e não nega ressurreição a ninguém ao alcance dos seus poderes, nem a inimigos.', paginaDogma: 20,
@@ -169,7 +173,7 @@ const DEUSES_MAIORES: Linha[] = [
   },
   {
     nome: 'Wynna', titulo: 'Deusa da Magia', pagina: 105, energia: 'Qualquer', arma: 'Adaga', simbolo: 'Um anel metálico',
-    racas: 'elfo, golem, golem-desperto, kallyanach, mashin, nagah, pteros, qareen, silfide, tengu', classes: 'arcanista, bardo, treinador',
+    racas: 'elfo, golem, golem-desperto, kallyanach, mashin, nagah, pteros, qareen, silfide, tengu, duende, eiradaan, satiro', classes: 'arcanista, bardo, treinador',
     crencas: 'Honrar a magia arcana e quem a pratica, ensiná-la e usá-la para proteger e alegrar o mundo.',
     obrigacoes: 'Não nega ajuda a um inocente. Não mata seres mágicos (elfos, qareen, sílfides e outros, a critério do mestre) nem conjuradores arcanos.',
     dogma: 'Nunca impede nem cancela a magia de alguém: nada de Dissipar Magia ou Campo Antimagia.', paginaDogma: 21,
@@ -198,11 +202,34 @@ const AMPLAS: (Omit<Devocao, 'id' | 'ampla' | 'racas'> & { id: string })[] = [
   },
 ]
 
+/** Deuses menores de exemplo (Deuses de Arton, p. 228 a 233). Clérigos e frades servem a todos. */
+const DEUSES_MENORES: Linha[] = [
+  {
+    nome: 'Gwendolynn', titulo: 'Deusa menor da Liberdade', pagina: 231, status: 3, energia: 'Positiva', arma: 'Cajado de batalha', simbolo: 'Um elo de corrente partido',
+    racas: 'dahllan, duende, elfo, elfo-do-mar, eiradaan, galokk, goblin, lefou, minotauro, qareen, kliren, satiro, silfide, velocis', classes: 'bardo, bucaneiro, inventor, ladino', paladinoUnico: true,
+    crencas: 'Acabar com a escravidão, a do corpo e a da mente, enfrentar toda submissão forçada e derrubar o que é rígido e ultrapassado.',
+    obrigacoes: 'Aceita toda missão para libertar escravos, a não ser que ela signifique a morte ou a ruína dos companheiros.',
+  },
+  {
+    nome: 'Mauziell', titulo: 'Deusa menor das Avós', pagina: 231, status: 4, energia: 'Positiva', arma: 'Bengala (como uma clava)', simbolo: 'Uma cesta de piquenique',
+    racas: 'anao, centauro, duende, elfo, gnoll, lefou, qareen, hynne, satiro, tengu', classes: 'arcanista, bardo, cacador, cavaleiro, guerreiro, nobre', paladinoUnico: true,
+    crencas: 'Tratar todo mundo como neto, dar o exemplo, ensinar bons modos e guardar as coisas e lembranças que se perderiam.',
+    obrigacoes: 'Uma vez por dia, ou por sessão se ela durar mais, pede a alguém ajuda em uma tarefa: perícia com CD 15 + metade do seu nível.',
+  },
+  {
+    nome: 'Tibar', titulo: 'Deus menor do Comércio', pagina: 233, status: 5, energia: 'Qualquer', arma: 'Nenhuma (nem lança Arma Espiritual)', simbolo: 'Um tibar',
+    racas: 'anao, elfo, golem, golem-desperto, hynne, kallyanach, kliren, minotauro, nagah, qareen', classes: 'arcanista, bardo, bucaneiro, cacador, guerreiro, inventor, nobre',
+    crencas: 'Comprar, vender e trocar. Proteger caravanas e espalhar a prosperidade.',
+    obrigacoes: 'Pechincha em todo negócio e gasta por semana ao menos T$ 50 por patamar em itens ou serviços.',
+  },
+]
+
 const partes = (s: string | undefined) => (s ? s.split(', ') : [])
 
 export const DEVOCOES: Devocao[] = [
   ...DEUSES_MAIORES.map((d): Devocao => ({ ...d, id: d.nome, livro: 'Livro base', racas: partes(d.racas), classes: partes(d.classes) })),
   ...AMPLAS.map((d): Devocao => ({ ...d, racas: [], ampla: true })),
+  ...DEUSES_MENORES.map((d): Devocao => ({ ...d, id: d.nome, livro: 'Deuses de Arton', racas: partes(d.racas), classes: partes(d.classes) })),
 ]
 
 export const devocaoDe = (id: string | undefined): Devocao | undefined => DEVOCOES.find((d) => d.id === id)
@@ -213,28 +240,48 @@ export const devotoTexto = (d: Devocao) => (d.id === 'Panteão' ? 'devoto do Pan
 /** Deuses que aceitam druidas e paladinos (livro base, p. 61 e 82; Deuses de Arton, p. 24 a 28). */
 const SO_DE: Record<string, string[]> = {
   druida: ['Aharadak', 'Allihanna', 'Megalokk', 'Oceano', 'Tenebra', 'Arton'],
+  'paladino-de-marah': ['Marah'],
   paladino: ['Azgher', 'Khalmyr', 'Lena', 'Lin-Wu', 'Marah', 'Tanna-Toh', 'Thyatis', 'Valkaria', 'Bem'],
 }
-/** Raças livres para escolher qualquer deus (Deuses de Arton, p. 34; golem desperto, Ameaças de Arton). */
-const LIVRES = ['humano', 'meio-orc', 'minauro', 'moreau', 'finntroll', 'golem-desperto']
+/** Raças livres para escolher qualquer deus (Deuses de Arton, p. 34; golem desperto, Ameaças de Arton; meio-elfo, Heróis de Arton). */
+const LIVRES = ['humano', 'meio-elfo', 'meio-orc', 'minauro', 'moreau', 'finntroll', 'golem-desperto']
 /** Raças sem lista de deuses nos livros. */
 const SEM_LISTA = ['soterrado', 'trog-anao', 'vampiro']
 
-/** Clérigos, druidas, frades e paladinos são sempre devotos. O usurpador é clérigo, mas não pode ser. */
-export const sempreDevota = (classe: ClasseEscolhida | null) => Boolean(classeDe(classe?.id)?.concedidos)
+/** A classe que obriga à devoção: clérigos, druidas, frades e paladinos são sempre devotos. O usurpador é clérigo, mas não pode ser. */
+export const sempreDevota = (classes: ClasseEscolhida[]) => classes.map((c) => classeDe(c.id)).find((c) => c?.concedidos)
 
-/** Se o personagem pode ser devoto, e por quê. `ok` nulo: fica com o mestre. */
-export function podeSerDevoto(d: Devocao, raca: RacaEscolhida | null, classe: ClasseEscolhida | null): { ok: boolean | null; texto: string } {
+type Permissao = { ok: boolean | null; texto: string }
+
+const basicaDe = (classe: ClasseEscolhida | null) => {
   const c = classeDe(classe?.id)
-  const basica = c?.varianteDe ?? c?.id ?? ''
+  return c?.varianteDe ?? c?.id ?? ''
+}
+/** Deuses a que a classe se limita; sem isso, ela não restringe. */
+const limiteDe = (classe: ClasseEscolhida) => (classe.id === 'usurpador' ? [] : (SO_DE[classe.id] ?? SO_DE[basicaDe(classe)]))
+
+/**
+ * Se o personagem pode ser devoto, e por quê. `ok` nulo: fica com o mestre. Com mais de uma classe, manda a que tem menos
+ * deuses para escolher (livro base, p. 96).
+ */
+export function podeSerDevoto(d: Devocao, raca: RacaEscolhida | null, classes: ClasseEscolhida[]): Permissao {
+  const todas = classes.map((c) => ({ c, r: comUmaClasse(d, raca, c) }))
+  const barra = todas.find(({ c, r }) => limiteDe(c) && r.ok !== true)
+  return (barra ?? todas.find(({ r }) => r.ok) ?? todas.find(({ r }) => r.ok === null) ?? todas[0])?.r ?? comUmaClasse(d, raca, null)
+}
+
+function comUmaClasse(d: Devocao, raca: RacaEscolhida | null, classe: ClasseEscolhida | null): Permissao {
+  const c = classeDe(classe?.id)
+  const basica = basicaDe(classe)
   const nome = c?.nome.toLowerCase()
   if (c?.id === 'usurpador') return { ok: false, texto: 'O usurpador não pode ser devoto.' }
   if (c?.id === 'santo' && d.id === 'Bem') return { ok: false, texto: 'O santo precisa de um deus.' }
+  if (d.paladinoUnico && basica === 'paladino' && c?.id !== 'paladino-de-marah') return { ok: null, texto: 'Este deus menor só tem um paladino por vez: combine com o mestre.' }
+  const lista = classe && limiteDe(classe)
   if (d.ampla) {
-    const ok = d.classes.includes(basica)
+    const ok = d.classes.includes(basica) && (!lista || lista.includes(d.id))
     return { ok, texto: ok ? 'A sua classe permite.' : `Só para ${d.titulo.toLowerCase()}.` }
   }
-  const lista = SO_DE[basica]
   if (lista) return lista.includes(d.id) ? { ok: true, texto: 'A sua classe permite.' } : { ok: false, texto: `Este deus não aceita a classe ${nome}.` }
   if (basica === 'clerigo' || basica === 'frade') return { ok: true, texto: 'A sua classe pode servir a qualquer deus.' }
   if (d.todos) return { ok: true, texto: 'Aceita todas as raças e classes.' }
@@ -253,8 +300,14 @@ export function podeSerDevoto(d: Devocao, raca: RacaEscolhida | null, classe: Cl
 /** Poderes que o deus pode conceder. */
 export const concedidosDe = (d: Devocao) => PODERES.filter((p) => p.deuses?.includes(d.id))
 
-/** Poderes concedidos que a devoção dá: um, dois nas classes devotas, e mais um ao fundamentalista. */
-export function quantosConcedidos(d: Devocao | undefined, classe: ClasseEscolhida | null, fundamentalista: boolean): number {
+/** Quantos poderes concedidos a classe mais devota daria. */
+const porClasse = (classes: ClasseEscolhida[]) => Math.max(1, ...classes.map((c) => classeDe(c.id)?.concedidos ?? 1))
+
+/** Poderes concedidos que a devoção dá: um, dois nas classes devotas (deus menor só tem um), e mais um ao fundamentalista. */
+export function quantosConcedidos(d: Devocao | undefined, classes: ClasseEscolhida[], fundamentalista: boolean): number {
   if (!d || d.ampla) return 0
-  return (classeDe(classe?.id)?.concedidos ?? 1) + (fundamentalista ? 1 : 0)
+  return d.status ? 1 : porClasse(classes) + (fundamentalista ? 1 : 0)
 }
+
+/** PM no lugar do segundo poder concedido, para as classes devotas de um deus menor (Deuses de Arton, p. 231). */
+export const pmDoDeusMenor = (d: Devocao | undefined, classes: ClasseEscolhida[], nivel: number) => (d?.status && porClasse(classes) > 1 ? Math.min(nivel, 1 + d.status) : 0)

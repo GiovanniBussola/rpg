@@ -298,6 +298,8 @@ type Variante = Omit<Partial<Dados>, 'habilidades'> & {
   /** Habilidades que a variante mantém da classe básica. */
   mantem: string[]
   habilidades: H[]
+  /** Quando não é do Heróis de Arton. */
+  livro?: Livro
 }
 
 const VARIANTES: Variante[] = [
@@ -541,19 +543,33 @@ const FRADE: Dados = {
   ],
 }
 
+const PALADINO_DE_MARAH: Variante = {
+  id: 'paladino-de-marah', nome: 'Paladino de Marah', de: 'paladino', livro: 'Deuses de Arton', pagina: 30, fixas: [['diplomacia', 'luta'], 'vontade'],
+  lista: ['adestramento', 'atletismo', 'atuacao', 'cavalgar', 'cura', 'diplomacia', 'fortitude', 'guerra', 'iniciativa', 'intuicao', 'luta', 'nobreza', 'percepcao', 'religiao'],
+  mantem: ['Código do Herói', 'Cura pelas Mãos', 'Aura Sagrada', 'Bênção da Justiça', 'Vingador Sagrado'],
+  habilidades: [
+    [1, 'Abençoado', 'Soma o Carisma no PM. Sempre devoto de Marah, com dois poderes concedidos.'],
+    [
+      1, 'Mensagem de Paz',
+      'Ação padrão e 1 PM: Diplomacia contra a Vontade de alguém em alcance curto. Se vencer, −1 no ataque e no dano dele, que soma a cada uso e cai 1 por rodada; um lacaio fica pasmo. ' +
+        'Mais −1 para cada 10 pontos de diferença. A cada quatro níveis, +1 PM por mais +5 no teste; do 5º em diante, +2 PM para atingir todos no alcance.',
+    ],
+  ],
+}
+
 function completar(d: Dados, livro: Livro): Classe {
   return { ...d, livro, habilidades: habs(livro, d.pagina, d.habilidades) }
 }
 
-function variante({ de, mantem, habilidades, ...v }: Variante): Classe {
+function variante({ de, mantem, habilidades, livro = 'Heróis de Arton', ...v }: Variante): Classe {
   const base = BASE.find((c) => c.id === de)!
   const herdadas = habs('Livro base', base.pagina, base.habilidades.filter((h) => mantem.includes(h[1])))
   return {
     ...base,
     ...v,
     varianteDe: de,
-    livro: 'Heróis de Arton',
-    habilidades: [...herdadas, ...habs('Heróis de Arton', v.pagina, habilidades)].sort((a, b) => a.nivel - b.nivel),
+    livro,
+    habilidades: [...herdadas, ...habs(livro, v.pagina, habilidades)].sort((a, b) => a.nivel - b.nivel),
   }
 }
 
@@ -562,6 +578,7 @@ export const CLASSES: Classe[] = [
   completar(TREINADOR, 'Heróis de Arton'),
   ...VARIANTES.map(variante),
   completar(FRADE, 'Deuses de Arton'),
+  variante(PALADINO_DE_MARAH),
 ]
 
 export const classeDe = (id: string | undefined): Classe | undefined => CLASSES.find((c) => c.id === id)
@@ -583,4 +600,16 @@ export function gruposDaClasse(classe: Classe, e: ClasseEscolhida): GrupoClasse[
 
 export function opcoesDaClasse(classe: Classe, e: ClasseEscolhida): OpcaoClasse[] {
   return gruposDaClasse(classe, e).flatMap((g) => g.opcoes.filter((o) => o.id === e.opcoes?.[g.id]))
+}
+
+/** Todas as classes do personagem: a do 1º nível e as de multiclasse. */
+export const classesDe = (e: { classe?: ClasseEscolhida | null; multiclasse?: ClasseEscolhida[] }): ClasseEscolhida[] => [...(e.classe ? [e.classe] : []), ...(e.multiclasse ?? [])]
+
+/** Nível de personagem: a soma dos níveis de todas as classes (livro base, p. 35). */
+export const nivelDe = (e: Parameters<typeof classesDe>[0]) => classesDe(e).reduce((s, c) => s + c.nivel, 0)
+
+/** "Guerreiro 3 / Arcanista 2", ou só o nome com uma classe. */
+export const classesTexto = (e: Parameters<typeof classesDe>[0]) => {
+  const l = classesDe(e)
+  return l.length > 1 ? l.map((c) => `${classeDe(c.id)?.nome} ${c.nivel}`).join(' / ') : l.map((c) => `${classeDe(c.id)?.nome}, ${c.nivel}º nível`).join('')
 }

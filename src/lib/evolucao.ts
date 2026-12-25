@@ -1,5 +1,5 @@
-import { classeDe } from './classes'
-import { chaveDoOficio, atributosDosPoderes, calcular, habilidadesDaClasse, SEM_PERICIAS, type Escolhas } from './personagem'
+import { classeDe, nivelDe, type ClasseEscolhida } from './classes'
+import { SEM_PERICIAS, calcular, chaveDoOficio, habilidadesDaClasse, outrosAtributos, type Escolhas } from './personagem'
 import { modificadores, racaDe } from './racas'
 import { ATRIBUTOS, PERICIAS, type AtributoId, type Oficio, type PericiaId, type Sheet } from './sheet'
 import type { Character } from './types'
@@ -16,20 +16,37 @@ export const daFicha = (s: Sheet): Escolhas => ({
   atributos: s.atributos ?? {},
   raca: s.raca ?? null,
   classe: s.classe ?? null,
+  multiclasse: s.multiclasse ?? [],
   origem: s.origem ?? null,
   divindade: s.divindade ?? '',
   fundamentalista: Boolean(s.fundamentalista),
   poderes: s.poderes ?? [],
   pericias: SEM_PERICIAS,
   prontas: s.treinadas ?? [],
+  distincoes: s.distincoes ?? [],
+  idade: s.idade ?? '',
+  complicacoes: s.complicacoes ?? [],
+})
+
+/** O que as escolhas gravam na ficha, sem os números. O que está vazio fica de fora. */
+export const paraFicha = (e: Escolhas): Sheet => ({
+  ...(e.raca ? { raca: e.raca } : {}),
+  ...(e.classe ? { classe: e.classe } : {}),
+  ...(e.multiclasse.length > 0 ? { multiclasse: e.multiclasse } : {}),
+  ...(e.origem ? { origem: e.origem } : {}),
+  ...(e.divindade ? { divindade: e.divindade, ...(e.fundamentalista ? { fundamentalista: true as const } : {}) } : {}),
+  poderes: e.poderes,
+  ...(e.distincoes.length > 0 ? { distincoes: e.distincoes } : {}),
+  ...(e.idade ? { idade: e.idade } : {}),
+  ...(e.complicacoes.length > 0 ? { complicacoes: e.complicacoes } : {}),
 })
 
 const somaDe = (e: Escolhas, a: AtributoId) => {
   const raca = racaDe(e.raca?.id)
-  return (raca && e.raca ? (modificadores(raca, e.raca)[a] ?? 0) : 0) + (atributosDosPoderes(e)[a] ?? 0)
+  return (raca && e.raca ? (modificadores(raca, e.raca)[a] ?? 0) : 0) + (outrosAtributos(e)[a] ?? 0)
 }
 
-/** As escolhas novas com os atributos já mudados pela diferença de raça e de poderes. */
+/** As escolhas novas com os atributos já mudados pela diferença de raça, poderes e idade. */
 export function comAtributos(antes: Escolhas, depois: Escolhas): Escolhas {
   const mudou = ATRIBUTOS.map((a) => [a.id, somaDe(depois, a.id) - somaDe(antes, a.id)] as const).filter(([, n]) => n !== 0)
   return { ...depois, atributos: { ...antes.atributos, ...Object.fromEntries(mudou.map(([a, n]) => [a, (antes.atributos[a] ?? 0) + n])) } }
@@ -43,16 +60,8 @@ export type Evolucao = { patch: Partial<Character> & { sheet: Sheet }; mudancas:
 export function evoluir(c: Character, depois: Escolhas, ajustar: boolean): Evolucao {
   const ficha = c.sheet ?? {}
   const antes = daFicha(ficha)
-  const { raca: _r, classe: _c, origem: _o, divindade: _d, fundamentalista: _f, ...resto } = ficha
-  const sheet: Sheet = {
-    ...resto,
-    ...(depois.raca ? { raca: depois.raca } : {}),
-    ...(depois.classe ? { classe: depois.classe } : {}),
-    ...(depois.origem ? { origem: depois.origem } : {}),
-    ...(depois.divindade ? { divindade: depois.divindade, ...(depois.fundamentalista ? { fundamentalista: true as const } : {}) } : {}),
-    poderes: depois.poderes,
-    treinadas: depois.prontas ?? [],
-  }
+  const { atributos, pericias: valores, oficios: outros } = ficha
+  const sheet: Sheet = { atributos, pericias: valores, oficios: outros, ...paraFicha(depois), treinadas: depois.prontas ?? [] }
   const a = calcular(antes)
   const b = calcular(depois)
   if (!ajustar || !a || !b) return { patch: { sheet }, mudancas: [], pericias: [] }
@@ -95,17 +104,17 @@ export function evoluir(c: Character, depois: Escolhas, ajustar: boolean): Evolu
   return { patch: { sheet, hp_max, mp_max, hp: atual(c.hp, hp_max, c.hp_max), mp: atual(c.mp, mp_max, c.mp_max) }, mudancas, pericias }
 }
 
-/** O que a classe dá exatamente neste nível: habilidades e círculo de magia novo. */
-export function novidadesDoNivel(e: Escolhas) {
-  const classe = classeDe(e.classe?.id)
-  if (!classe || !e.classe) return { habilidades: [], titulos: [], circulo: 0 }
-  const { nivel } = e.classe
+/** O que a classe que subiu dá exatamente neste nível: habilidades e círculo de magia novo. */
+export function novidadesDoNivel(e: ClasseEscolhida | undefined) {
+  const classe = classeDe(e?.id)
+  if (!classe || !e) return { habilidades: [], titulos: [], circulo: 0 }
+  const { nivel } = e
   const habilidades = classe.habilidades.filter((h) => h.nivel === nivel)
-  const tinha = new Set(habilidadesDaClasse({ ...e.classe, nivel: nivel - 1 }))
+  const tinha = new Set(habilidadesDaClasse({ ...e, nivel: nivel - 1 }))
   return {
     habilidades,
     /** Do vassalo: habilidades de outras classes dadas pelos títulos. */
-    titulos: habilidadesDaClasse(e.classe).filter((n) => !tinha.has(n) && !habilidades.some((h) => h.nome === n)),
+    titulos: habilidadesDaClasse(e).filter((n) => !tinha.has(n) && !habilidades.some((h) => h.nome === n)),
     circulo: (classe.circulos?.indexOf(nivel) ?? -1) + 1,
   }
 }
@@ -114,7 +123,8 @@ export function novidadesDoNivel(e: Escolhas) {
 export function treinadasPelosNumeros(s: Sheet, e: Escolhas): string[] {
   const c = calcular({ ...e, prontas: [] })
   if (!c) return []
-  const treino = e.classe!.nivel >= 15 ? 6 : e.classe!.nivel >= 7 ? 4 : 2
+  const nivel = nivelDe(e)
+  const treino = nivel >= 15 ? 6 : nivel >= 7 ? 4 : 2
   return [
     ...PERICIAS.filter((p) => (s.pericias?.[p.id] ?? -99) >= c.valor(p.id) + treino).map((p) => p.id),
     ...(s.oficios ?? []).filter((o) => o.valor >= c.valor(`oficio:${o.nome}`) + treino).map((o) => `oficio:${o.nome}`),

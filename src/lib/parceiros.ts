@@ -1,7 +1,8 @@
+import { nivelDe } from './classes'
 import type { Livro } from './livros'
 import { idDe } from './livros'
-import { origemDe, temUnico } from './origens'
-import { habilidadesDaClasse, poderesTotais, temOrigem, type Escolhas } from './personagem'
+import { temUnico } from './origens'
+import { habilidadesDe, nivelNa, origemEmVigor, poderesTotais, type Escolhas } from './personagem'
 import { poderDe, quantasVezes } from './poderes'
 
 /**
@@ -81,6 +82,8 @@ export type Ganho = {
 }
 
 const COMPANHEIRO = ['ajudante', 'assassino', 'atirador', 'combatente', 'fortão', 'guardião', 'perseguidor']
+/** Os tipos de todos os elementos, além de montaria, da terra (Atlas de Arton, p. 471). */
+const ALIKUNHA = ['ajudante', 'assassino', 'atirador', 'combatente', 'fortão', 'guardião', 'magivocador', 'médico', 'perseguidor', 'vigilante']
 const AUTOMATO = ['ajudante', 'assassino', 'atirador', 'combatente', 'guardião', 'vigilante']
 /** Não vêm de habilidades: conquistam-se na história, só servem a uma distinção ou a um deus menor. */
 const FORA = ['dragao-jovem', 'birrotor-henshin', 'escudeiro', 'pajem', 'amigo-especial', 'acolito-escudeiro', 'paladino-unico']
@@ -95,22 +98,23 @@ const ou = (...f: ((p: Parceiro) => boolean)[]) => (p: Parceiro) => f.some((x) =
 
 /** O que raça, classe, origem e poderes escolhidos dão. Só entra o que é permanente: ajuda por cena ou aventura o mestre acopla na hora. */
 export function ganhosDeParceiro(e: Escolhas): Ganho[] {
-  const nivel = e.classe?.nivel ?? 1
+  /** Com mais de uma classe, vale o nível na que dá o parceiro. */
+  const na = (...classes: string[]) => Math.max(0, ...classes.map((c) => nivelNa(e, c))) || nivelDe(e) || 1
   /** Iniciante, veterano no 7º nível e mestre no 15º. */
-  const cresce: NivelParceiro = nivel >= 15 ? 'mestre' : nivel >= 7 ? 'veterano' : 'iniciante'
+  const cresce = (n: number): NivelParceiro => (n >= 15 ? 'mestre' : n >= 7 ? 'veterano' : 'iniciante')
   /** Veterano, e mestre no 11º. */
-  const forte: NivelParceiro = nivel >= 11 ? 'mestre' : 'veterano'
+  const forte = (n: number): NivelParceiro => (n >= 11 ? 'mestre' : 'veterano')
   const r: Ganho[] = []
   const fixo = (chave: string, motivo: string, id: string, n: NivelParceiro = 'iniciante') => r.push({ chave, motivo, nivel: n, aceita: um(id), sugestao: id })
 
-  const habilidades = habilidadesDaClasse(e.classe)
-  if (habilidades.includes('Montaria')) r.push({ chave: 'montaria', motivo: 'Montaria', nivel: forte, aceita: montaria, sugestao: 'cavalo' })
-  if (habilidades.includes('Caminho do Cavaleiro')) r.push({ chave: 'montaria', motivo: 'Montaria', nivel: forte, duvida: 'Só se o caminho escolhido foi Montaria, e não Bastião.', aceita: montaria })
-  if (habilidades.includes('Bênção da Justiça')) r.push({ chave: 'montaria-sagrada', motivo: 'Montaria Sagrada', nivel: forte, duvida: 'Só se a bênção escolhida foi Montaria Sagrada, e não Égide Sagrada.', aceita: montaria })
+  const habilidades = habilidadesDe(e)
+  if (habilidades.includes('Montaria')) r.push({ chave: 'montaria', motivo: 'Montaria', nivel: forte(na('cavaleiro')), aceita: montaria, sugestao: 'cavalo' })
+  if (habilidades.includes('Caminho do Cavaleiro')) r.push({ chave: 'montaria', motivo: 'Montaria', nivel: forte(na('cavaleiro')), duvida: 'Só se o caminho escolhido foi Montaria, e não Bastião.', aceita: montaria })
+  if (habilidades.includes('Bênção da Justiça')) r.push({ chave: 'montaria-sagrada', motivo: 'Montaria Sagrada', nivel: forte(na('paladino')), duvida: 'Só se a bênção escolhida foi Montaria Sagrada, e não Égide Sagrada.', aceita: montaria })
   if (habilidades.includes('Melhor Amigo')) r.push({ chave: 'melhor-amigo', motivo: 'Melhor Amigo', nivel: 'iniciante', aceita: qualquer })
   if (habilidades.includes('Escudeiro')) fixo('escudeiro', 'Escudeiro', 'escudeiro')
 
-  const origem = temOrigem(e.raca) ? origemDe(e.origem?.id) : undefined
+  const origem = origemEmVigor(e)
   if (origem?.id === 'amigo-dos-animais') {
     if (temUnico(origem, e.origem!)) fixo('amigo-especial', 'Amigo Especial', 'amigo-especial')
     r.push({ chave: 'origem', motivo: 'Amigo dos Animais (item)', nivel: 'iniciante', aceita: um('cao-de-caca', 'cavalo', 'ponei', 'trobo', 'tipo-perseguidor') })
@@ -118,6 +122,14 @@ export function ganhosDeParceiro(e: Escolhas): Ganho[] {
   if (origem?.id === 'mercador') fixo('origem', 'Mercador (item)', 'trobo')
   if (origem?.id === 'cocheiro') r.push({ chave: 'origem', motivo: 'Cocheiro (item)', nivel: 'iniciante', aceita: um('cavalo', 'trobo') })
   if (origem?.id === 'mensageiro') fixo('origem', 'Mensageiro (item)', 'cavalo')
+  if (origem?.id === 'amazona-de-hippion') fixo('origem', 'Amazona de Hippion (item)', 'cavalo')
+  if (origem?.id === 'guardiao-glacial') fixo('origem', 'Guardião Glacial (item)', 'cavalo-glacial')
+  if (origem?.id === 'nomade-sar-allan') r.push({ chave: 'origem', motivo: 'Nômade Sar-Allan (item)', nivel: 'iniciante', aceita: um('corcel-do-deserto', 'dromedario') })
+  if (origem?.id === 'recruta-da-fenix') fixo('origem', 'Recruta da Fênix (item)', 'grifo')
+  if (origem?.id === 'ginete-de-tumarkhan') fixo('origem', 'Ginete de Tumarkhân', 'tumarkhan')
+  if (origem?.id === 'irmao-sem-esporas') fixo('origem', 'Irmão cavalo', 'cavalo')
+  if (origem?.id === 'andarilho-ubaneri' || origem?.id === 'emissario-ubaneri')
+    r.push({ chave: 'origem', motivo: 'Alikunhá', nivel: 'iniciante', aceita: ou((p) => p.categoria === 'tipo' && ALIKUNHA.includes(p.tipo ?? ''), montaria) })
   if (origem?.id === 'cacador-de-ratos') fixo('origem', 'Caçador de Ratos (gato)', 'tipo-perseguidor')
 
   for (const id of poderesTotais(e)) {
@@ -140,10 +152,10 @@ export function ganhosDeParceiro(e: Escolhas): Ganho[] {
         break
       case 'cacador/companheiro-animal':
       case 'druida/companheiro-animal':
-        por({ nivel: cresce, aceita: ou(dosTipos(COMPANHEIRO), montaria, (p) => id.startsWith('druida') && p.id === 'bogum') })
+        por({ nivel: cresce(na(id.split('/')[0])), aceita: ou(dosTipos(COMPANHEIRO), montaria, (p) => id.startsWith('druida') && p.id === 'bogum') })
         break
       case 'inventor/automato':
-        por({ nivel: cresce, aceita: ou(dosTipos(AUTOMATO), montaria, (p) => p.categoria === 'engenhomato') })
+        por({ nivel: cresce(na('inventor')), aceita: ou(dosTipos(AUTOMATO), montaria, (p) => p.categoria === 'engenhomato') })
         break
       case 'inventor/homunculo':
         por({ nivel: 'iniciante', aceita: um('tipo-ajudante', 'homunculo') })
@@ -161,7 +173,7 @@ export function ganhosDeParceiro(e: Escolhas): Ganho[] {
         por({ nivel: 'veterano', duvida: 'Só se o agente dá os benefícios de um parceiro, e não um poder.', aceita: (p) => p.categoria === 'tipo' && p.livro === 'Livro base' })
         break
       case 'nobre/guarda-pessoal':
-        fixo(id, nome, 'pelotao-de-infantaria', forte)
+        fixo(id, nome, 'pelotao-de-infantaria', forte(na('nobre')))
         break
       case 'treinador/mascote':
         por({ nivel: 'iniciante', aceita: (p) => p.categoria === 'mascote' })
@@ -181,7 +193,18 @@ export function ganhosDeParceiro(e: Escolhas): Ganho[] {
       case 'ginete-de-javali':
         fixo(id, nome, 'javali-doherita')
         break
+      case 'amazona/bencao-de-hippion':
+      case 'pistoleiro-de-smokestone/viajante-das-planicies':
+      case 'cavaleiro-da-luz/alazao-impressionante':
+      case 'cavaleiro-de-khalmyr/corcel-santificado':
+      case 'cavaleiro-feerico/montaria-feerica':
+        por({ nivel: 'veterano', aceita: montaria, sugestao: 'cavalo' })
+        break
     }
+  }
+  if (e.distincoes.some((d) => d.id === 'tirano-do-terceiro')) {
+    const n = e.poderes.filter((p) => poderDe(p.id)?.distincao === 'tirano-do-terceiro').length
+    fixo('companheiro-dragao', 'Companheiro Dragão', 'dragao-jovem', n >= 5 ? 'mestre' : n >= 3 ? 'veterano' : 'iniciante')
   }
   return r
 }

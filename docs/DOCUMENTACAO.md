@@ -267,28 +267,47 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
 - **Criar personagem** (`src/components/CreateCharacter.tsx`): botão na tela inicial e em **+ Novo personagem** na aba. Só o
   mestre cria, porque o banco não deixa o `anon` inserir em `characters`; sem login, o botão da tela inicial leva ao login e a
   janela abre em seguida. Nada é gravado antes de **Criar personagem**.
-  - **Etapas**, na ordem do livro base (p. 16): Atributos, Raça, Classe, Origem, Divindade, Perícias, Poderes (com parceiros e
-    montarias) e Toques finais (PV, PM e o que vai para a aba Habilidades). Dá para abrir qualquer uma a qualquer hora; o número
+  - **Etapas**, na ordem do livro base (p. 16), com as regras opcionais no meio: Atributos, Raça, Classe, Origem, Divindade, Idade e
+    complicações, Perícias, Distinções, Poderes (com parceiros e montarias) e Toques finais (PV, PM e o que vai para a aba Habilidades). Dá para abrir qualquer uma a qualquer hora; o número
     fica dourado quando nada falta nela. Criar com algo faltando leva à etapa e diz o que é. Equipamento fica na ficha física e
     as magias entram pela biblioteca.
-  - **Atributos** (livro base, p. 17), em três modos: **Pontos** (10 pontos; −1 devolve 1, e 1, 2, 3 e 4 custam 1, 2, 4 e 7),
+  - **Atributos** (`src/lib/atributos.ts`; livro base, p. 17), em três modos: **Pontos** (10 pontos; −1 devolve 1, e 1, 2, 3 e 4 custam 1, 2, 4 e 7),
     **Rolagem** (4d6 sem o menor, seis vezes; enquanto a soma dos atributos for menor que 6, o menor é rolado de novo; os valores
     são distribuídos livremente) e **Digitar** (valores prontos, antes da raça). Sobrar pontos não impede criar.
-  - **Raça** (`src/lib/racas.ts`): 17 do livro base, as 29 da Tabela A-1 do Ameaças de Arton (p. 416) e as 5 do
-    Bestiário de Arton (elfo-do-gelo, lâmia, manotauro, salamandra e vampiro; o livro se contradiz em duas, e o mestre
+    Do Heróis de Arton (p. 280 e 281) há também 5 ou 15 pontos e as rolagens clássica (3d6), épica (3d6 + 6 sem o menor), Valkaria (7d6
+    distribuídos), Khalmyr (3, 3, 2, 1, 0 e −1, sem rolar) e Nimb (7d20 sem o menor).
+  - **Raça** (`src/lib/racas.ts`): 17 do livro base, as 29 da Tabela A-1 do Ameaças de Arton (p. 416), as 5 do Heróis de
+    Arton (duende, eiradaan, galokk, meio-elfo e sátiro, p. 8 a 15) e as 5 do Bestiário de Arton (elfo-do-gelo, lâmia, manotauro, salamandra e vampiro; o livro se contradiz em duas, e o mestre
     decidiu: manotauro com Sab −1, da Tabela A-1, p. 183, e vampiro com +1 em dois atributos, da descrição, p. 162). As Bênçãos Vampíricas são poderes do tipo Raça. Os modificadores são
     somados aos atributos e a ficha recebe o **total**. Bônus à escolha e opções fechadas (herança, chassi, bênçãos…) são
     botões; escolhas abertas (perícias, poder, magia) vão num campo de texto. Os "+1 em dois atributos" de minauro, moreau e
     golem podem cair no atributo que a raça já aumenta, porque o livro não proíbe (no meio-orc, proíbe).
+    O suraggel pode trocar a herança comum por uma das 22 heranças planares (Deuses de Arton). **Raças Abertas** (Heróis de Arton)
+    deixa mudar de atributo os modificadores fixos da raça; o que mudou fica em `raca.abertos`.
   - **Classe** (`src/lib/classes.ts`): 14 do livro base, treinador e 14 variantes do Heróis de Arton, e o frade do Deuses de Arton.
-    Uma classe só, do 1º ao 20º nível. Mostra as habilidades fixas; magias, escolas e afins vão no campo de texto.
+    Também há a variante paladino de Marah (Deuses de Arton). Mostra as habilidades fixas; magias, escolas e afins vão no campo de texto.
+  - **Multiclasse** (`Multiclasse.tsx`; livro base, p. 35): outras classes com o nível de cada uma, 20 no total. A **primeira** classe dá
+    os PV iniciais, as perícias e as proficiências; as outras entram com os PV de um nível seguinte. Os PM somam, e o mesmo atributo não
+    soma duas vezes nos PM (p. 226). O nível de personagem vale para perícias, patamar e poderes gerais; o "nível" pedido por um poder de classe
+    é o daquela classe. Entre duas classes, manda a devoção com menos opções (p. 96). Variantes da mesma básica não se misturam.
+  - **Idade e complicações** (`src/lib/opcionais.ts`, `EscolherOpcionais.tsx`; Heróis de Arton, p. 282 a 291): regras opcionais que **só o
+    mestre marca**. Sete idades (a padrão, jovem, não muda nada) e 73 complicações: gerais, de classe e de idade. Uma comum, no máximo,
+    em troca de um poder geral; as de idade seguem a faixa. Entram nas contas só os efeitos fixos (PV, PM, perícias e atributos). Criança não
+    tem origem; velho e ancião não usam Aumento de Atributo em Força, Destreza e Constituição.
+  - **Distinções** (`src/lib/distincoes.ts`, `EscolherDistincoes.tsx`): 59, do Heróis e do Deuses de Arton. **Só o mestre admite.** O site
+    não resume a exigência de entrada: cita a página. Quem entra recebe a marca e pode pegar os poderes da distinção, do 5º nível em diante,
+    no lugar de um poder geral ou de classe. Requisito que depende da história aparece como aviso e não barra.
   - **Origem** (`src/lib/origens.ts`): 35 do livro base (dois benefícios da lista), 30 do Heróis de Arton (benefício único, vem
-    inteiro) e "Origem própria". Golem, golem desperto e mashin não têm origem.
-  - **Divindade** (`src/lib/deuses.ts`): os 20 deuses do livro base (p. 96 a 105) e as três devoções amplas do Deuses de Arton
-    (Panteão, Arton e o bem). Mostra crenças, obrigações, energia, arma e poderes concedidos. É opcional, menos para clérigo,
+    inteiro), as 66 **regionais** do Atlas de Arton (p. 470 a 479, também inteiras) e "Origem própria". Golem, golem desperto e mashin não
+    têm origem. A regional mostra a região, que também serve na busca, e o site não confere se o personagem é de lá. O benefício que é um
+    poder à escolha se marca em Poderes; o +1 em atributo entra nas contas (`origem.atributo` guarda qual, no Aspirante a Herói). Bônus
+    que depende do equipamento (Amazona de Hippion, Nobre Zakharoviano) fica só no texto.
+  - **Divindade** (`src/lib/deuses.ts`): os 20 deuses do livro base (p. 96 a 105), três deuses menores (Gwendolynn, Mauziell e
+    Tibar) e as três devoções amplas do Deuses de Arton (Panteão, Arton e o bem). Mostra crenças, obrigações, energia, arma e poderes concedidos. É opcional, menos para clérigo,
     druida, frade e paladino. Raça ou classe que o deus não aceita **só avisa**. O devoto escolhe um poder concedido (dois
     nessas quatro classes) e o **fundamentalista** (Deuses de Arton, p. 11), um a mais, com o dogma dele. Eles não contam entre os
     poderes da classe. Devoção ampla não dá poder concedido: soma 2 PM por patamar.
+    Deus menor tem um poder concedido só.
   - **Perícias**: as da classe, a quantidade da lista da classe, uma por ponto de Inteligência e "Outras" (raça, poder, habilidade),
     sem limite. Cada perícia conta em uma fonte só. Origem do Heróis de Arton que repete uma treinada dá outra da lista da classe.
   - **Poderes de classe** (`src/lib/poderesClasse.ts`): 635, das 14 classes do livro base (com os do Heróis de Arton), do treinador e
@@ -297,8 +316,8 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
     classe, saem os poderes da antiga. A janela mostra quantos poderes a classe dá até o nível (um por nível a partir do 2º; o
     vassalo tem os seus níveis) e quantos foram escolhidos, sem impedir de passar.
     **Aumento de Atributo** soma +1 por escolha, cada atributo no máximo uma vez por patamar (níveis 1, 5, 11 e 17).
-  - **Poderes gerais** (`src/lib/poderes.ts`): 404, de combate, destino, magia, concedidos, Tormenta, raça e grupo, do livro base, Heróis,
-    Deuses e Bestiário de Arton. Pré-requisito que falta aparece apagado, no fim da lista, com o que falta:
+  - **Poderes gerais** (`src/lib/poderes.ts`): 414, de combate, destino, magia, concedidos, Tormenta, raça e grupo, do livro base, Heróis,
+    Deuses, Ameaças, Bestiário e Atlas de Arton. Pré-requisito que falta aparece apagado, no fim da lista, com o que falta:
     o mestre ainda pode escolher ("Escolher mesmo assim"), o jogador não. Não há limite de quantidade.
     Os de raça aparecem na própria etapa Raça e, em Poderes, o tipo Raça abre nos da raça escolhida.
   - **Habilidades com PM** (`src/lib/gastos.ts`): ao criar, tudo que o personagem tem e gasta PM (classe até o nível, raça, origem e
@@ -308,7 +327,7 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
     **Não entram**: penalidade de armadura, tamanho, bônus condicionais, trocas de atributo, a perda de Carisma por poderes da Tormenta
     (há um aviso) e o que foi escrito em campo de texto. Depois de criado, só **Subir de nível** e **Editar escolhas** mexem nos números.
   - **Livro**: raça, classe, habilidade, origem e poder mostram de que livro e página vêm (`src/lib/livros.ts`). "Livro base" é o
-    Tormenta20 Edição Jogo do Ano. O Ameaças de Arton só traz raças; o Bestiário, raças e poderes delas. Habilidade que a variante herda cita o livro base.
+    Tormenta20 Edição Jogo do Ano. Habilidade que a variante herda cita o livro base.
   - Os textos são resumos próprios, porque o site é aberto a quem tem o link: não cole o texto dos livros.
 - **Subir de nível** (`src/components/EvoluirPersonagem.tsx`, `src/lib/evolucao.ts`): botão no topo da ficha, para o mestre e para o
   jogador dono dela. Regras do livro base, p. 35: PV e PM da classe, metade do nível nas perícias, treino maior no 7º e no 15º, as
@@ -317,8 +336,11 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
     junto. Perícia vazia continua vazia, a não ser que passe a ser treinada.
   - O que é novo e gasta PM entra na aba Habilidades (dá para desmarcar). Se a Inteligência sobe, a janela pede a perícia treinada.
     Parceiro ou montaria que muda de nível é só avisado: o mestre ajusta na ficha.
-  - Subir sem escolher o poder pede confirmação. Uma classe só: não há multiclasse.
-- **Editar escolhas** (mesma janela): classe, nível, raça, origem, divindade, perícias treinadas e poderes, a qualquer hora, inclusive
+  - O nível pode ir para a classe atual, para outra que o personagem já tenha ou para uma **nova** (multiclasse), com as escolhas do 1º nível
+    dela. Classe nova que é sempre devota pede a divindade ali mesmo.
+  - Subir sem escolher o poder pede confirmação.
+- **Editar escolhas** (mesma janela): classes, níveis, raça, origem, divindade, idade e complicações, perícias treinadas, distinções e
+  poderes (idade, complicações e distinções, só o mestre muda), a qualquer hora, inclusive
   para voltar um nível. Os números seguem a diferença, com a opção de não mexer neles. A ficha que não foi criada pelo site precisa
   marcar antes a classe e o nível atuais; isso só registra, sem mudar números, e já traz um palpite das perícias treinadas.
 - Apagar um personagem apaga os tokens dele em todas as cenas; as rolagens antigas ficam, sem vínculo.
@@ -360,7 +382,7 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
   As chaves de atributo e perícia são os `id` de `ATRIBUTOS` e `PERICIAS` em `src/lib/sheet.ts`;
   mudar um `id` lá apaga o valor das fichas já preenchidas.
 - Quem foi criado pela janela tem também a parte da criação: `raca`, `classe` (com `nivel` e `opcoes`), `origem`, `divindade` (id da devoção),
-  `fundamentalista`, `poderes` e `treinadas`. Ex. de `sheet.raca`: (`{"id":"moreau","livres":["des","int"],"opcoes":{"heranca":["raposa"]},"notas":"…"}`),
+  `fundamentalista`, `poderes` e `treinadas`, e, só quando usados, `multiclasse` (as classes além da primeira), `distincoes`, `idade` e `complicacoes`. Ex. de `sheet.raca`: (`{"id":"moreau","livres":["des","int"],"opcoes":{"heranca":["raposa"]},"notas":"…"}`),
   Aparece recolhida no topo da ficha (`PersonagemResumo.tsx`), só para leitura. Salvar a ficha a preserva. Mudar um `id` nas
   listas (ou o nome de um poder ou origem, de onde o `id` sai) perde a escolha de quem já foi criado.
 
@@ -549,8 +571,8 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   biblioteca não muda as cópias (tire e adicione de novo). Cada magia entra uma vez só (a interface garante; ver o aviso no
   `0027` sobre índices). O site não confere classe, círculo nem limite de magias. **Tirar** fica na biblioteca e no editar.
 - **Nova habilidade** só existe em Outras: magia entra pela biblioteca.
-- **Habilidades dos livros que gastam PM** (botão em Outras, `PoderLibrary.tsx`): janela com habilidades de classe, raça, origem e
-  poderes que gastam PM (`src/lib/gastos.ts`). Abre nas do personagem, pela ficha (classe e nível **da criação**), com "Adicionar as N";
+- **Habilidades dos livros que gastam PM** (botão em Outras, `PoderLibrary.tsx`): janela com habilidades de classe, raça, origem,
+  distinção e poderes que gastam PM (`src/lib/gastos.ts`). Abre nas do personagem, pela ficha (classe e nível **da criação**), com "Adicionar as N";
   os filtros mostram o resto, para quem subiu de nível ou não foi criado pelo site. É cópia, dá para editar, e não repete nome que já
   está na lista. O custo sai do resumo de cada habilidade; exceções e custos de grupo (brados, músicas, armadilhas, posturas e
   sacrários) estão no começo de `gastos.ts`. Custos a mais viram melhorias. Magias ficam de fora.
@@ -818,6 +840,9 @@ src/
     racas.ts ............. raças: modificadores, benefícios, escolhas e a conta dos atributos
     classes.ts ........... classes e variantes: PV, PM, perícias e habilidades
     origens.ts ........... origens e benefícios
+    distincoes.ts ........ distinções: marca e poderes
+    opcionais.ts ......... idades e complicações
+    atributos.ts ......... pontos e rolagens dos atributos na criação
     poderes.ts ........... poderes gerais, pré-requisitos
     deuses.ts ............ devoções: crenças, obrigações, dogmas e quem pode ser devoto
     gastos.ts ............ o que gasta PM nos livros e quanto
@@ -837,11 +862,12 @@ src/
     useSpellEffects.ts ... projéteis de habilidades em andamento, enviados a todos pelo Broadcast do Realtime
   components/
     Home.tsx ............. escolha de personagem, botão de criar e login do mestre
-    CreateCharacter.tsx .. janela de criar personagem (só mestre): etapas, atributos, raça e gravação
-    Escolher*.tsx ........ seções da janela: classe, origem, divindade, perícias, poderes e parceiros
+    CreateCharacter.tsx .. janela de criar personagem (só mestre): etapas e gravação
+    Escolher*.tsx ........ seções da janela: atributos, raça, classe, origem, divindade, idade e complicações, perícias, distinções, poderes e parceiros
+    Multiclasse.tsx ...... outras classes: lista, nível e escolhas de cada uma
     EvoluirPersonagem.tsx  janela de subir de nível e editar escolhas, e os botões dela na ficha
     CriarPartes.tsx ...... peças dessas seções: lista com busca, botões de escolha e etiqueta do livro
-    PersonagemResumo.tsx . raça, classe, origem, devoção e poderes na ficha
+    PersonagemResumo.tsx . raça, classes, origem, devoção, idade, distinções e poderes na ficha
     ParceirosDaFicha.tsx . parceiros e montarias na ficha (mestre edita, jogador lê)
     ParceiroLibrary.tsx .. janela do catálogo de parceiros e montarias (só mestre)
     ParceiroTextos.tsx ... benefícios por nível
@@ -909,5 +935,7 @@ e desfaz relendo o banco se der erro.
 - Movimento de token não é transmitido durante o arraste, só ao soltar.
 - Não há tokens escondidos (névoa ou monstros ocultos): tudo que está na cena ativa é visto pelos jogadores.
   Prepare os NPCs numa cena em edição e mostre quando quiser.
+- Fora da criação de personagem: equipamento, veículos e bases dos livros (o inventário é texto livre), as dádivas de quem vira deus menor
+  (Deuses de Arton, p. 233) e a superação de complicação no 11º nível (Heróis de Arton, p. 287).
 - Editar um NPC da biblioteca não atualiza tokens já colocados (só o PV e o PM).
 - O bundle principal tem ~800 KB (react-konva e Supabase); dá para dividir se o carregamento ficar lento.

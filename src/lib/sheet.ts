@@ -5,6 +5,7 @@
  */
 
 import type { ClasseEscolhida } from './classes'
+import type { Marcada } from './opcionais'
 import type { OrigemEscolhida } from './origens'
 import type { PoderEscolhido } from './poderes'
 import type { RacaEscolhida } from './racas'
@@ -19,11 +20,18 @@ export type Sheet = {
   raca?: RacaEscolhida
   /** Classe, nível, origem, divindade e poderes da criação. São informativos: PV, PM e perícias já saíram calculados. */
   classe?: ClasseEscolhida
+  /** As outras classes: o nível do personagem é a soma de todas. */
+  multiclasse?: ClasseEscolhida[]
   origem?: OrigemEscolhida
   /** `id` da devoção (`deuses.ts`). */
   divindade?: string
   fundamentalista?: true
   poderes?: PoderEscolhido[]
+  /** Distinções em que foi admitido (`distincoes.ts`). */
+  distincoes?: Marcada[]
+  /** Faixa de idade e complicações (`opcionais.ts`). Sem idade é jovem, que não muda nada. */
+  idade?: string
+  complicacoes?: Marcada[]
   /** Perícias treinadas na criação: ids de perícia e "oficio:nome". */
   treinadas?: string[]
 }
