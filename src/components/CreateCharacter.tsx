@@ -488,7 +488,7 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
             {etapa === 'pericias' && <EscolherPericias dados={dados} onChange={setPericias} />}
             {etapa === 'poderes' && (
               <>
-                <EscolherPoderes dados={dados} onChange={setPoderes} />
+                <EscolherPoderes dados={dados} mestre onChange={setPoderes} />
                 <EscolherParceiros dados={dados} escolha={parceiros} onChange={setParceiros} catalogo={catalogo} estado={estado} />
               </>
             )}
@@ -548,7 +548,7 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
 }
 
 /** Lista de raças à esquerda; à direita, os benefícios e as escolhas da raça marcada. */
-function EscolherRaca({ escolha, onChange }: { escolha: RacaEscolhida | null; onChange: (e: RacaEscolhida) => void }) {
+export function EscolherRaca({ escolha, onChange }: { escolha: RacaEscolhida | null; onChange: (e: RacaEscolhida) => void }) {
   const raca = racaDe(escolha?.id)
   const livres = raca && escolha ? livresDe(raca, escolha) : undefined
   const poderesDaRaca = raca ? PODERES.filter((p) => ehDaRaca(p, raca.id)) : []

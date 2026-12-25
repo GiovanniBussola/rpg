@@ -67,7 +67,7 @@ export function PersonagemResumo({ sheet }: { sheet: Sheet | undefined }) {
       {classe && sheet?.classe && (
         <details className="raca-resumo">
           <summary>
-            <strong>{classe.nome}</strong> <span className="muted">criado no {sheet.classe.nivel}º nível</span> <Fonte de={classe} />
+            <strong>{classe.nome}</strong> <span className="muted">{sheet.classe.nivel}º nível</span> <Fonte de={classe} />
           </summary>
           {sheet.treinadas && sheet.treinadas.length > 0 && <p>Treinado em {sheet.treinadas.map(nomeTreino).join(', ')}.</p>}
           <p>{proficienciasTexto(classe)}</p>

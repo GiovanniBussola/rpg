@@ -6,6 +6,7 @@ import { daCriacao } from '../lib/personagem'
 import { TOKEN_SIZES, proximosNomes, tokensDoNpc } from '../lib/ajudantes'
 import { Avatar } from './Avatar'
 import { CreateCharacter } from './CreateCharacter'
+import { BotoesDeEvolucao } from './EvoluirPersonagem'
 import { ParceirosDaFicha } from './ParceirosDaFicha'
 import { PersonagemResumo } from './PersonagemResumo'
 import { Section } from './Section'
@@ -603,7 +604,7 @@ function fromDraft(d: Draft): SheetPatch | string {
 }
 
 /** Edita a ficha num rascunho local; só grava no banco ao clicar em Salvar. */
-export function SheetEditor({ character, mestre = false, onSave, onClose }: { character: Character; /** O mestre acopla parceiros e montarias. */ mestre?: boolean; onSave: (p: SheetPatch) => void; onClose?: () => void }) {
+export function SheetEditor({ character, mestre = false, onSave, onClose }: { character: Character; /** O mestre acopla parceiros e montarias. */ mestre?: boolean; onSave: (p: Partial<Character>) => void; onClose?: () => void }) {
   const current: SheetPatch = { sheet: character.sheet ?? {}, hp_max: character.hp_max, mp_max: character.mp_max }
   const saved = JSON.stringify(toDraft(current))
   const [draft, setDraft] = useState<Draft>(() => toDraft(current))
@@ -645,6 +646,15 @@ export function SheetEditor({ character, mestre = false, onSave, onClose }: { ch
   return (
     <div className="sheet-edit">
       <p className="muted small-text">Valores totais, como na ficha física. Deixe vazio o que não for usar.</p>
+      <BotoesDeEvolucao
+        character={character}
+        mestre={mestre}
+        travado={dirty}
+        onSave={(patch) => {
+          onSave(patch)
+          setDraft(toDraft({ ...current, ...patch }))
+        }}
+      />
       <PersonagemResumo sheet={character.sheet} />
       <ParceirosDaFicha character={character} mestre={mestre} />
       <h4>Pontos de vida e de mana</h4>

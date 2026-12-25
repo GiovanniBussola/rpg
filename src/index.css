@@ -282,7 +282,7 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 .char-edit > li { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: var(--panel-2); }
 button.small.active { border-color: var(--accent-2); color: var(--accent-2); }
 .sheet-edit { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
-.sheet-edit h4 { margin: 4px 0 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.sheet-edit h4:not(dialog h4) { margin: 4px 0 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .sheet-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 10px; }
 .sheet-grid.attrs { grid-template-columns: repeat(3, 1fr); }
 .sheet-field { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 0.85rem; }
@@ -603,6 +603,15 @@ dialog.criar-personagem { width: min(1060px, calc(100vw - 32px)); }
 .criar-etapa-nome .muted { font-size: 0.8rem; font-weight: 400; overflow-wrap: anywhere; }
 .criar-etapas nav button.active .criar-numero:not(.pronta) { border-color: var(--accent-2); color: var(--accent-2); }
 .criar-concedidos { display: flex; flex-direction: column; gap: 12px; }
+.criar-barrado > p:not(.criar-falta), .criar-barrado .criar-poder-topo > :not(button) { opacity: 0.5; }
+.evoluir-corpo { display: flex; flex-direction: column; gap: 12px; }
+.evoluir-corpo > h3, .criar-personagem .evoluir-corpo > * ~ h3 { margin: 10px 0 0; }
+.evoluir-corpo p { margin: 0; }
+.evoluir-corpo summary { cursor: pointer; }
+.evoluir-corpo details .criar-pericias { margin-top: 10px; }
+.evoluir-resumo { display: flex; flex-direction: column; gap: 10px; }
+.evoluir-mudancas { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.evoluir-resumo details .evoluir-mudancas { margin-top: 8px; font-size: 0.9rem; }
 .criar-gastam { margin: 6px 0; padding: 0; list-style: none; columns: 2 260px; line-height: 1.7; }
 .criar-personagem h4 { margin: 0; }
 .criar-identidade { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
@@ -665,6 +674,8 @@ dialog.criar-personagem { width: min(1060px, calc(100vw - 32px)); }
   .criar-etapas > nav { border-right: none; border-bottom: 1px solid var(--border); }
   .criar-etapas ol { display: flex; justify-content: space-between; }
   .criar-etapas nav button { width: auto; min-height: 40px; padding: 4px; }
+  .criar-etapas.so-texto ol { flex-wrap: wrap; justify-content: flex-start; }
+  .criar-etapas.so-texto nav button { padding: 4px 10px; }
   .criar-etapas .criar-etapa-nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .criar-identidade { gap: 8px; }
   .criar-raca { grid-template-columns: minmax(0, 1fr); }

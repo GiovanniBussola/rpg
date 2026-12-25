@@ -8,7 +8,7 @@ import { ATRIBUTOS, PERICIAS, type AtributoId, type Oficio, type PericiaId, type
 
 /**
  * Contas da criação de personagem (livro base, cap. 1 e 2): perícias treinadas, PV, PM, valores de perícia
- * pré-requisitos dos poderes e aumentos de atributo que eles dão. É a única conta pelas regras do sistema; depois de criado, a ficha não recalcula nada.
+ * pré-requisitos dos poderes e aumentos de atributo que eles dão. Subir de nível usa as mesmas contas, só pela diferença (`evolucao.ts`).
  */
 
 /** Perícias escolhidas por fonte e nomes dos Ofícios de cada uma (vários separados por vírgula). */
@@ -35,6 +35,8 @@ export type Escolhas = {
   fundamentalista: boolean
   poderes: PoderEscolhido[]
   pericias: EscolhaPericias
+  /** Treinadas de um personagem pronto (`sheet.treinadas`): valem no lugar de `pericias`. */
+  prontas?: string[]
 }
 
 /** Tabela 2-1 do livro base (p. 115): atributo-chave e se só vale treinada. */
@@ -125,6 +127,7 @@ export const oficiosPedidos = (t: Treinamento): FonteOficio[] => FONTES.filter((
 
 /** Todas as treinadas, sem repetir: ids de perícia e "oficio:nome". */
 export function treinadas(e: Escolhas, t = treinamento(e)): string[] {
+  if (e.prontas) return e.prontas
   const nomes = (f: FonteOficio) => (e.pericias.oficios[f] ?? '').split(',').map((n) => n.trim()).filter(Boolean)
   const vistas = new Set<string>()
   return FONTES.flatMap(([f, k]) => (t[k] as Treino[]).flatMap((p) => (p === 'oficio' ? nomes(f).map((n) => `oficio:${n}`) : [p]))).filter((p) => {
@@ -132,6 +135,9 @@ export function treinadas(e: Escolhas, t = treinamento(e)): string[] {
     return !vistas.has(id) && Boolean(vistas.add(id))
   })
 }
+
+/** Id de um ofício da ficha: o da lista de treinadas, sem ligar para maiúsculas, ou um novo. */
+export const chaveDoOficio = (nome: string, lista: string[]) => lista.find((t) => t.toLowerCase() === `oficio:${nome.trim().toLowerCase()}`) ?? `oficio:${nome}`
 
 // Bônus fixos -----------------------------------------------------------------------------------------------------
 
@@ -375,7 +381,7 @@ function bonusEmVigor(e: Escolhas): Bonus[] {
 
 // Resultado -------------------------------------------------------------------------------------------------------
 
-export type Calculo = { pv: number; pm: number; pericias: Partial<Record<PericiaId, number>>; oficios: Oficio[]; treinadas: string[] }
+export type Calculo = { pv: number; pm: number; pericias: Partial<Record<PericiaId, number>>; oficios: Oficio[]; treinadas: string[]; /** Valor de qualquer perícia ou "oficio:nome", treinada ou não. */ valor: (id: string) => number }
 
 /** PV, PM e perícias no nível escolhido. Nulo enquanto não há classe. */
 export function calcular(e: Escolhas): Calculo | null {
@@ -396,16 +402,17 @@ export function calcular(e: Escolhas): Calculo | null {
 
   const lista = treinadas(e)
   const treino = nivel >= 15 ? 6 : nivel >= 7 ? 4 : 2
-  const valor = (id: string, chave: AtributoId) =>
-    Math.floor(nivel / 2) + atr(chave) + (lista.includes(id) ? treino : 0) + bonus.reduce((s, b) => s + (b.pericias?.[id.toLowerCase()] ?? 0), 0)
+  const valor = (id: string) =>
+    Math.floor(nivel / 2) + atr(CHAVE[id as PericiaId] ?? 'int') + (lista.includes(id) ? treino : 0) + bonus.reduce((s, b) => s + (b.pericias?.[id.toLowerCase()] ?? 0), 0)
   return {
     pv: Math.max(1, pv),
     pm: Math.max(0, pm),
     pericias: Object.fromEntries(
-      PERICIAS.filter((p) => lista.includes(p.id) || !SO_TREINADA.includes(p.id)).map((p) => [p.id, valor(p.id, CHAVE[p.id])]),
+      PERICIAS.filter((p) => lista.includes(p.id) || !SO_TREINADA.includes(p.id)).map((p) => [p.id, valor(p.id)]),
     ),
-    oficios: lista.filter((t) => t.startsWith('oficio:')).map((t) => ({ nome: t.slice(7), valor: valor(t, 'int') })),
+    oficios: lista.filter((t) => t.startsWith('oficio:')).map((t) => ({ nome: t.slice(7), valor: valor(t) })),
     treinadas: lista,
+    valor,
   }
 }
 

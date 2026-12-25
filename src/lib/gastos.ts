@@ -119,7 +119,8 @@ const NOME_DO_TIPO: Record<TipoPoder, string> = {
   classe: 'Poder de classe', combate: 'Poder de combate', destino: 'Poder de destino', magia: 'Poder de magia',
   concedido: 'Poder concedido', tormenta: 'Poder da Tormenta', raca: 'Poder de raça', grupo: 'Poder de grupo',
 }
-const tipoDe = (p: Poder) => (p.classe ? classeDe(p.classe)!.nome : NOME_DO_TIPO[p.tipo])
+/** "Guerreiro", "Poder de combate"… */
+export const tipoDe = (p: Poder) => (p.classe ? classeDe(p.classe)!.nome : NOME_DO_TIPO[p.tipo])
 const doPoder = (p: Poder | undefined) => (p ? montar(p.id, p.nome, p.texto, tipoDe(p), p, p.classe, p.classe ? undefined : p.tipo === 'raca' ? 'raca' : 'geral') : [])
 const daOrigem = (o: Origem) => montar(`origem/${o.id}`, o.unico.nome === 'Benefício' ? `Benefício de ${o.nome}` : o.unico.nome, o.unico.texto, o.nome, o, undefined, 'origem')
 const daRaca = (r: Raca, beneficios: [string, string][]) => beneficios.flatMap(([nome, texto]) => montar(idDe(nome), nome, texto, r.nome, r, undefined, 'raca'))

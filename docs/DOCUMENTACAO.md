@@ -294,21 +294,33 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
     vassalo tem os seus níveis) e quantos foram escolhidos, sem impedir de passar.
     **Aumento de Atributo** soma +1 por escolha, cada atributo no máximo uma vez por patamar (níveis 1, 5, 11 e 17).
   - **Poderes gerais** (`src/lib/poderes.ts`): 404, de combate, destino, magia, concedidos, Tormenta, raça e grupo, do livro base, Heróis,
-    Deuses e Bestiário de Arton. Pré-requisito que falta **só avisa**, e não há limite de quantidade: quem decide é o mestre.
+    Deuses e Bestiário de Arton. Pré-requisito que falta aparece apagado, no fim da lista, com o que falta:
+    o mestre ainda pode escolher ("Escolher mesmo assim"), o jogador não. Não há limite de quantidade.
     Os de raça aparecem na própria etapa Raça e, em Poderes, o tipo Raça abre nos da raça escolhida.
   - **Habilidades com PM** (`src/lib/gastos.ts`): ao criar, tudo que o personagem tem e gasta PM (classe até o nível, raça, origem e
     poderes) entra na aba Habilidades, em Outras, com o custo (ver 3.8). Se essa gravação falhar, o personagem fica criado e há um aviso.
   - **Cálculo** (`src/lib/personagem.ts`): PV, PM e valor das perícias (metade do nível + atributo + treino + bônus fixos). Perícia que
     só vale treinada fica vazia sem treino. Os poderes que mudam atributos (Aumento de Atributo, heranças do feiticeiro) entram antes da conta. PV e PM podem ser trocados antes de criar; o personagem começa cheio.
     **Não entram**: penalidade de armadura, tamanho, bônus condicionais, trocas de atributo, a perda de Carisma por poderes da Tormenta
-    (há um aviso) e o que foi escrito em campo de texto. Depois de criado, nada recalcula: ao subir de nível, edite a ficha.
+    (há um aviso) e o que foi escrito em campo de texto. Depois de criado, só **Subir de nível** e **Editar escolhas** mexem nos números.
   - **Livro**: raça, classe, habilidade, origem e poder mostram de que livro e página vêm (`src/lib/livros.ts`). "Livro base" é o
     Tormenta20 Edição Jogo do Ano. O Ameaças de Arton só traz raças; o Bestiário, raças e poderes delas. Habilidade que a variante herda cita o livro base.
   - Os textos são resumos próprios, porque o site é aberto a quem tem o link: não cole o texto dos livros.
+- **Subir de nível** (`src/components/EvoluirPersonagem.tsx`, `src/lib/evolucao.ts`): botão no topo da ficha, para o mestre e para o
+  jogador dono dela. Regras do livro base, p. 35: PV e PM da classe, metade do nível nas perícias, treino maior no 7º e no 15º, as
+  habilidades do nível e a escolha do poder. Mostra todos os poderes gerais e os da classe, e os que não cumprem requisito vêm apagados.
+  - Os números mudam **só pela diferença** entre o nível antigo e o novo: o que foi ajustado à mão continua. Os PV e PM atuais sobem
+    junto. Perícia vazia continua vazia, a não ser que passe a ser treinada.
+  - O que é novo e gasta PM entra na aba Habilidades (dá para desmarcar). Se a Inteligência sobe, a janela pede a perícia treinada.
+    Parceiro ou montaria que muda de nível é só avisado: o mestre ajusta na ficha.
+  - Subir sem escolher o poder pede confirmação. Uma classe só: não há multiclasse.
+- **Editar escolhas** (mesma janela): classe, nível, raça, origem, divindade, perícias treinadas e poderes, a qualquer hora, inclusive
+  para voltar um nível. Os números seguem a diferença, com a opção de não mexer neles. A ficha que não foi criada pelo site precisa
+  marcar antes a classe e o nível atuais; isso só registra, sem mudar números, e já traz um palpite das perícias treinadas.
 - Apagar um personagem apaga os tokens dele em todas as cenas; as rolagens antigas ficam, sem vínculo.
 - **PV e PM** (colunas `hp_max`/`mp_max` para os máximos e `hp`/`mp` para os atuais; nulo = não preenchido):
   - Os **máximos** ficam na ficha (seção "Pontos de vida e de mana"), gravados junto com ela no "Salvar ficha".
-    Inteiros de 0 a 9999. Só a criação do personagem os calcula; depois são digitados, copiados da ficha física.
+    Inteiros de 0 a 9999. A criação e o subir de nível os calculam; fora isso, são digitados, copiados da ficha física.
   - Os **atuais** ficam no box **PV e PM**, à esquerda do mapa (`src/components/VitalsPanel.tsx`). A barra **só mostra**
     (ex.: `12 / 20`) e não é editável. Embaixo dela, um campo recebe a quantidade: **Perder** (ou Enter) diminui do atual e
     **Recuperar** soma, até o máximo (quem já está acima dele fica como está).
@@ -793,6 +805,7 @@ src/
     gastos.ts ............ o que gasta PM nos livros e quanto
     poderesClasse.ts ..... poderes de classe
     personagem.ts ........ contas da criação: treinos, PV, PM, perícias e pré-requisitos
+    evolucao.ts .......... subir de nível e trocar escolhas: muda a ficha pela diferença
     parceiros.ts ......... parceiros e montarias: tipos e o que a criação dá (sem os textos, que só ficam no banco)
     livros.ts ............ livros citados e a etiqueta "livro, página"
     vitals.ts ............ PV/PM temporários: perdas e gastos saem primeiro do temporário
@@ -806,6 +819,7 @@ src/
     Home.tsx ............. escolha de personagem, botão de criar e login do mestre
     CreateCharacter.tsx .. janela de criar personagem (só mestre): etapas, atributos, raça e gravação
     Escolher*.tsx ........ seções da janela: classe, origem, divindade, perícias, poderes e parceiros
+    EvoluirPersonagem.tsx  janela de subir de nível e editar escolhas, e os botões dela na ficha
     CriarPartes.tsx ...... peças dessas seções: lista com busca, botões de escolha e etiqueta do livro
     PersonagemResumo.tsx . raça, classe, origem, devoção e poderes na ficha
     ParceirosDaFicha.tsx . parceiros e montarias na ficha (mestre edita, jogador lê)

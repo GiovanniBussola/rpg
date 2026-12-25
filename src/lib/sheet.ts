@@ -1,7 +1,7 @@
 /**
  * Ficha mínima para rolagens: o mestre informa os valores totais de cada atributo e perícia
- * (ex.: Sabedoria 6, Fortitude 15). Só a criação do personagem calcula valores pelas regras (`personagem.ts`);
- * depois disso, a ficha guarda o que for digitado.
+ * (ex.: Sabedoria 6, Fortitude 15). A criação do personagem (`personagem.ts`) e o subir de nível (`evolucao.ts`)
+ * calculam valores pelas regras; fora isso, a ficha guarda o que for digitado.
  */
 
 import type { ClasseEscolhida } from './classes'
