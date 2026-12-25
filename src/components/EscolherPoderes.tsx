@@ -226,7 +226,7 @@ export function EscolherPoderes({ dados, onChange, mestre, subindo }: Props) {
                 </button>
               </div>
               <p>{p.texto}</p>
-              {barrado ? <p className="small-text criar-falta">Não cumpre os requisitos: falta {faltam.join('; ')}.</p> : pre(reqs)}
+              {barrado ? <p className="small-text criar-falta">Não cumpre os requisitos. Falta: {faltam.join('; ')}.</p> : pre(reqs)}
             </li>
           )
         })}
