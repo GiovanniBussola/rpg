@@ -9,6 +9,7 @@ import { DicePanel } from './DicePanel'
 import { CharactersTab, SceneTab, SessionsTab } from './GmPanel'
 import { DiceOverlay } from './DiceOverlay'
 import { HabilidadesPanel } from './HabilidadesPanel'
+import { InventarioTab } from './Inventario'
 import { PlayerPanel } from './PlayerPanel'
 import { VitalsPanel } from './VitalsPanel'
 import { NpcVitalsPanel } from './NpcVitalsPanel'
@@ -27,7 +28,7 @@ import { casasLivres, proximosNomes, tokensDoNpc } from '../lib/ajudantes'
 import type { HabilidadeUse } from '../lib/habilidades'
 
 type Props = { me: Me; onLeave: () => void }
-type Tab = 'mesa' | 'habilidades' | 'personagem' | 'sessoes' | 'cena' | 'personagens' | 'musica'
+type Tab = 'mesa' | 'habilidades' | 'personagem' | 'inventario' | 'sessoes' | 'cena' | 'personagens' | 'musica'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'mesa', label: 'Mesa' },
@@ -42,6 +43,7 @@ const PLAYER_TABS: { id: Tab; label: string }[] = [
   { id: 'mesa', label: 'Mesa' },
   { id: 'habilidades', label: 'Habilidades' },
   { id: 'personagem', label: 'Personagem' },
+  { id: 'inventario', label: 'Inventário' },
 ]
 
 const GM_SCENE_KEY = 'rpg.gmScene'
@@ -593,7 +595,8 @@ export function Table({ me, onLeave }: Props) {
             onTokenSize={setMyTokenSize}
           />
         )}
-        {(tab === 'mesa' || (!isGm && tab !== 'habilidades' && tab !== 'personagem')) && (
+        {!isGm && tab === 'inventario' && myCharacter && <InventarioTab character={myCharacter} />}
+        {tab === 'mesa' && (
           <DicePanel
             rolls={rolls.rows}
             characters={characters.rows}

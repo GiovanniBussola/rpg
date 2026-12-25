@@ -683,3 +683,24 @@ dialog.criar-personagem { width: min(1060px, calc(100vw - 32px)); }
   .criar-raca-rolagem { height: 220px; }
   .criar-atributos { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Inventário e Tibares */
+.inventario { display: flex; flex-direction: column; gap: 8px; }
+.inventario p { margin: 0; }
+.inv-tibares { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.inv-tibares > strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.inv-tibares form { display: flex; gap: 4px; }
+.inv-tibares input { width: 84px; height: 28px; padding: 0 6px; text-align: center; }
+.inv-tibares button:disabled { opacity: 0.45; }
+.inv-lista { list-style: none; margin: 0; padding: 0; }
+.inv-lista li { padding: 6px 0; border-top: 1px solid var(--border); }
+.inv-lista li:last-child { border-bottom: 1px solid var(--border); }
+.inv-item { display: flex; align-items: center; gap: 8px; }
+.inv-texto { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.inv-texto .muted { display: block; font-size: 0.85rem; }
+.inv-item.acabou .inv-texto { color: var(--muted); }
+.inv-quantidade { display: flex; align-items: center; gap: 4px; }
+.inv-quantidade strong { min-width: 24px; text-align: center; font-variant-numeric: tabular-nums; }
+.inv-form { display: flex; flex-direction: column; gap: 8px; }
+.inv-form-numeros { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; }
+.inv-form-numeros input { width: 100%; }

@@ -3,10 +3,13 @@ import { supabase, uploadImage } from '../lib/supabase'
 import type { Character, Npc, Scene, SceneImage, Session, Token } from '../lib/types'
 import { ATRIBUTOS, PERICIAS, type Oficio } from '../lib/sheet'
 import { daCriacao } from '../lib/personagem'
+import { destinosDe, type Destino } from '../lib/inventario'
 import { TOKEN_SIZES, proximosNomes, tokensDoNpc } from '../lib/ajudantes'
+import { useInventario, type InventarioDaMesa } from '../hooks/useInventario'
 import { Avatar } from './Avatar'
 import { CreateCharacter } from './CreateCharacter'
 import { BotoesDeEvolucao } from './EvoluirPersonagem'
+import { Inventario } from './Inventario'
 import { ParceirosDaFicha } from './ParceirosDaFicha'
 import { PersonagemResumo } from './PersonagemResumo'
 import { Section } from './Section'
@@ -484,25 +487,39 @@ function TokensSection(props: {
 
 export function CharactersTab({ characters, onUpdate }: { characters: Character[]; onUpdate: (id: string, p: Partial<Character>) => void }) {
   const [criando, setCriando] = useState(false)
+  const inv = useInventario()
+  const destinos = destinosDe(characters)
 
   return (
     <div className="gm">
       <section className="panel">
         <ul className="char-edit">
           {characters.map((c) => (
-            <CharacterRow key={c.id} character={c} onUpdate={onUpdate} />
+            <CharacterRow key={c.id} character={c} inv={inv} destinos={destinos} onUpdate={onUpdate} />
           ))}
         </ul>
         <button onClick={() => setCriando(true)}>+ Novo personagem</button>
         {criando && <CreateCharacter characters={characters} onClose={() => setCriando(false)} onCreated={() => setCriando(false)} />}
       </section>
+      <Section id="inventario-geral" title="Inventário geral">
+        <p className="muted small-text">É do grupo: os jogadores também veem e mexem.</p>
+        <Inventario dono={null} inv={inv} destinos={destinos} />
+      </Section>
     </div>
   )
 }
 
-function CharacterRow({ character: c, onUpdate }: { character: Character; onUpdate: (id: string, p: Partial<Character>) => void }) {
+type CharacterRowProps = {
+  character: Character
+  inv: InventarioDaMesa
+  destinos: Destino[]
+  onUpdate: (id: string, p: Partial<Character>) => void
+}
+
+function CharacterRow({ character: c, inv, destinos, onUpdate }: CharacterRowProps) {
   const [name, setName] = useState(c.name)
   const [showSheet, setShowSheet] = useState(false)
+  const [showInv, setShowInv] = useState(false)
 
   async function setImage(f: File) {
     try {
@@ -532,11 +549,15 @@ function CharacterRow({ character: c, onUpdate }: { character: Character; onUpda
         <button className={`small ${showSheet ? 'active' : ''}`} onClick={() => setShowSheet(true)}>
           Ficha
         </button>
+        <button className={`small ${showInv ? 'active' : ''}`} aria-expanded={showInv} onClick={() => setShowInv(!showInv)}>
+          Inventário
+        </button>
         <span className="grow" />
         <button className="small danger" onClick={() => confirm(`Apagar ${c.name}?`) && run(supabase.from('characters').delete().eq('id', c.id))}>
           Apagar
         </button>
       </div>
+      {showInv && <Inventario dono={c.id} inv={inv} destinos={destinos} />}
       {showSheet && <SheetEditor character={c} mestre onSave={(patch) => onUpdate(c.id, patch)} onClose={() => setShowSheet(false)} />}
     </li>
   )

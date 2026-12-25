@@ -61,6 +61,7 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
   - **Tamanho do token**: 0,5 a 6 quadrados. Muda os tokens do personagem em **todas as cenas**; quando o mestre coloca o
     personagem numa cena nova, o token já entra com esse tamanho. Só aparece quando o token está na cena atual.
   - **Ficha**: o mesmo editor do mestre (ver 3.4), sem o botão Fechar.
+- Na aba **Inventário** ele cuida dos próprios itens e T$ e dos do inventário geral (ver 3.4.2).
 - No box **PV e PM**, à esquerda do mapa, o jogador informa o que o próprio personagem perdeu ou recuperou (ver 3.4).
 
 ### O que o banco permite para jogadores (papel `anon`)
@@ -77,6 +78,8 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 | magias | tudo | não | não | não |
 | parceiros | não | não | não | não |
 | personagem_parceiros | tudo (só o que já foi acoplado) | não | não | não |
+| itens | tudo | sim | sim | sim (a interface limita ao próprio inventário e ao geral) |
+| bolsas | tudo | não | só pela função `mexer_tibares` (a interface limita à própria e à geral) | não |
 | auras | tudo | sim | não | sim (qualquer uma; a interface limita às que lançou e às que estão nele) |
 | tracks | tudo | não | não | não |
 | music_state | tudo | não | não | não |
@@ -86,6 +89,7 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 | npc_vitals | não | não | não | não |
 | turnos | tudo | não | não (a iniciativa dele entra por um gatilho em `rolls`) | não |
 | função `set_active_scene` | não executa | | | |
+| funções `mexer_tibares` e `mexer_quantidade` | executa (inventário, ver 3.4.2) | | | |
 | função `server_now` | executa (relógio do servidor, para a música) | | | |
 | storage `musicas` | leitura pública por URL | não | não | não |
 | storage `assets` | leitura pública por URL | não | não | não |
@@ -378,6 +382,18 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
   Título) não entra: o mestre acopla quando acontecer.
 - O site não aplica os bônus, não confere o limite de parceiros e não sobe o nível deles sozinho.
 
+### 3.4.2 Inventário e Tibares
+
+- Um inventário **por personagem** e um **geral**, do grupo. Cada um tem uma lista de itens e um total de **Tibares (T$)**.
+- **Item**: um texto (até 200 letras), quantidade opcional e valor opcional, de uma unidade, em T$ (aceita centavos: `0,5`). Com quantidade,
+  a lista mostra − e +. Em 0 o item fica apagado na lista, até alguém pôr mais ou apagar.
+- **Tibares**: digita-se quanto e escolhe **Gastar** ou **Receber**. Não dá para gastar mais do que há.
+- **Onde**: o jogador tem a aba **Inventário**, com o dele e o geral. O mestre abre o de cada um no botão **Inventário** da aba Personagens
+  e tem o geral no fim dela. Em **Editar**, "Onde está" passa o item inteiro para outro inventário: o jogador, entre o dele e o geral; o mestre, entre todos.
+- Tudo grava na hora, sem o "Salvar ficha", e não fica em `characters.sheet`.
+- T$, − e + são somados **no banco** (`mexer_tibares`, `mexer_quantidade`), para duas pessoas mexendo juntas no geral não apagarem a conta uma da outra.
+- O valor do item é só informação: o site não desconta T$ ao adicionar um item nem calcula carga.
+
 ### 3.5 NPCs (biblioteca)
 
 Janela aberta pelo botão **Biblioteca** da box **NPCs**, à esquerda do mapa, só na tela do mestre (`src/components/NpcLibrary.tsx`). Tabela `npcs`.
@@ -653,7 +669,7 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
 - Nas abas sem chat, uma faixa no rodapé do painel mostra a **última rolagem**; clicar nela abre a aba Mesa.
 - Painel lateral à direita com 380 px; em telas com menos de 900 px o painel vai para baixo do mapa.
 - Coluna à esquerda do mapa com 290 px: box de turnos (todos, ver 3.5.1), box de PV e PM (o jogador vê o seu; o mestre, todos, ver 3.4) e, para o mestre, box dos NPCs, com o botão da biblioteca (ver 3.5). Com todas recolhidas, vira uma faixa estreita; em telas com menos de 900 px, entre o mapa e o painel.
-- Abas do mestre: **Mesa** (dados), **Habilidades**, **Sessões**, **Cena**, **Personagens**, **Música**. Jogadores veem **Mesa**, **Habilidades** e **Personagem**.
+- Abas do mestre: **Mesa** (dados), **Habilidades**, **Sessões**, **Cena**, **Personagens**, **Música**. Jogadores veem **Mesa**, **Habilidades**, **Personagem** e **Inventário**.
 - Seções com título podem ser recolhidas; o estado fica salvo no navegador (`rpg.sections`).
 - Logo abaixo do cabeçalho do painel (em todas as abas) fica o player de música: controle completo para o mestre, só o volume para os jogadores (ver 3.10).
 
@@ -739,8 +755,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0027_grimorio.sql` | tabela `magias` (biblioteca, todos leem), RLS, Realtime; `habilidades.circulo` e `magia_id`; as magias de Tuk e Somni entram na biblioteca e viram o grimório deles |
 | `0028_magias_dos_livros.sql` | mais 213 magias na biblioteca; tipo, escola, alcance etc. das 36 que já existiam; Consagrar e Cólera de Azgher completas |
 | `0029_parceiros.sql` | tabelas `parceiros` (catálogo, só o mestre) e `personagem_parceiros` (nas fichas, todos leem), RLS, gatilho `copiar_parceiro`, Realtime da segunda. Os dados do catálogo são um arquivo à parte (3.4.1) |
+| `0030_inventario.sql` | tabelas `itens` e `bolsas` (T$), `character_id` nulo = inventário geral; funções `mexer_tibares` e `mexer_quantidade`, RLS, Realtime |
 
-Para mudar o banco, **crie um arquivo novo** (`0030_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0031_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 O banco usa o motor **OrioleDB** (1.10), que tem um defeito: um `update` que muda uma coluna **indexada** numa linha grande (como as
@@ -765,6 +782,7 @@ Relações principais:
 - `habilidades.character_id` → `characters` (apagar personagem apaga as habilidades dele)
 - `personagem_parceiros.character_id` → `characters` (apagar personagem apaga os parceiros dele)
 - `personagem_parceiros.parceiro_id` → `parceiros` (apagar do catálogo deixa nulo; o da ficha continua)
+- `itens.character_id` e `bolsas.character_id` → `characters` (apagar personagem apaga os itens e os T$ dele)
 - `habilidades.magia_id` → `magias` (apagar a magia da biblioteca deixa nulo; a do grimório continua)
 
 Storage: bucket público `musicas` (pasta `faixas/`; só o mestre envia; MP3, OGG e M4A até 50 MB).
@@ -807,11 +825,13 @@ src/
     personagem.ts ........ contas da criação: treinos, PV, PM, perícias e pré-requisitos
     evolucao.ts .......... subir de nível e trocar escolhas: muda a ficha pela diferença
     parceiros.ts ......... parceiros e montarias: tipos e o que a criação dá (sem os textos, que só ficam no banco)
+    inventario.ts ........ tipos do inventário, escrever e ler valores em T$
     livros.ts ............ livros citados e a etiqueta "livro, página"
     vitals.ts ............ PV/PM temporários: perdas e gastos saem primeiro do temporário
   hooks/
     useTable.ts .......... lê uma tabela e relê a cada mudança vinda do Realtime
     useCatalogoParceiros.ts  lê o catálogo de parceiros (só mestre)
+    useInventario.ts ..... itens e Tibares de todos os inventários e as ações
     useSession.ts ........ sessão de login do mestre
     useMusic.ts .......... música: biblioteca, playlists, envio e compressão, estado, relógio do servidor, downloads, motor e comandos do mestre
     useSpellEffects.ts ... projéteis de habilidades em andamento, enviados a todos pelo Broadcast do Realtime
@@ -837,6 +857,7 @@ src/
     DiceOverlay.tsx ...... animação 3D sobre o mapa
     GmPanel.tsx .......... abas do mestre: SessionsTab, SceneTab, CharactersTab (com SheetEditor)
     PlayerPanel.tsx ...... aba Personagem do jogador: imagem e tamanho do token, ficha (reusa SheetEditor)
+    Inventario.tsx ....... inventário e Tibares: aba do jogador e lista usada também na aba Personagens
     VitalsPanel.tsx ...... box à esquerda do mapa com PV e PM dos personagens
     NpcVitalsPanel.tsx ... box dos NPCs à esquerda do mapa: PV e PM dos que estão na cena e botão da biblioteca (só mestre)
     NpcLibrary.tsx ....... janela da biblioteca de NPCs (busca, adicionar na cena) e janela de criar/editar
