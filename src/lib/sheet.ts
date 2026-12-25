@@ -20,8 +20,9 @@ export type Sheet = {
   /** Classe, nível, origem, divindade e poderes da criação. São informativos: PV, PM e perícias já saíram calculados. */
   classe?: ClasseEscolhida
   origem?: OrigemEscolhida
-  /** Um dos deuses ou "Panteão". */
+  /** `id` da devoção (`deuses.ts`). */
   divindade?: string
+  fundamentalista?: true
   poderes?: PoderEscolhido[]
   /** Perícias treinadas na criação: ids de perícia e "oficio:nome". */
   treinadas?: string[]

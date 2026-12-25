@@ -586,10 +586,26 @@ button.small.music-modo.active { border-color: transparent; }
 .char-novo-mais { display: grid; place-items: center; width: 56px; height: 56px; border: 2px dashed var(--borda-ativa); border-radius: 50%; font-size: 1.6rem; color: var(--muted); }
 .home-aviso { margin: 12px 0 0; }
 .stack > .home-aviso { margin: 0; }
-dialog.criar-personagem { width: min(860px, calc(100vw - 32px)); }
-.criar-personagem h3 { margin: 22px 0 8px; }
+dialog.criar-personagem { width: min(1060px, calc(100vw - 32px)); }
+.criar-personagem > .hab-form { height: min(780px, calc(100dvh - 34px)); }
+.criar-personagem h3 { margin: 0 0 12px; }
+.criar-personagem h3 .small-text { margin-left: 6px; font-weight: 400; }
+.criar-personagem .hab-modal-corpo * ~ h3 { margin-top: 22px; }
+.criar-etapas { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr); }
+.criar-etapas > nav { overflow-y: auto; border-right: 1px solid var(--border); }
+.criar-etapas ol { margin: 0; padding: 8px; list-style: none; }
+.criar-etapas nav button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 6px 8px; border-color: transparent; background: transparent; text-align: left; }
+.criar-etapas nav button:hover { background: var(--panel-2); }
+.criar-personagem .criar-etapas nav button.active { border-color: transparent; background: var(--panel-2); }
+.criar-numero { display: grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; border: 1px solid var(--borda-ativa); border-radius: 50%; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.criar-numero.pronta { border-color: var(--accent-2); background: var(--accent-2); color: var(--campo-texto); }
+.criar-etapa-nome { display: flex; flex-direction: column; min-width: 0; }
+.criar-etapa-nome .muted { font-size: 0.8rem; font-weight: 400; overflow-wrap: anywhere; }
+.criar-etapas nav button.active .criar-numero:not(.pronta) { border-color: var(--accent-2); color: var(--accent-2); }
+.criar-concedidos { display: flex; flex-direction: column; gap: 12px; }
+.criar-gastam { margin: 6px 0; padding: 0; list-style: none; columns: 2 260px; line-height: 1.7; }
 .criar-personagem h4 { margin: 0; }
-.criar-identidade { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+.criar-identidade { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
 .criar-identidade .field { min-width: 180px; }
 .criar-metodos { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .criar-metodos strong { margin: 0 0 0 8px; }
@@ -602,14 +618,16 @@ dialog.criar-personagem { width: min(860px, calc(100vw - 32px)); }
 .criar-passo { display: flex; align-items: center; justify-content: space-between; }
 .criar-passo button { width: 32px; height: 30px; padding: 0; font-size: 1rem; }
 .criar-raca { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; }
-.criar-raca-lista { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.criar-raca-rolagem { height: 380px; overflow-y: auto; }
+.criar-raca-lista { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.criar-raca-rolagem { height: min(440px, calc(100dvh - 380px)); min-height: 220px; overflow-y: auto; }
 .criar-raca-rolagem h4 { padding: 8px 4px 4px; font-size: 0.8rem; color: var(--muted); }
 .criar-raca-rolagem button { display: flex; flex-direction: column; width: 100%; margin-bottom: 4px; text-align: left; border-color: transparent; }
 .criar-raca-rolagem button:hover { border-color: #8f96a6; }
 .criar-raca-rolagem .muted { font-size: 0.8rem; font-weight: 400; }
 .criar-raca-detalhe { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .criar-raca-nome { font-size: 1.15rem; }
+.criar-raca-detalhe p { margin: 0; line-height: 1.45; }
+.criar-personagem .criar-gastam-titulo { margin-top: 18px; }
 .criar-escolhas > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .criar-falta { color: var(--accent-2); }
 .criar-raca-detalhe details summary, .criar-pericias details summary { cursor: pointer; }
@@ -633,6 +651,8 @@ dialog.criar-personagem { width: min(860px, calc(100vw - 32px)); }
 .criar-aumentos strong { min-width: 24px; text-align: center; }
 .fonte { white-space: nowrap; font-size: 0.8rem; font-weight: 400; color: var(--muted); }
 .raca-beneficios { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; line-height: 1.45; overflow-wrap: anywhere; }
+.raca-resumo { padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.raca-resumo > .raca-beneficios { margin-top: 8px; }
 .raca-resumo summary { cursor: pointer; }
 .raca-resumo p { margin: 8px 0; }
 .raca-notas { white-space: pre-wrap; }
@@ -641,7 +661,14 @@ dialog.criar-personagem { width: min(860px, calc(100vw - 32px)); }
 .npc-lista select { width: auto; }
 .criar-poderes-marcados .raca-beneficios { margin: 8px 0 4px; }
 @media (max-width: 640px) {
+  .criar-etapas { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .criar-etapas > nav { border-right: none; border-bottom: 1px solid var(--border); }
+  .criar-etapas ol { display: flex; justify-content: space-between; }
+  .criar-etapas nav button { width: auto; min-height: 40px; padding: 4px; }
+  .criar-etapas .criar-etapa-nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .criar-identidade { gap: 8px; }
   .criar-raca { grid-template-columns: minmax(0, 1fr); }
+  .criar-raca-lista { position: static; align-self: auto; }
   .criar-raca-rolagem { height: 220px; }
   .criar-atributos { grid-template-columns: minmax(0, 1fr); }
 }

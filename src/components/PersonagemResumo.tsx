@@ -1,9 +1,11 @@
 import { classeDe, opcoesDaClasse, type Classe, type ClasseEscolhida, type Proficiencia } from '../lib/classes'
 import { origemDe, poderesDaOrigem, temUnico, treinosDaOrigem } from '../lib/origens'
 import { nomeTreino } from '../lib/personagem'
-import { poderDe, quantasVezes, type PoderEscolhido } from '../lib/poderes'
+import { devocaoDe } from '../lib/deuses'
+import { poderDe, quantasVezes, type PoderEscolhido, type TipoPoder } from '../lib/poderes'
 import { ATRIBUTOS, type Sheet } from '../lib/sheet'
 import { Fonte } from './CriarPartes'
+import { SobreDevocao } from './EscolherDivindade'
 import { RacaResumo } from './RacaResumo'
 
 const PROFICIENCIAS: Record<Proficiencia, string> = { marciais: 'armas marciais', pesadas: 'armaduras pesadas', escudos: 'escudos' }
@@ -47,12 +49,18 @@ export function HabilidadesDaClasse({ classe, escolha, proximas = true }: { clas
   )
 }
 
-/** Raça, classe, origem e poderes na ficha, recolhidos e só para leitura. */
+/** Raça, classe, origem, devoção e poderes na ficha, recolhidos e só para leitura. */
 export function PersonagemResumo({ sheet }: { sheet: Sheet | undefined }) {
   const classe = classeDe(sheet?.classe?.id)
   const origem = origemDe(sheet?.origem?.id)
-  const deClasse = (sheet?.poderes ?? []).filter((p) => poderDe(p.id)?.tipo === 'classe')
-  const poderes = (sheet?.poderes ?? []).filter((p) => !deClasse.includes(p))
+  const devocao = devocaoDe(sheet?.divindade)
+  const poderes = sheet?.poderes ?? []
+  const daDevocao = poderes.filter((p) => devocao && poderDe(p.id)?.deuses?.includes(devocao.id))
+  const doTipo = (tipo: TipoPoder) => poderes.filter((p) => poderDe(p.id)?.tipo === tipo)
+  const deClasse = doTipo('classe')
+  const deRaca = doTipo('raca')
+  const gerais = poderes.filter((p) => ![...daDevocao, ...deClasse, ...deRaca].includes(p))
+  const grupos: [string, PoderEscolhido[]][] = [['Poderes de classe', deClasse], ['Poderes de raça', deRaca], ['Poderes gerais', gerais]]
   return (
     <>
       <RacaResumo escolha={sheet?.raca} calculada={Boolean(sheet?.classe)} />
@@ -92,21 +100,25 @@ export function PersonagemResumo({ sheet }: { sheet: Sheet | undefined }) {
           {sheet.origem.notas && <p className="raca-notas">{sheet.origem.notas}</p>}
         </details>
       )}
-      {deClasse.length > 0 && (
+      {devocao && (
         <details className="raca-resumo">
           <summary>
-            <strong>Poderes de classe</strong> <span className="muted">{deClasse.reduce((s, p) => s + quantasVezes(p), 0)}</span>
+            <strong>{devocao.nome}</strong> <span className="muted">{sheet?.fundamentalista ? 'devoção, fundamentalista' : 'devoção'}</span> <Fonte de={devocao} />
           </summary>
-          <ListaDePoderes poderes={deClasse} />
+          <SobreDevocao d={devocao} fundamentalista={Boolean(sheet?.fundamentalista)} />
+          <ListaDePoderes poderes={daDevocao} />
         </details>
       )}
-      {(poderes.length > 0 || sheet?.divindade) && (
-        <details className="raca-resumo">
-          <summary>
-            <strong>Poderes gerais</strong> <span className="muted">{[poderes.length || '', sheet?.divindade && `devoto ${sheet.divindade === 'Panteão' ? 'do' : 'de'} ${sheet.divindade}`].filter(Boolean).join(' · ')}</span>
-          </summary>
-          <ListaDePoderes poderes={poderes} />
-        </details>
+      {grupos.map(
+        ([nome, l]) =>
+          l.length > 0 && (
+            <details key={nome} className="raca-resumo">
+              <summary>
+                <strong>{nome}</strong> <span className="muted">{l.reduce((s, p) => s + quantasVezes(p), 0)}</span>
+              </summary>
+              <ListaDePoderes poderes={l} />
+            </details>
+          ),
       )}
     </>
   )

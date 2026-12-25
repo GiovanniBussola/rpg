@@ -556,12 +556,6 @@ export const PODERES: Poder[] = [
 const POR_ID = new Map(PODERES.map((p) => [p.id, p]))
 export const poderDe = (id: string | undefined): Poder | undefined => (id ? POR_ID.get(id) : undefined)
 
-/** Os 20 deuses do Panteão, na ordem do livro. */
-export const DEUSES = [
-  'Aharadak', 'Allihanna', 'Arsenal', 'Azgher', 'Hyninn', 'Kallyadranoch', 'Khalmyr', 'Lena', 'Lin-Wu', 'Marah',
-  'Megalokk', 'Nimb', 'Oceano', 'Sszzaas', 'Tanna-Toh', 'Tenebra', 'Thwor', 'Thyatis', 'Valkaria', 'Wynna',
-] as const
-
 /**
  * O que a ficha guarda (`sheet.poderes`). `nota`: a resposta de `pede`; `vezes`: quantas, se mais de uma;
  * `atributos`: onde foi cada Aumento de Atributo.
@@ -573,3 +567,6 @@ export const ehAumento = (id: string) => id.endsWith('/aumento-de-atributo')
 /** Quantos poderes a escolha gasta. */
 export const quantasVezes = (p: PoderEscolhido) =>
   ehAumento(p.id) ? Object.values(p.atributos ?? {}).reduce((s, n) => s + n, 0) : (p.vezes ?? 1)
+
+/** O poder é da raça, em qualquer opção dela. */
+export const ehDaRaca = (p: Poder, raca: string) => Boolean(p.racas?.some((r) => r.split('/')[0] === raca))

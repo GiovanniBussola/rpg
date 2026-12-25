@@ -1,4 +1,5 @@
 import { CLASSES, classeDe, opcoesDaClasse, type Classe, type ClasseEscolhida, type Treino } from './classes'
+import { devocaoDe, podeSerDevoto, quantosConcedidos } from './deuses'
 import { idDe } from './livros'
 import { origemDe, poderesDaOrigem, temUnico, treinosDaOrigem, type OrigemEscolhida } from './origens'
 import { OUTRAS_RACAS, PODERES, poderDe, quantasVezes, type Poder, type PoderEscolhido } from './poderes'
@@ -29,7 +30,9 @@ export type Escolhas = {
   raca: RacaEscolhida | null
   classe: ClasseEscolhida | null
   origem: OrigemEscolhida | null
+  /** `id` da devoção ou vazio. */
   divindade: string
+  fundamentalista: boolean
   poderes: PoderEscolhido[]
   pericias: EscolhaPericias
 }
@@ -325,7 +328,11 @@ const NIVEIS_DO_VASSALO = [2, 4, 6, 7, 9, 12, 14, 16, 18]
 export function poderesDaClasse(e: ClasseEscolhida): number {
   return classeDe(e.id)?.semPoderes ? NIVEIS_DO_VASSALO.filter((n) => n <= e.nivel).length : e.nivel - 1
 }
-export const poderesGastos = (e: Escolhas) => e.poderes.reduce((s, p) => s + quantasVezes(p), 0)
+/** Marcados que gastam escolha: os que a devoção concede não contam. */
+export function poderesGastos(e: Escolhas): number {
+  const concedidos = e.poderes.filter((p) => poderDe(p.id)?.deuses?.includes(e.divindade)).length
+  return e.poderes.reduce((s, p) => s + quantasVezes(p), 0) - Math.min(concedidos, quantosConcedidos(devocaoDe(e.divindade), e.classe, e.fundamentalista))
+}
 
 /** Id da classe básica: uma variante usa os poderes dela. */
 export const classeBasica = (id: string | undefined) => classeDe(id)?.varianteDe ?? id
@@ -354,7 +361,10 @@ function bonusEmVigor(e: Escolhas): Bonus[] {
   const raca = racaDe(e.raca?.id)
   const chaves = raca && e.raca ? [raca.id, ...opcoesMarcadas(raca, e.raca).map((o) => `${raca.id}/${o.id}`)] : []
   const origem = temOrigem(e.raca) ? origemDe(e.origem?.id) : undefined
+  const devocao = devocaoDe(e.divindade)
   return [
+    // Devoção Ampla (Deuses de Arton, p. 11).
+    devocao?.ampla && podeSerDevoto(devocao, e.raca, e.classe).ok ? { pm: 2 * patamar(nivel) } : undefined,
     ...chaves.map((k) => BONUS_RACA[k]?.(c)),
     ...poderes.map((k) => BONUS_PODER[k]?.(c)),
     { pm: PM_VIRTUDES[Math.min(5, poderes.filter((k) => k.startsWith(VIRTUDE)).length)] },
@@ -468,6 +478,7 @@ export function requisitos(poder: Poder, e: Escolhas, lista = treinadas(e)): Req
   const nota = (id: string) => e.poderes.find((p) => p.id === id)?.nota ?? ''
   const circulo = classe?.circulos?.filter((n) => n <= nivel).length ?? 0
   const habilidades = habilidadesDaClasse(e.classe)
+  const devocao = devocaoDe(e.divindade)
   const nomes = outros.map((id) => poderDe(id)!.nome)
   /** Tudo que se tem e pode servir de pré-requisito, pelo nome. */
   const meus = new Set([...nomes, ...habilidades].map(idDe))
@@ -506,11 +517,11 @@ export function requisitos(poder: Poder, e: Escolhas, lista = treinadas(e)): Req
     if ((m = p.match(/^(Um|Dois) poder(?:es)? de (.+)$/))) return nomes.filter((n) => comecaCom(m![2], n)).length >= (m[1] === 'Um' ? 1 : 2)
     if (p === 'Ter um familiar') return meus.has('familiar') || null
     if (p === 'Não ter Forma Selvagem') return !meus.has('forma-selvagem')
-    if (p === 'Devoto de um deus maior') return Boolean(e.divindade) && e.divindade !== 'Panteão'
+    if (p === 'Devoto de um deus maior') return Boolean(devocao) && !devocao!.ampla
     if ((m = p.match(/^Devoto de (.+)$/)) && p !== 'Devoto de um deus de energia positiva') return m[1].split(/, | ou /).includes(e.divindade)
     if (p === 'Não ser humano') return e.raca ? e.raca.id !== 'humano' : null
     if (p === 'Outro poder de grupo') return outros.some((id) => poderDe(id)?.tipo === 'grupo' && id !== 'exercito-de-um-grupo-so')
-    if (p === 'Devoto de um deus de energia positiva') return e.divindade ? null : false
+    if (p === 'Devoto de um deus de energia positiva') return devocao ? { Positiva: true, Qualquer: null, Negativa: false }[devocao.energia] : false
     if ((m = p.match(/^Proficiência com (armaduras pesadas|escudos)$/))) {
       const qual = m[1] === 'escudos' ? 'escudos' : 'pesadas'
       if (classe?.proficiencias.includes(qual) || (qual === 'pesadas' && classe?.id === 'vassalo' && nivel >= 3)) return true

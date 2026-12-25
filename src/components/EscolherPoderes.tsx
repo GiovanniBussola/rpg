@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { CLASSES, classeDe } from '../lib/classes'
 import { LIVROS, idDe, type Livro } from '../lib/livros'
 import { carismaPerdido, classeBasica, habilidadesDaClasse, patamar, poderesDaClasse, poderesGastos, poderesTotais, requisitos, treinadas, type Escolhas as Dados } from '../lib/personagem'
-import { PODERES, TIPOS, ehAumento, poderDe, type Poder, type PoderEscolhido, type TipoPoder } from '../lib/poderes'
+import { RACAS, racaDe } from '../lib/racas'
+import { PODERES, TIPOS, ehAumento, ehDaRaca, poderDe, type Poder, type PoderEscolhido, type TipoPoder } from '../lib/poderes'
 import { ATRIBUTOS } from '../lib/sheet'
 import { chave } from '../lib/texto'
 import { Busca, Fonte } from './CriarPartes'
@@ -16,6 +17,7 @@ export function EscolherPoderes({ dados, onChange }: { dados: Dados; onChange: (
   const [tipo, setTipo] = useState<TipoPoder>('classe')
   // Vazio = a do personagem.
   const [outraClasse, setOutraClasse] = useState('')
+  const [outraRaca, setOutraRaca] = useState('')
   const [livro, setLivro] = useState<Livro | ''>('')
   const [soPossiveis, setSoPossiveis] = useState(false)
   const lista = treinadas(dados)
@@ -25,6 +27,9 @@ export function EscolherPoderes({ dados, onChange }: { dados: Dados; onChange: (
   const { classe } = dados
   const minha = classeBasica(classe?.id)
   const daClasse = outraClasse || minha
+  const raca = racaDe(dados.raca?.id)
+  // Vazio = a do personagem; "todas" = sem filtro.
+  const daRaca = outraRaca || raca?.id || 'todas'
   const habilidades = habilidadesDaClasse(classe).map(idDe)
   /** Já vem como habilidade da classe (ex.: Alquimista Iniciado do alquimista). */
   const vemDaClasse = (p: Poder) => p.tipo === 'classe' && habilidades.includes(idDe(p.nome))
@@ -33,7 +38,7 @@ export function EscolherPoderes({ dados, onChange }: { dados: Dados; onChange: (
   // A busca olha todos os tipos; sem ela, só o tipo marcado.
   const achados = PODERES.filter(
     (p) =>
-      (termo ? chave(p.nome).includes(termo) : p.tipo === tipo && (tipo !== 'classe' || p.classe === daClasse)) &&
+      (termo ? chave(p.nome).includes(termo) : p.tipo === tipo && (tipo !== 'classe' || p.classe === daClasse) && (tipo !== 'raca' || daRaca === 'todas' || ehDaRaca(p, daRaca))) &&
       (!livro || p.livro === livro) &&
       (!soPossiveis || requisitos(p, dados, lista).every((r) => r.ok !== false)),
   )
@@ -62,7 +67,7 @@ export function EscolherPoderes({ dados, onChange }: { dados: Dados; onChange: (
     <div className="criar-poderes">
       {classe && (
         <p role="status">
-          Pela classe, no {classe.nivel}º nível: <strong>{poderesDaClasse(classe)}</strong>, de classe ou gerais. Escolhidos aqui: <strong>{poderesGastos(dados)}</strong>. Raça e outras habilidades podem dar mais.
+          Pela classe, no {classe.nivel}º nível: <strong>{poderesDaClasse(classe)}</strong>, de classe, de raça ou gerais. Escolhidos aqui: <strong>{poderesGastos(dados)}</strong>, sem contar os da devoção. Raça e outras habilidades podem dar mais.
         </p>
       )}
       {daOrigem.length > 0 && (
@@ -135,7 +140,7 @@ export function EscolherPoderes({ dados, onChange }: { dados: Dados; onChange: (
       <div className="criar-metodos" role="group" aria-label="Tipo de poder">
         {TIPOS.map((t) => (
           <button key={t.id} type="button" className={`small ${!termo && tipo === t.id ? 'active' : ''}`} aria-pressed={!termo && tipo === t.id} onClick={() => (setTipo(t.id), setBusca(''))}>
-            {t.nome}
+            {t.id === 'raca' && raca ? `Raça (${raca.nome.toLowerCase()})` : t.nome}
           </button>
         ))}
       </div>
@@ -152,8 +157,21 @@ export function EscolherPoderes({ dados, onChange }: { dados: Dados; onChange: (
           </select>
         </label>
       )}
+      {!termo && tipo === 'raca' && (
+        <label className="field criar-divindade">
+          <span>Poderes de</span>
+          <select value={daRaca} onChange={(e) => setOutraRaca(e.target.value === raca?.id ? '' : e.target.value)}>
+            <option value="todas">Todas as raças</option>
+            {RACAS.filter((r) => r.id === raca?.id || PODERES.some((p) => ehDaRaca(p, r.id))).map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {/* A chave volta a lista ao começo quando o filtro muda. */}
-      <ul key={`${tipo} ${daClasse} ${termo}`} className="criar-poderes-lista" aria-label="Poderes para escolher">
+      <ul key={`${tipo} ${daClasse} ${daRaca} ${termo}`} className="criar-poderes-lista" aria-label="Poderes para escolher">
         {achados.map((p) => {
           const daHabilidade = vemDaClasse(p)
           const tem = totais.includes(p.id) || daHabilidade

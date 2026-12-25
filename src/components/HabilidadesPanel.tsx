@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { PLAYERS_BUCKET, PLAYER_IMAGE_MAX_BYTES, supabase, uploadImage } from '../lib/supabase'
 import { danosDe, juntarDados, limparDanos, type Dano } from '../lib/danos'
 import { rollExpression } from '../lib/dice'
+import { paraHabilidade, type ComPM } from '../lib/gastos'
 import { chave } from '../lib/texto'
 import { DanosEditor } from './DanosEditor'
 import { KIND_LABEL, SQUARE_M, formatMeters, metersToSquares } from '../lib/areas'
@@ -37,6 +38,7 @@ import type { AreaKind, Aura, Character, Token } from '../lib/types'
 import { available } from '../lib/vitals'
 import { SizeSelect } from './GmPanel'
 import { MagiaLibrary } from './MagiaLibrary'
+import { PoderLibrary } from './PoderLibrary'
 import { Section } from './Section'
 import { NumberInput as CampoNumero } from './VitalsPanel'
 
@@ -87,7 +89,7 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
   const [visao, setVisao] = useState<'grimorio' | 'outras' | null>(null)
   const noGrimorio = visao ? visao === 'grimorio' : magias.length > 0 || outras.length === 0
   const habilidades = noGrimorio ? magias : outras
-  const [biblioteca, setBiblioteca] = useState(false)
+  const [biblioteca, setBiblioteca] = useState<'magias' | 'poderes' | null>(null)
   const [error, setError] = useState<string | null>(null)
   // Habilidade usada por último: o aviso de erro aparece nela, e não no fim da lista.
   const [erroEm, setErroEm] = useState<string | null>(null)
@@ -163,6 +165,19 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
     const nova = data as Habilidade
     table.setRows((rs) => (rs.some((x) => x.id === nova.id) ? rs : [...rs, nova]))
     setVisao('grimorio')
+    return null
+  }
+
+  /** Copia habilidades dos livros para a lista Outras. Devolve a mensagem de erro ou nulo. */
+  async function adicionarPoderes(l: ComPM[]): Promise<string | null> {
+    const { data, error } = await supabase
+      .from('habilidades')
+      .insert(l.map((g, i) => ({ ...paraHabilidade(g), character_id: charId, sort: proximoSort() + i })))
+      .select()
+    if (error) return error.message
+    const novas = data as Habilidade[]
+    table.setRows((rs) => [...rs, ...novas.filter((n) => !rs.some((x) => x.id === n.id))])
+    setVisao('outras')
     return null
   }
 
@@ -340,11 +355,9 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
           </button>
         ))}
       </div>
-      {noGrimorio && (
-        <button type="button" className="primary hab-biblioteca" onClick={() => setBiblioteca(true)}>
-          Biblioteca de magias
-        </button>
-      )}
+      <button type="button" className="primary hab-biblioteca" onClick={() => setBiblioteca(noGrimorio ? 'magias' : 'poderes')}>
+        {noGrimorio ? 'Biblioteca de magias' : 'Habilidades dos livros que gastam PM'}
+      </button>
 
       {poder && (
         <details className="poder-resumo">
@@ -497,14 +510,17 @@ export function HabilidadesPanel({ isGm, characters, onCast, onUse, hasMap, onSc
           </button>
         </div>
       )}
-      {biblioteca && (
+      {biblioteca === 'magias' && (
         <MagiaLibrary
           personagem={character.name}
           grimorio={magias}
           onAdd={adicionarMagia}
           onRemove={(id) => void remove(id)}
-          onClose={() => setBiblioteca(false)}
+          onClose={() => setBiblioteca(null)}
         />
+      )}
+      {biblioteca === 'poderes' && (
+        <PoderLibrary personagem={character.name} sheet={character.sheet} jaTem={outras.map((h) => h.name)} onAdd={adicionarPoderes} onClose={() => setBiblioteca(null)} />
       )}
       {editing && (
         <HabilidadeForm

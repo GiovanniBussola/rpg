@@ -263,6 +263,10 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
 - **Criar personagem** (`src/components/CreateCharacter.tsx`): botão na tela inicial e em **+ Novo personagem** na aba. Só o
   mestre cria, porque o banco não deixa o `anon` inserir em `characters`; sem login, o botão da tela inicial leva ao login e a
   janela abre em seguida. Nada é gravado antes de **Criar personagem**.
+  - **Etapas**, na ordem do livro base (p. 16): Atributos, Raça, Classe, Origem, Divindade, Perícias, Poderes (com parceiros e
+    montarias) e Toques finais (PV, PM e o que vai para a aba Habilidades). Dá para abrir qualquer uma a qualquer hora; o número
+    fica dourado quando nada falta nela. Criar com algo faltando leva à etapa e diz o que é. Equipamento fica na ficha física e
+    as magias entram pela biblioteca.
   - **Atributos** (livro base, p. 17), em três modos: **Pontos** (10 pontos; −1 devolve 1, e 1, 2, 3 e 4 custam 1, 2, 4 e 7),
     **Rolagem** (4d6 sem o menor, seis vezes; enquanto a soma dos atributos for menor que 6, o menor é rolado de novo; os valores
     são distribuídos livremente) e **Digitar** (valores prontos, antes da raça). Sobrar pontos não impede criar.
@@ -276,6 +280,11 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
     Uma classe só, do 1º ao 20º nível. Mostra as habilidades fixas; magias, escolas e afins vão no campo de texto.
   - **Origem** (`src/lib/origens.ts`): 35 do livro base (dois benefícios da lista), 30 do Heróis de Arton (benefício único, vem
     inteiro) e "Origem própria". Golem, golem desperto e mashin não têm origem.
+  - **Divindade** (`src/lib/deuses.ts`): os 20 deuses do livro base (p. 96 a 105) e as três devoções amplas do Deuses de Arton
+    (Panteão, Arton e o bem). Mostra crenças, obrigações, energia, arma e poderes concedidos. É opcional, menos para clérigo,
+    druida, frade e paladino. Raça ou classe que o deus não aceita **só avisa**. O devoto escolhe um poder concedido (dois
+    nessas quatro classes) e o **fundamentalista** (Deuses de Arton, p. 11), um a mais, com o dogma dele. Eles não contam entre os
+    poderes da classe. Devoção ampla não dá poder concedido: soma 2 PM por patamar.
   - **Perícias**: as da classe, a quantidade da lista da classe, uma por ponto de Inteligência e "Outras" (raça, poder, habilidade),
     sem limite. Cada perícia conta em uma fonte só. Origem do Heróis de Arton que repete uma treinada dá outra da lista da classe.
   - **Poderes de classe** (`src/lib/poderesClasse.ts`): 635, das 14 classes do livro base (com os do Heróis de Arton), do treinador e
@@ -286,6 +295,9 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
     **Aumento de Atributo** soma +1 por escolha, cada atributo no máximo uma vez por patamar (níveis 1, 5, 11 e 17).
   - **Poderes gerais** (`src/lib/poderes.ts`): 404, de combate, destino, magia, concedidos, Tormenta, raça e grupo, do livro base, Heróis,
     Deuses e Bestiário de Arton. Pré-requisito que falta **só avisa**, e não há limite de quantidade: quem decide é o mestre.
+    Os de raça aparecem na própria etapa Raça e, em Poderes, o tipo Raça abre nos da raça escolhida.
+  - **Habilidades com PM** (`src/lib/gastos.ts`): ao criar, tudo que o personagem tem e gasta PM (classe até o nível, raça, origem e
+    poderes) entra na aba Habilidades, em Outras, com o custo (ver 3.8). Se essa gravação falhar, o personagem fica criado e há um aviso.
   - **Cálculo** (`src/lib/personagem.ts`): PV, PM e valor das perícias (metade do nível + atributo + treino + bônus fixos). Perícia que
     só vale treinada fica vazia sem treino. Os poderes que mudam atributos (Aumento de Atributo, heranças do feiticeiro) entram antes da conta. PV e PM podem ser trocados antes de criar; o personagem começa cheio.
     **Não entram**: penalidade de armadura, tamanho, bônus condicionais, trocas de atributo, a perda de Carisma por poderes da Tormenta
@@ -331,8 +343,8 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
   `{"atributos":{"sab":6},"pericias":{"fortitude":15},"oficios":[{"nome":"Ferreiro","valor":8}]}`.
   As chaves de atributo e perícia são os `id` de `ATRIBUTOS` e `PERICIAS` em `src/lib/sheet.ts`;
   mudar um `id` lá apaga o valor das fichas já preenchidas.
-- Quem foi criado pela janela tem também a parte da criação: `raca`, `classe` (com `nivel` e `opcoes`), `origem`, `divindade`,
-  `poderes` e `treinadas`. Ex. de `sheet.raca`: (`{"id":"moreau","livres":["des","int"],"opcoes":{"heranca":["raposa"]},"notas":"…"}`),
+- Quem foi criado pela janela tem também a parte da criação: `raca`, `classe` (com `nivel` e `opcoes`), `origem`, `divindade` (id da devoção),
+  `fundamentalista`, `poderes` e `treinadas`. Ex. de `sheet.raca`: (`{"id":"moreau","livres":["des","int"],"opcoes":{"heranca":["raposa"]},"notas":"…"}`),
   Aparece recolhida no topo da ficha (`PersonagemResumo.tsx`), só para leitura. Salvar a ficha a preserva. Mudar um `id` nas
   listas (ou o nome de um poder ou origem, de onde o `id` sai) perde a escolha de quem já foi criado.
 
@@ -509,6 +521,11 @@ foram migradas para habilidades de um personagem (ver o fim do `0012`).
   biblioteca não muda as cópias (tire e adicione de novo). Cada magia entra uma vez só (a interface garante; ver o aviso no
   `0027` sobre índices). O site não confere classe, círculo nem limite de magias. **Tirar** fica na biblioteca e no editar.
 - **Nova habilidade** só existe em Outras: magia entra pela biblioteca.
+- **Habilidades dos livros que gastam PM** (botão em Outras, `PoderLibrary.tsx`): janela com habilidades de classe, raça, origem e
+  poderes que gastam PM (`src/lib/gastos.ts`). Abre nas do personagem, pela ficha (classe e nível **da criação**), com "Adicionar as N";
+  os filtros mostram o resto, para quem subiu de nível ou não foi criado pelo site. É cópia, dá para editar, e não repete nome que já
+  está na lista. O custo sai do resumo de cada habilidade; exceções e custos de grupo (brados, músicas, armadilhas, posturas e
+  sacrários) estão no começo de `gastos.ts`. Custos a mais viram melhorias. Magias ficam de fora.
 - Uma habilidade tem **nome**, **resumo** (opcional, até 140 caracteres, o texto que aparece na lista),
   **descrição** completa (opcional, até 1000 caracteres), **dados com modificadores** (opcional, mesma
   sintaxe do rolador, ex.: `6d6`), **custo em PM** (0 a 999) e, opcionalmente, uma **área de efeito** (forma e tamanho em
@@ -771,7 +788,9 @@ src/
     racas.ts ............. raças: modificadores, benefícios, escolhas e a conta dos atributos
     classes.ts ........... classes e variantes: PV, PM, perícias e habilidades
     origens.ts ........... origens e benefícios
-    poderes.ts ........... poderes gerais, pré-requisitos e deuses
+    poderes.ts ........... poderes gerais, pré-requisitos
+    deuses.ts ............ devoções: crenças, obrigações, dogmas e quem pode ser devoto
+    gastos.ts ............ o que gasta PM nos livros e quanto
     poderesClasse.ts ..... poderes de classe
     personagem.ts ........ contas da criação: treinos, PV, PM, perícias e pré-requisitos
     parceiros.ts ......... parceiros e montarias: tipos e o que a criação dá (sem os textos, que só ficam no banco)
@@ -785,10 +804,10 @@ src/
     useSpellEffects.ts ... projéteis de habilidades em andamento, enviados a todos pelo Broadcast do Realtime
   components/
     Home.tsx ............. escolha de personagem, botão de criar e login do mestre
-    CreateCharacter.tsx .. janela de criar personagem (só mestre): atributos, raça e gravação
-    Escolher*.tsx ........ seções da janela: classe, origem, perícias, poderes e parceiros
+    CreateCharacter.tsx .. janela de criar personagem (só mestre): etapas, atributos, raça e gravação
+    Escolher*.tsx ........ seções da janela: classe, origem, divindade, perícias, poderes e parceiros
     CriarPartes.tsx ...... peças dessas seções: lista com busca, botões de escolha e etiqueta do livro
-    PersonagemResumo.tsx . raça, classe, origem e poderes na ficha
+    PersonagemResumo.tsx . raça, classe, origem, devoção e poderes na ficha
     ParceirosDaFicha.tsx . parceiros e montarias na ficha (mestre edita, jogador lê)
     ParceiroLibrary.tsx .. janela do catálogo de parceiros e montarias (só mestre)
     ParceiroTextos.tsx ... benefícios por nível
@@ -797,6 +816,7 @@ src/
     MapView.tsx .......... mapa, grid, imagens livres, tokens, áreas, zoom e pan (react-konva)
     AreaToolbar.tsx ...... barra de ferramentas: mãozinha/ponteiro e áreas (forma, tamanho, unidade)
     MagiaLibrary.tsx ..... janela da biblioteca de magias (busca, filtros, texto completo, adicionar ao grimório)
+    PoderLibrary.tsx ..... janela das habilidades dos livros que gastam PM
     HabilidadesPanel.tsx . aba Habilidades: grimório e outras, lista, formulário (com envio das imagens) e Usar
     SpellEffectNode.tsx .. animação do projétil e da imagem no alvo
     DicePanel.tsx ........ chat de rolagens: histórico Todos/Minhas, modos teste/comum, campo de rolagem
