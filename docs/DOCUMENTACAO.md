@@ -75,6 +75,8 @@ Esconder um botão no front não basta: se uma regra de acesso mudar, mude a mig
 | scene_images | tudo | não | não | não |
 | habilidades | tudo | sim | sim | sim (a interface limita ao próprio personagem) |
 | magias | tudo | não | não | não |
+| parceiros | não | não | não | não |
+| personagem_parceiros | tudo (só o que já foi acoplado) | não | não | não |
 | auras | tudo | sim | não | sim (qualquer uma; a interface limita às que lançou e às que estão nele) |
 | tracks | tudo | não | não | não |
 | music_state | tudo | não | não | não |
@@ -333,6 +335,24 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
   `poderes` e `treinadas`. Ex. de `sheet.raca`: (`{"id":"moreau","livres":["des","int"],"opcoes":{"heranca":["raposa"]},"notas":"…"}`),
   Aparece recolhida no topo da ficha (`PersonagemResumo.tsx`), só para leitura. Salvar a ficha a preserva. Mudar um `id` nas
   listas (ou o nome de um poder ou origem, de onde o `id` sai) perde a escolha de quem já foi criado.
+
+### 3.4.1 Parceiros e montarias
+
+- **Catálogo** (tabela `parceiros`): 192 itens dos cinco livros: tipos de parceiro, parceiros especiais, montarias, familiares, mascotes,
+  capangas, mercenários e engenhômatos. **Só o mestre lê**, e quem garante é o banco: o `anon` não tem GRANT nem policy.
+- **Os textos do catálogo não ficam no código nem na migração**, porque o site e o repositório são abertos. São um arquivo SQL à parte
+  (`0029_dados.sql`, nos arquivos do projeto), que se roda depois do `0029_parceiros.sql`; rodar de novo só atualiza o catálogo.
+  No código (`src/lib/parceiros.ts`) há só ids e critérios.
+- **Acoplar** (`ParceiroLibrary.tsx`): na ficha, o mestre abre **+ Parceiro ou montaria**, busca, escolhe o nível e acopla. Na ficha
+  (`ParceirosDaFicha.tsx`) ele muda o nível, dá nome próprio, anota e tira; grava na hora, sem o "Salvar ficha". O jogador só lê.
+- Acoplar **copia** os textos para `personagem_parceiros`, pelo gatilho `copiar_parceiro`, e **só até o nível atual**: os benefícios
+  dos níveis seguintes não chegam ao jogador. `nota_mestre` nunca é copiada. Mudar o catálogo não muda o que já está nas fichas,
+  até o nível ser trocado. Item sem efeitos (Aspecto de Sszzaas, Falso Amigo) é só para o mestre ler.
+- **Na criação** (`EscolherParceiros.tsx`), a seção aparece quando raça, classe, origem ou poder dá um parceiro ou montaria permanente, e só
+  com as opções que aquele benefício permite, já no nível certo. Escolher é opcional. Quando a classe deixa optar entre
+  dois caminhos (Caminho do Cavaleiro, Bênção da Justiça), o site não sabe qual foi e avisa. Ajuda temporária (magias, Autoridade Feudal,
+  Título) não entra: o mestre acopla quando acontecer.
+- O site não aplica os bônus, não confere o limite de parceiros e não sobe o nível deles sozinho.
 
 ### 3.5 NPCs (biblioteca)
 
@@ -689,8 +709,9 @@ Migrações em `supabase/migrations/`, aplicadas no Supabase **em ordem** (pelo 
 | `0026_playlists.sql` | tabelas `playlists` e `playlist_tracks` (só o mestre), `music_state.playlist_id`, `tracks.compressed`; a lista antiga vira a playlist "Geral" |
 | `0027_grimorio.sql` | tabela `magias` (biblioteca, todos leem), RLS, Realtime; `habilidades.circulo` e `magia_id`; as magias de Tuk e Somni entram na biblioteca e viram o grimório deles |
 | `0028_magias_dos_livros.sql` | mais 213 magias na biblioteca; tipo, escola, alcance etc. das 36 que já existiam; Consagrar e Cólera de Azgher completas |
+| `0029_parceiros.sql` | tabelas `parceiros` (catálogo, só o mestre) e `personagem_parceiros` (nas fichas, todos leem), RLS, gatilho `copiar_parceiro`, Realtime da segunda. Os dados do catálogo são um arquivo à parte (3.4.1) |
 
-Para mudar o banco, **crie um arquivo novo** (`0029_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
+Para mudar o banco, **crie um arquivo novo** (`0030_...sql`) em vez de editar os antigos, e rode-o no SQL Editor.
 Lembre de: habilitar RLS em tabela nova, criar as policies, ajustar os GRANTs do `anon` e adicionar a tabela
 à publicação `supabase_realtime` se ela precisar atualizar ao vivo.
 O banco usa o motor **OrioleDB** (1.10), que tem um defeito: um `update` que muda uma coluna **indexada** numa linha grande (como as
@@ -713,6 +734,8 @@ Relações principais:
 - `scene_images.scene_id` → `scenes` (apagar cena apaga as imagens)
 - `auras.token_id` → `tokens`, `auras.scene_id` → `scenes`, `auras.character_id` → `characters` (apagar qualquer um apaga a aura)
 - `habilidades.character_id` → `characters` (apagar personagem apaga as habilidades dele)
+- `personagem_parceiros.character_id` → `characters` (apagar personagem apaga os parceiros dele)
+- `personagem_parceiros.parceiro_id` → `parceiros` (apagar do catálogo deixa nulo; o da ficha continua)
 - `habilidades.magia_id` → `magias` (apagar a magia da biblioteca deixa nulo; a do grimório continua)
 
 Storage: bucket público `musicas` (pasta `faixas/`; só o mestre envia; MP3, OGG e M4A até 50 MB).
@@ -751,19 +774,24 @@ src/
     poderes.ts ........... poderes gerais, pré-requisitos e deuses
     poderesClasse.ts ..... poderes de classe
     personagem.ts ........ contas da criação: treinos, PV, PM, perícias e pré-requisitos
+    parceiros.ts ......... parceiros e montarias: tipos e o que a criação dá (sem os textos, que só ficam no banco)
     livros.ts ............ livros citados e a etiqueta "livro, página"
     vitals.ts ............ PV/PM temporários: perdas e gastos saem primeiro do temporário
   hooks/
     useTable.ts .......... lê uma tabela e relê a cada mudança vinda do Realtime
+    useCatalogoParceiros.ts  lê o catálogo de parceiros (só mestre)
     useSession.ts ........ sessão de login do mestre
     useMusic.ts .......... música: biblioteca, playlists, envio e compressão, estado, relógio do servidor, downloads, motor e comandos do mestre
     useSpellEffects.ts ... projéteis de habilidades em andamento, enviados a todos pelo Broadcast do Realtime
   components/
     Home.tsx ............. escolha de personagem, botão de criar e login do mestre
     CreateCharacter.tsx .. janela de criar personagem (só mestre): atributos, raça e gravação
-    Escolher*.tsx ........ seções da janela: classe, origem, perícias e poderes
+    Escolher*.tsx ........ seções da janela: classe, origem, perícias, poderes e parceiros
     CriarPartes.tsx ...... peças dessas seções: lista com busca, botões de escolha e etiqueta do livro
     PersonagemResumo.tsx . raça, classe, origem e poderes na ficha
+    ParceirosDaFicha.tsx . parceiros e montarias na ficha (mestre edita, jogador lê)
+    ParceiroLibrary.tsx .. janela do catálogo de parceiros e montarias (só mestre)
+    ParceiroTextos.tsx ... benefícios por nível
     RacaResumo.tsx ....... raça e benefícios na ficha
     Table.tsx ............ tela da mesa: estado geral, abas, cena ativa x em edição, gravação do grid
     MapView.tsx .......... mapa, grid, imagens livres, tokens, áreas, zoom e pan (react-konva)

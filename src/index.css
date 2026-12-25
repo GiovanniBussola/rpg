@@ -279,7 +279,7 @@ form.vital-acoes button:disabled { opacity: 0.45; }
 .col { display: flex; flex-direction: column; gap: 6px; }
 .file-btn.disabled { opacity: 0.6; cursor: default; }
 .char-edit { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.char-edit li { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: var(--panel-2); }
+.char-edit > li { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: var(--panel-2); }
 button.small.active { border-color: var(--accent-2); color: var(--accent-2); }
 .sheet-edit { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
 .sheet-edit h4 { margin: 4px 0 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
@@ -636,6 +636,10 @@ dialog.criar-personagem { width: min(860px, calc(100vw - 32px)); }
 .raca-resumo summary { cursor: pointer; }
 .raca-resumo p { margin: 8px 0; }
 .raca-notas { white-space: pre-wrap; }
+.parceiros-ficha, .parceiro-editar { display: flex; flex-direction: column; gap: 8px; }
+.parceiro-editar { margin-top: 8px; }
+.npc-lista select { width: auto; }
+.criar-poderes-marcados .raca-beneficios { margin: 8px 0 4px; }
 @media (max-width: 640px) {
   .criar-raca { grid-template-columns: minmax(0, 1fr); }
   .criar-raca-rolagem { height: 220px; }

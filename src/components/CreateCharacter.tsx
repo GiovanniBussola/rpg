@@ -19,11 +19,14 @@ import { origemDe, treinosDaOrigem, type OrigemEscolhida } from '../lib/origens'
 import { SEM_PERICIAS, atributosDosPoderes, calcular, classeBasica, nomeTreino, oficiosPedidos, temOrigem, treinamento, type EscolhaPericias, type Escolhas as Dados } from '../lib/personagem'
 import { DEUSES, ehAumento, poderDe, quantasVezes, type PoderEscolhido } from '../lib/poderes'
 import { ATRIBUTOS, type AtributoId, type Sheet } from '../lib/sheet'
+import { parceirosEscolhidos, type EscolhaParceiros } from '../lib/parceiros'
+import { useCatalogoParceiros } from '../hooks/useCatalogoParceiros'
 import type { Character } from '../lib/types'
 import { Avatar } from './Avatar'
 import { Escolhas, Fonte, ListaDetalhe, Opcao } from './CriarPartes'
 import { EscolherClasse } from './EscolherClasse'
 import { EscolherOrigem } from './EscolherOrigem'
+import { EscolherParceiros } from './EscolherParceiros'
 import { EscolherPericias } from './EscolherPericias'
 import { EscolherPoderes } from './EscolherPoderes'
 import { Beneficios } from './RacaResumo'
@@ -96,6 +99,8 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
   const [divindade, setDivindade] = useState('')
   const [pericias, setPericias] = useState<EscolhaPericias>(SEM_PERICIAS)
   const [poderes, setPoderes] = useState<PoderEscolhido[]>([])
+  const [parceiros, setParceiros] = useState<EscolhaParceiros>({})
+  const { catalogo, estado } = useCatalogoParceiros()
   const [busy, setBusy] = useState(false)
   // Depois da primeira tentativa, o que falta aparece no rodapé e some assim que é resolvido.
   const [tentou, setTentou] = useState(false)
@@ -230,6 +235,12 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
         .select()
         .single()
       if (error) throw error
+      const acoplar = parceirosEscolhidos(dados, parceiros, catalogo).map((p) => ({ ...p, character_id: data.id }))
+      if (acoplar.length > 0) {
+        const { error: erro } = await supabase.from('personagem_parceiros').insert(acoplar)
+        // O personagem já existe: fechar a janela evita criá-lo de novo.
+        if (erro) alert(`${name.trim()} foi criado, mas sem os parceiros e montarias: ${erro.message}. Acople pela ficha.`)
+      }
       onCreated(data as Character)
     } catch (err) {
       setFalha(`Não foi possível criar: ${(err as Error).message}`)
@@ -383,6 +394,8 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
             </select>
           </label>
           <EscolherPoderes dados={dados} onChange={setPoderes} />
+
+          <EscolherParceiros dados={dados} escolha={parceiros} onChange={setParceiros} catalogo={catalogo} estado={estado} />
 
           <h3>PV e PM</h3>
           <div className="row">
