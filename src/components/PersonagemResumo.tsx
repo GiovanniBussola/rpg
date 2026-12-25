@@ -1,8 +1,8 @@
 import { classeDe, opcoesDaClasse, type Classe, type ClasseEscolhida, type Proficiencia } from '../lib/classes'
 import { origemDe, poderesDaOrigem, temUnico, treinosDaOrigem } from '../lib/origens'
 import { nomeTreino } from '../lib/personagem'
-import { poderDe } from '../lib/poderes'
-import type { Sheet } from '../lib/sheet'
+import { poderDe, quantasVezes, type PoderEscolhido } from '../lib/poderes'
+import { ATRIBUTOS, type Sheet } from '../lib/sheet'
 import { Fonte } from './CriarPartes'
 import { RacaResumo } from './RacaResumo'
 
@@ -37,11 +37,6 @@ export function HabilidadesDaClasse({ classe, escolha, proximas = true }: { clas
         ))}
         {linhas(tem)}
       </ul>
-      {!classe.semPoderes && escolha.nivel >= 2 && (
-        <p className="small-text">
-          Até {escolha.nivel - 1} {escolha.nivel === 2 ? 'poder' : 'poderes'} pela classe, um por nível a partir do 2º. Cada um pode ser um poder geral.
-        </p>
-      )}
       {proximas && depois.length > 0 && (
         <details>
           <summary>Nos próximos níveis</summary>
@@ -56,7 +51,8 @@ export function HabilidadesDaClasse({ classe, escolha, proximas = true }: { clas
 export function PersonagemResumo({ sheet }: { sheet: Sheet | undefined }) {
   const classe = classeDe(sheet?.classe?.id)
   const origem = origemDe(sheet?.origem?.id)
-  const poderes = sheet?.poderes ?? []
+  const deClasse = (sheet?.poderes ?? []).filter((p) => poderDe(p.id)?.tipo === 'classe')
+  const poderes = (sheet?.poderes ?? []).filter((p) => !deClasse.includes(p))
   return (
     <>
       <RacaResumo escolha={sheet?.raca} calculada={Boolean(sheet?.classe)} />
@@ -96,29 +92,45 @@ export function PersonagemResumo({ sheet }: { sheet: Sheet | undefined }) {
           {sheet.origem.notas && <p className="raca-notas">{sheet.origem.notas}</p>}
         </details>
       )}
+      {deClasse.length > 0 && (
+        <details className="raca-resumo">
+          <summary>
+            <strong>Poderes de classe</strong> <span className="muted">{deClasse.reduce((s, p) => s + quantasVezes(p), 0)}</span>
+          </summary>
+          <ListaDePoderes poderes={deClasse} />
+        </details>
+      )}
       {(poderes.length > 0 || sheet?.divindade) && (
         <details className="raca-resumo">
           <summary>
             <strong>Poderes gerais</strong> <span className="muted">{[poderes.length || '', sheet?.divindade && `devoto ${sheet.divindade === 'Panteão' ? 'do' : 'de'} ${sheet.divindade}`].filter(Boolean).join(' · ')}</span>
           </summary>
-          <ul className="raca-beneficios">
-            {poderes.map(({ id, nota }) => {
-              const p = poderDe(id)
-              return (
-                p && (
-                  <li key={id}>
-                    <strong>
-                      {p.nome}
-                      {nota && ` (${nota})`}.
-                    </strong>{' '}
-                    {p.texto} <Fonte de={p} />
-                  </li>
-                )
-              )
-            })}
-          </ul>
+          <ListaDePoderes poderes={poderes} />
         </details>
       )}
     </>
+  )
+}
+
+function ListaDePoderes({ poderes }: { poderes: PoderEscolhido[] }) {
+  return (
+    <ul className="raca-beneficios">
+      {poderes.map(({ id, nota, vezes, atributos }) => {
+        const p = poderDe(id)
+        const onde = atributos && ATRIBUTOS.filter((a) => atributos[a.id]).map((a) => `${a.nome} +${atributos[a.id]}`).join(', ')
+        const detalhe = [vezes && `${vezes} vezes`, onde, nota].filter(Boolean).join(': ')
+        return (
+          p && (
+            <li key={id}>
+              <strong>
+                {p.nome}
+                {detalhe && ` (${detalhe})`}.
+              </strong>{' '}
+              {p.texto} <Fonte de={p} />
+            </li>
+          )
+        )
+      })}
+    </ul>
   )
 }

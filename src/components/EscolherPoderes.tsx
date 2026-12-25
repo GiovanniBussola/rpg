@@ -1,25 +1,39 @@
 import { useState } from 'react'
-import { LIVROS, type Livro } from '../lib/livros'
-import { carismaPerdido, poderesTotais, requisitos, treinadas, type Escolhas as Dados } from '../lib/personagem'
-import { PODERES, TIPOS, poderDe, type Poder, type PoderEscolhido, type TipoPoder } from '../lib/poderes'
+import { CLASSES, classeDe } from '../lib/classes'
+import { LIVROS, idDe, type Livro } from '../lib/livros'
+import { carismaPerdido, classeBasica, habilidadesDaClasse, patamar, poderesDaClasse, poderesGastos, poderesTotais, requisitos, treinadas, type Escolhas as Dados } from '../lib/personagem'
+import { PODERES, TIPOS, ehAumento, poderDe, type Poder, type PoderEscolhido, type TipoPoder } from '../lib/poderes'
+import { ATRIBUTOS } from '../lib/sheet'
 import { chave } from '../lib/texto'
 import { Busca, Fonte } from './CriarPartes'
 
-/** Poderes gerais: os escolhidos em cima e, embaixo, a lista por tipo, livro e busca. Pré-requisito que falta só avisa. */
+/** Classes com poderes próprios: as variantes usam os da básica. */
+const BASICAS = CLASSES.filter((c) => PODERES.some((p) => p.classe === c.id))
+
+/** Poderes de classe e gerais: os escolhidos em cima e, embaixo, a lista por tipo (ou classe), livro e busca. Pré-requisito que falta só avisa. */
 export function EscolherPoderes({ dados, onChange }: { dados: Dados; onChange: (p: PoderEscolhido[]) => void }) {
   const [busca, setBusca] = useState('')
-  const [tipo, setTipo] = useState<TipoPoder>('combate')
+  const [tipo, setTipo] = useState<TipoPoder>('classe')
+  // Vazio = a do personagem.
+  const [outraClasse, setOutraClasse] = useState('')
   const [livro, setLivro] = useState<Livro | ''>('')
   const [soPossiveis, setSoPossiveis] = useState(false)
   const lista = treinadas(dados)
   const totais = poderesTotais(dados)
   const escolhidos = dados.poderes
   const daOrigem = totais.filter((id) => !escolhidos.some((p) => p.id === id))
+  const { classe } = dados
+  const minha = classeBasica(classe?.id)
+  const daClasse = outraClasse || minha
+  const habilidades = habilidadesDaClasse(classe).map(idDe)
+  /** Já vem como habilidade da classe (ex.: Alquimista Iniciado do alquimista). */
+  const vemDaClasse = (p: Poder) => p.tipo === 'classe' && habilidades.includes(idDe(p.nome))
+  const mudar = (id: string, m: Partial<PoderEscolhido>) => onChange(escolhidos.map((x) => (x.id === id ? { ...x, ...m } : x)))
   const termo = chave(busca.trim())
   // A busca olha todos os tipos; sem ela, só o tipo marcado.
   const achados = PODERES.filter(
     (p) =>
-      (termo ? chave(p.nome).includes(termo) : p.tipo === tipo) &&
+      (termo ? chave(p.nome).includes(termo) : p.tipo === tipo && (tipo !== 'classe' || p.classe === daClasse)) &&
       (!livro || p.livro === livro) &&
       (!soPossiveis || requisitos(p, dados, lista).every((r) => r.ok !== false)),
   )
@@ -42,8 +56,15 @@ export function EscolherPoderes({ dados, onChange }: { dados: Dados; onChange: (
     )
   }
 
+  const deQuem = (p: Poder) => p.classe && <span className="muted small-text">{classeDe(p.classe)!.nome}</span>
+
   return (
     <div className="criar-poderes">
+      {classe && (
+        <p role="status">
+          Pela classe, no {classe.nivel}º nível: <strong>{poderesDaClasse(classe)}</strong>, de classe ou gerais. Escolhidos aqui: <strong>{poderesGastos(dados)}</strong>. Raça e outras habilidades podem dar mais.
+        </p>
+      )}
       {daOrigem.length > 0 && (
         <p>
           <strong>Da origem:</strong> {daOrigem.map((id) => poderDe(id)!.nome).join(', ')}
@@ -56,16 +77,39 @@ export function EscolherPoderes({ dados, onChange }: { dados: Dados; onChange: (
             return (
               <li key={e.id}>
                 <div className="criar-poder-topo">
-                  <strong>{p.nome}</strong> <Fonte de={p} />
+                  <strong>{p.nome}</strong> {deQuem(p)} <Fonte de={p} />
                   <button type="button" className="small" aria-label={`Tirar ${p.nome}`} onClick={() => onChange(escolhidos.filter((x) => x.id !== e.id))}>
                     Tirar
                   </button>
                 </div>
                 {pre(p)}
+                {ehAumento(p.id) ? (
+                  <Aumentos escolhido={e} nivel={classe?.nivel ?? 1} onChange={(atributos) => mudar(e.id, { atributos })} />
+                ) : (
+                  p.varias && (
+                    <label className="field criar-vezes">
+                      <span>Quantas vezes</span>
+                      <select value={e.vezes ?? 1} onChange={(ev) => mudar(e.id, { vezes: Number(ev.target.value) })}>
+                        {Array.from({ length: 19 }, (_, i) => (
+                          <option key={i}>{i + 1}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )
+                )}
                 {p.pede && (
                   <label className="field">
                     <span>{p.pede}</span>
-                    <input value={e.nota ?? ''} maxLength={120} onChange={(ev) => onChange(escolhidos.map((x) => (x.id === e.id ? { ...x, nota: ev.target.value } : x)))} />
+                    {p.opcoes ? (
+                      <select value={e.nota ?? ''} onChange={(ev) => mudar(e.id, { nota: ev.target.value })}>
+                        <option value="">Escolha</option>
+                        {p.opcoes.map((o) => (
+                          <option key={o}>{o}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input value={e.nota ?? ''} maxLength={120} onChange={(ev) => mudar(e.id, { nota: ev.target.value })} />
+                    )}
                   </label>
                 )}
               </li>
@@ -95,15 +139,30 @@ export function EscolherPoderes({ dados, onChange }: { dados: Dados; onChange: (
           </button>
         ))}
       </div>
-      <ul className="criar-poderes-lista" aria-label="Poderes gerais">
+      {!termo && tipo === 'classe' && (
+        <label className="field criar-divindade">
+          <span>Poderes de</span>
+          <select value={daClasse ?? ''} onChange={(e) => setOutraClasse(e.target.value === minha ? '' : e.target.value)}>
+            {!minha && <option value="">Escolha a classe</option>}
+            {BASICAS.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {/* A chave volta a lista ao começo quando o filtro muda. */}
+      <ul key={`${tipo} ${daClasse} ${termo}`} className="criar-poderes-lista" aria-label="Poderes para escolher">
         {achados.map((p) => {
-          const tem = totais.includes(p.id)
+          const daHabilidade = vemDaClasse(p)
+          const tem = totais.includes(p.id) || daHabilidade
           return (
             <li key={p.id}>
               <div className="criar-poder-topo">
-                <strong>{p.nome}</strong> <Fonte de={p} />
+                <strong>{p.nome}</strong> {termo && deQuem(p)} <Fonte de={p} />
                 <button type="button" className="small" aria-label={`Escolher ${p.nome}`} disabled={tem} onClick={() => onChange([...escolhidos, { id: p.id }])}>
-                  {tem ? 'Escolhido' : 'Escolher'}
+                  {daHabilidade ? 'Já vem da classe' : tem ? 'Escolhido' : 'Escolher'}
                 </button>
               </div>
               <p>{p.texto}</p>
@@ -111,8 +170,40 @@ export function EscolherPoderes({ dados, onChange }: { dados: Dados; onChange: (
             </li>
           )
         })}
-        {achados.length === 0 && <li className="muted">Nenhum poder com esses filtros.</li>}
+        {achados.length === 0 && (termo || tipo !== 'classe' || daClasse) && <li className="muted">Nenhum poder com esses filtros.</li>}
       </ul>
     </div>
+  )
+}
+
+/** Aumento de Atributo: +1 por vez, cada atributo no máximo uma vez por patamar. */
+function Aumentos({ escolhido, nivel, onChange }: { escolhido: PoderEscolhido; nivel: number; onChange: (a: PoderEscolhido['atributos']) => void }) {
+  const limite = patamar(nivel)
+  const marcados = escolhido.atributos ?? {}
+  return (
+    <>
+      <div className="criar-aumentos">
+        {ATRIBUTOS.map((a) => {
+          const n = marcados[a.id] ?? 0
+          // Zero sai do objeto: a ficha só guarda os que mudaram.
+          const por = (v: number) => onChange(Object.fromEntries(Object.entries({ ...marcados, [a.id]: v }).filter(([, x]) => x > 0)))
+          return (
+            <div key={a.id} className="criar-passo">
+              <span>{a.nome}</span>
+              <button type="button" className="small" aria-label={`Tirar aumento de ${a.nome}`} disabled={n === 0} onClick={() => por(n - 1)}>
+                −
+              </button>
+              <strong>{n > 0 ? `+${n}` : 0}</strong>
+              <button type="button" className="small" aria-label={`Aumentar ${a.nome} pelo poder`} disabled={n >= limite} onClick={() => por(n + 1)}>
+                +
+              </button>
+            </div>
+          )
+        })}
+      </div>
+      <p className={`small-text ${Object.values(marcados).some((n) => n > limite) ? 'criar-falta' : 'muted'}`}>
+        No {nivel}º nível, até {limite} em cada atributo.
+      </p>
+    </>
   )
 }

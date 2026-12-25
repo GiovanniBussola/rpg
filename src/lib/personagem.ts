@@ -1,13 +1,13 @@
-import { classeDe, opcoesDaClasse, type Classe, type ClasseEscolhida, type Treino } from './classes'
+import { CLASSES, classeDe, opcoesDaClasse, type Classe, type ClasseEscolhida, type Treino } from './classes'
 import { idDe } from './livros'
 import { origemDe, poderesDaOrigem, temUnico, treinosDaOrigem, type OrigemEscolhida } from './origens'
-import { OUTRAS_RACAS, PODERES, poderDe, type Poder, type PoderEscolhido } from './poderes'
+import { OUTRAS_RACAS, PODERES, poderDe, quantasVezes, type Poder, type PoderEscolhido } from './poderes'
 import { beneficiosDe, opcoesMarcadas, racaDe, type RacaEscolhida } from './racas'
 import { ATRIBUTOS, PERICIAS, type AtributoId, type Oficio, type PericiaId, type Sheet } from './sheet'
 
 /**
  * Contas da criação de personagem (livro base, cap. 1 e 2): perícias treinadas, PV, PM, valores de perícia
- * e pré-requisitos dos poderes. É a única conta pelas regras do sistema; depois de criado, a ficha não recalcula nada.
+ * pré-requisitos dos poderes e aumentos de atributo que eles dão. É a única conta pelas regras do sistema; depois de criado, a ficha não recalcula nada.
  */
 
 /** Perícias escolhidas por fonte e nomes dos Ofícios de cada uma (vários separados por vírgula). */
@@ -24,6 +24,7 @@ export type FonteOficio = 'fixa' | 'raca' | 'origem' | 'classe' | 'inteligencia'
 export const SEM_PERICIAS: EscolhaPericias = { alternativas: {}, classe: [], inteligencia: [], outras: [], oficios: {} }
 
 export type Escolhas = {
+  /** Já com a raça e os poderes somados (`atributosDosPoderes`). */
   atributos: Partial<Record<AtributoId, number>>
   raca: RacaEscolhida | null
   classe: ClasseEscolhida | null
@@ -43,7 +44,7 @@ const CHAVE: Record<PericiaId, AtributoId> = {
 const SO_TREINADA: PericiaId[] = ['adestramento', 'atuacao', 'conhecimento', 'guerra', 'jogatina', 'ladinagem', 'misticismo', 'nobreza', 'pilotagem', 'religiao']
 const RESISTENCIAS: PericiaId[] = ['fortitude', 'reflexos', 'vontade']
 
-const patamar = (nivel: number) => (nivel >= 17 ? 4 : nivel >= 11 ? 3 : nivel >= 5 ? 2 : 1)
+export const patamar = (nivel: number) => (nivel >= 17 ? 4 : nivel >= 11 ? 3 : nivel >= 5 ? 2 : 1)
 
 export const nomeTreino = (t: string): string =>
   t === 'oficio' ? 'Ofício' : t.startsWith('oficio:') ? `Ofício (${t.slice(7)})` : (PERICIAS.find((p) => p.id === t)?.nome ?? t)
@@ -131,7 +132,20 @@ export function treinadas(e: Escolhas, t = treinamento(e)): string[] {
 
 // Bônus fixos -----------------------------------------------------------------------------------------------------
 
-type Contexto = { nivel: number; atr: (a: AtributoId) => number; /** Bônus que cresce a cada dois outros poderes da Tormenta. */ tormenta: number }
+type Contexto = {
+  nivel: number
+  atr: (a: AtributoId) => number
+  /** Bônus que cresce a cada dois outros poderes da Tormenta. */
+  tormenta: number
+  /** Quantos poderes da Tormenta tem. */
+  daTormenta: number
+  /** Linhagem do feiticeiro. */
+  linhagem?: string
+  /** Atributo-chave do arcanista. */
+  chave: AtributoId
+  /** Resposta do que o poder pede. */
+  nota: (id: string) => string
+}
 type Bonus = { pericias?: Partial<Record<string, number>>; pv?: number; pm?: number }
 
 const em = (valor: number, ...ids: PericiaId[]): Bonus => ({ pericias: Object.fromEntries(ids.map((p) => [p, valor])) })
@@ -167,6 +181,16 @@ const BONUS_RACA: Record<string, (c: Contexto) => Bonus> = {
   'trog-anao': ({ nivel }) => ({ pv: nivel }),
   velocis: de(2, 'sobrevivencia'),
   voracis: de(2, 'atletismo', 'sobrevivencia'),
+}
+
+/** Familiar e Familiar Aprimorado: só os que mudam a ficha. */
+const familiar = (id: string) => ({ atr, chave, nota }: Contexto): Bonus => {
+  const qual = nota(id)
+  if (qual === 'Sapo') return { pv: atr(chave) }
+  if (qual === 'Gato') return em(2, 'furtividade')
+  // Atributo-chave no lugar de Constituição.
+  if (qual === 'Rato') return em(Math.max(0, atr(chave) - atr('con')), 'fortitude')
+  return {}
 }
 
 const BONUS_PODER: Record<string, (c: Contexto) => Bonus> = {
@@ -209,7 +233,39 @@ const BONUS_PODER: Record<string, (c: Contexto) => Bonus> = {
   'articulacoes-flexiveis': ({ tormenta }) => em(tormenta, 'acrobacia', 'furtividade', 'reflexos'),
   'maos-membranosas': ({ tormenta }) => em(tormenta, 'atletismo', 'fortitude'),
   'olhos-vermelhos': ({ tormenta }) => em(tormenta, 'intimidacao'),
+  // De classe
+  'arcanista/familiar': familiar('arcanista/familiar'),
+  'arcanista/familiar-aprimorado': familiar('arcanista/familiar-aprimorado'),
+  'arcanista/heranca-superior': ({ linhagem, atr, daTormenta }) => (linhagem === 'draconica' ? { pv: atr('car') } : linhagem === 'rubra' ? { pm: 4 * daTormenta } : {}),
+  'arcanista/poder-magico': ({ nivel }) => ({ pm: nivel }),
+  'barbaro/totem-espiritual': ({ atr }) => ({ pm: atr('sab') }),
+  'barbaro/espiritualista': ({ nivel }) => ({ pm: Math.ceil(nivel / 2) }),
+  'bucaneiro/pernas-do-mar': de(2, 'acrobacia', 'atletismo'),
+  'bucaneiro/presenca-paralisante': ({ atr }) => em(atr('car'), 'iniciativa'),
+  'cacador/elo-com-a-natureza': ({ atr }) => ({ pm: atr('sab') }),
+  'cacador/heroi-do-povo': de(2, ...RESISTENCIAS),
+  'cavaleiro/etiqueta': de(2, 'diplomacia', 'nobreza'),
+  'cavaleiro/grao-mestre': de(5, 'diplomacia', 'nobreza'),
+  'cavaleiro/pajem': de(2, 'diplomacia'),
+  'clerigo/acolito-escudeiro': de(2, 'religiao'),
+  'druida/forca-dos-penhascos': de(2, 'fortitude'),
+  'druida/liberdade-da-pradaria': de(2, 'reflexos'),
+  'druida/tranquilidade-dos-lagos': de(2, 'vontade'),
+  'druida/xama-mistico': ({ nivel }) => ({ pm: nivel }),
+  'guerreiro/analise-tatica': de(2, 'guerra'),
+  'guerreiro/velho-de-guerra': de(5, 'intimidacao'),
+  'ladino/gatuno': de(2, 'atletismo'),
+  'ladino/mente-criminosa': ({ atr }) => em(atr('int'), 'ladinagem', 'furtividade'),
+  'ladino/senhor-do-submundo': de(5, 'intimidacao'),
+  'ladino/sombra': de(2, 'furtividade'),
+  'lutador/sarado': ({ atr }) => ({ pv: atr('for'), ...em(atr('for'), 'fortitude') }),
+  'nobre/lider-energico': ({ atr }) => em(atr('car'), 'iniciativa'),
+  'nobre/voz-poderosa': de(2, 'diplomacia', 'intimidacao'),
 }
+
+const VIRTUDE = 'paladino/virtude-paladinesca-'
+/** PM pela quantidade de Virtudes Paladinescas (livro base, p. 84). */
+const PM_VIRTUDES = [0, 1, 3, 6, 10, 15]
 
 /** Benefício único da origem, quando ela o tem. */
 const BONUS_ORIGEM: Record<string, (c: Contexto) => Bonus> = {
@@ -231,13 +287,44 @@ const BONUS_CLASSE: Record<string, (nivel: number) => Bonus> = {
   Necrologia: (n) => em(2 + Math.floor((n - 3) / 5), 'cura', 'fortitude'),
 }
 
-/** Ids de todos os poderes gerais: os marcados e os que vêm da origem. */
+/** Ids de todos os poderes: os marcados e os que vêm da origem. */
 export function poderesTotais(e: Escolhas): string[] {
   const origem = temOrigem(e.raca) ? origemDe(e.origem?.id) : undefined
   return [...new Set([...(origem ? poderesDaOrigem(origem, e.origem!) : []), ...e.poderes.map((p) => p.id)])]
 }
 
 const daTormenta = (ids: string[]) => ids.filter((id) => poderDe(id)?.tipo === 'tormenta').length
+
+const linhagem = (e: Escolhas) => {
+  const classe = classeDe(e.classe?.id)
+  return classe && opcoesDaClasse(classe, e.classe!).find((o) => ['draconica', 'feerica', 'rubra', 'abencoada'].includes(o.id))?.id
+}
+
+/** Poderes da linhagem rubra que contam como da Tormenta, menos para perda de Carisma (livro base, p. 39; Heróis de Arton, p. 54). */
+const RUBROS = ['arcanista/heranca-aprimorada', 'arcanista/heranca-superior', 'arcanista/apoteose-rubra']
+const contamTormenta = (e: Escolhas, ids: string[]) => daTormenta(ids) + (linhagem(e) === 'rubra' ? ids.filter((id) => RUBROS.includes(id)).length : 0)
+
+/** O que os poderes marcados somam nos atributos. */
+export function atributosDosPoderes(e: Escolhas): Partial<Record<AtributoId, number>> {
+  const r: Partial<Record<AtributoId, number>> = {}
+  const somar = (a: AtributoId, n: number) => (r[a] = (r[a] ?? 0) + n)
+  const tem = (id: string) => e.poderes.some((p) => p.id === id)
+  for (const p of e.poderes) for (const [a, n] of Object.entries(p.atributos ?? {})) somar(a as AtributoId, n)
+  if (tem('arcanista/heranca-superior') && linhagem(e) === 'feerica') somar('car', 2)
+  if (tem('arcanista/heranca-superior') && linhagem(e) === 'abencoada') somar('sab', 1)
+  if (tem('arcanista/apoteose-celestial')) (somar('sab', 1), somar('con', -1))
+  return r
+}
+
+const NIVEIS_DO_VASSALO = [2, 4, 6, 7, 9, 12, 14, 16, 18]
+/** Poderes que a classe dá até o nível, de classe ou gerais. */
+export function poderesDaClasse(e: ClasseEscolhida): number {
+  return classeDe(e.id)?.semPoderes ? NIVEIS_DO_VASSALO.filter((n) => n <= e.nivel).length : e.nivel - 1
+}
+export const poderesGastos = (e: Escolhas) => e.poderes.reduce((s, p) => s + quantasVezes(p), 0)
+
+/** Id da classe básica: uma variante usa os poderes dela. */
+export const classeBasica = (id: string | undefined) => classeDe(id)?.varianteDe ?? id
 
 /** Carisma que os poderes da Tormenta tiram (livro base, p. 136). Não é descontado: linhagem rubra e outros casos mudam a conta. */
 export function carismaPerdido(e: Escolhas): number {
@@ -248,16 +335,27 @@ export function carismaPerdido(e: Escolhas): number {
 
 function bonusEmVigor(e: Escolhas): Bonus[] {
   const { nivel } = e.classe!
+  const classe = classeDe(e.classe!.id)!
   const poderes = poderesTotais(e)
-  const c: Contexto = { nivel, atr: (a) => e.atributos[a] ?? 0, tormenta: 1 + Math.floor((daTormenta(poderes) - 1) / 2) }
+  const tormenta = contamTormenta(e, poderes)
+  const c: Contexto = {
+    nivel,
+    atr: (a) => e.atributos[a] ?? 0,
+    tormenta: 1 + Math.floor((tormenta - 1) / 2),
+    daTormenta: tormenta,
+    linhagem: linhagem(e),
+    chave: opcoesDaClasse(classe, e.classe!).find((o) => o.pmAtributo)?.pmAtributo ?? classe.pmAtributo ?? 'int',
+    nota: (id) => e.poderes.find((p) => p.id === id)?.nota ?? '',
+  }
   const raca = racaDe(e.raca?.id)
   const chaves = raca && e.raca ? [raca.id, ...opcoesMarcadas(raca, e.raca).map((o) => `${raca.id}/${o.id}`)] : []
   const origem = temOrigem(e.raca) ? origemDe(e.origem?.id) : undefined
   return [
     ...chaves.map((k) => BONUS_RACA[k]?.(c)),
     ...poderes.map((k) => BONUS_PODER[k]?.(c)),
+    { pm: PM_VIRTUDES[Math.min(5, poderes.filter((k) => k.startsWith(VIRTUDE)).length)] },
     origem && temUnico(origem, e.origem!) ? BONUS_ORIGEM[origem.id]?.(c) : undefined,
-    ...classeDe(e.classe!.id)!.habilidades.filter((h) => h.nivel <= nivel).map((h) => BONUS_CLASSE[h.nome]?.(nivel)),
+    ...classe.habilidades.filter((h) => h.nivel <= nivel).map((h) => BONUS_CLASSE[h.nome]?.(nivel)),
   ].filter((b) => b !== undefined)
 }
 
@@ -304,7 +402,52 @@ export type Requisito = { texto: string; ok: boolean | null }
 
 const SIGLAS: Record<string, AtributoId> = Object.fromEntries(ATRIBUTOS.map((a) => [a.sigla[0] + a.sigla.slice(1).toLowerCase(), a.id]))
 const ID_PERICIA = new Map(PERICIAS.map((p) => [p.nome as string, p.id as string]))
-const IDS_PODERES = new Set(PODERES.map((p) => p.id))
+/** Nomes que servem de pré-requisito e dá para conferir: poderes, classes, habilidades e opções delas. */
+const CONHECIDOS = new Set([
+  ...PODERES.map((p) => idDe(p.nome)),
+  ...CLASSES.flatMap((c) => [c.nome, ...c.habilidades.map((h) => h.nome), ...(c.grupos ?? []).flatMap((g) => g.opcoes.map((o) => o.nome))]).map(idDe),
+])
+
+/** Poderes que dão acesso a outros de fora da classe: [poder, de qual classe (nulo = qualquer)]. */
+const PORTAS: [id: string, classe: string | null][] = [['alma-livre', null], ['cavaleiro/cavaleiro-sagrado', 'paladino'], ['paladino/paladino-do-reino', 'cavaleiro']]
+/** Vassalo (Heróis de Arton, p. 42): níveis em que passa a poder escolher de outra classe. */
+const VASSALO: Record<string, number> = { guerreiro: 7, nobre: 9 }
+/** Variantes que não podem escolher um poder da classe básica. */
+const PROIBIDOS: Record<string, string> = { ermitao: 'druida/forma-selvagem', usurpador: 'clerigo/conhecimento-magico' }
+
+/** O vassalo recebe habilidades e poderes de outras classes dentro dos seus títulos. */
+const FIXOS_DO_VASSALO: [nivel: number, nome: string][] = [[5, 'Montaria'], [8, 'Escudeiro'], [8, 'Golpe Divino'], [9, 'Autoridade Feudal'], [10, 'Título']]
+
+/** Nomes do que a classe já deu até o nível: habilidades e opções marcadas. */
+export function habilidadesDaClasse(e: ClasseEscolhida | null): string[] {
+  const classe = classeDe(e?.id)
+  if (!classe || !e) return []
+  return [
+    ...classe.habilidades.filter((h) => h.nivel <= e.nivel).map((h) => h.nome),
+    ...opcoesDaClasse(classe, e).map((o) => o.nome),
+    ...(classe.id === 'vassalo' ? FIXOS_DO_VASSALO.filter(([n]) => n <= e.nivel).map(([, nome]) => nome) : []),
+  ]
+}
+
+/** Classe do poder: as minhas, a da variante e as exceções. */
+function daMinhaClasse(poder: Poder, e: Escolhas): Requisito[] {
+  if (!poder.classe || !e.classe) return []
+  const r: Requisito[] = []
+  const minha = classeBasica(e.classe.id)
+  if (poder.so) r.push({ texto: `Ser ${classeDe(poder.so)!.nome.toLowerCase()}`, ok: e.classe.id === poder.so })
+  else if (poder.classe !== minha) {
+    const ok =
+      PORTAS.some(([id, classe]) => (!classe || classe === poder.classe) && e.poderes.some((p) => p.id === id)) ||
+      (e.classe.id === 'vassalo' && e.classe.nivel >= (VASSALO[poder.classe] ?? 99))
+    r.push({ texto: `Ser ${classeDe(poder.classe)!.nome.toLowerCase()}`, ok })
+  }
+  if (PROIBIDOS[e.classe.id] === poder.id) r.push({ texto: `Não ser ${classeDe(e.classe.id)!.nome.toLowerCase()}`, ok: false })
+  return r
+}
+
+/** Grupos de poderes citados em "Um poder de …", pelo começo do nome. */
+const comecaCom = (grupo: string, nome: string) =>
+  nome !== 'Brado Vitorioso' && (nome.startsWith(`${grupo}:`) || nome.startsWith(`${grupo} de Combate:`) || (grupo === 'Brado' && nome.startsWith('Brado ')))
 
 export function nomeDaRaca(chave: string): string {
   const [id, opcao] = chave.split('/')
@@ -320,7 +463,10 @@ export function requisitos(poder: Poder, e: Escolhas, lista = treinadas(e)): Req
   const outros = poderesTotais(e).filter((id) => id !== poder.id)
   const nota = (id: string) => e.poderes.find((p) => p.id === id)?.nota ?? ''
   const circulo = classe?.circulos?.filter((n) => n <= nivel).length ?? 0
-  const habilidades = classe?.habilidades.filter((h) => h.nivel <= nivel).map((h) => h.nome) ?? []
+  const habilidades = habilidadesDaClasse(e.classe)
+  const nomes = outros.map((id) => poderDe(id)!.nome)
+  /** Tudo que se tem e pode servir de pré-requisito, pelo nome. */
+  const meus = new Set([...nomes, ...habilidades].map(idDe))
 
   const treinado = (nome: string) => {
     const id = ID_PERICIA.get(nome)
@@ -332,9 +478,9 @@ export function requisitos(poder: Poder, e: Escolhas, lista = treinadas(e)): Req
   const possui = (nome: string): boolean | null => {
     const foco = nome.match(/^(.+) \((.+)\)$/)
     if (foco) return outros.includes(idDe(foco[1])) && idDe(nota(idDe(foco[1]))).includes(idDe(foco[2]))
-    if (outros.includes(idDe(nome)) || habilidades.includes(nome) || classe?.nome === nome) return true
+    if (meus.has(idDe(nome)) || classe?.nome === nome) return true
     if (classe?.varianteDe && classeDe(classe.varianteDe)?.nome === nome) return true
-    return IDS_PODERES.has(idDe(nome)) || HABILIDADES_CITADAS.includes(nome) ? false : null
+    return CONHECIDOS.has(idDe(nome)) ? false : null
   }
   /** "A ou B": basta um; se nenhum e algum não dá para conferir, fica em dúvida. */
   const algum = (partes: string[], f: (p: string) => boolean | null) => {
@@ -347,12 +493,17 @@ export function requisitos(poder: Poder, e: Escolhas, lista = treinadas(e)): Req
     if (p === 'Car −1 ou menor') return (e.atributos.car ?? 0) <= -1
     if ((m = p.match(/^([A-Z][a-z]{2}) (\d)$/))) return (e.atributos[SIGLAS[m[1]]] ?? 0) >= Number(m[2])
     if ((m = p.match(/^(\d+)º nível$/))) return nivel >= Number(m[1])
-    if ((m = p.match(/^(\d) poder(?:es)? da Tormenta$/))) return daTormenta(outros) >= Number(m[1])
+    if ((m = p.match(/^(\d) poder(?:es)? da Tormenta$/))) return contamTormenta(e, outros) >= Number(m[1])
     if ((m = p.match(/^Treinado em (.+)$/))) return algum(m[1].split(' ou '), treinado)
     if ((m = p.match(/^Magias de (\d)º círculo$/))) return circulo >= Number(m[1])
     if (p === 'Magias') return circulo >= 1
     if (p === 'Habilidade Magias') return habilidades.includes('Magias')
     if (p === 'Magias divinas') return circulo >= 1 ? null : false
+    if ((m = p.match(/^(Um|Dois) poder(?:es)? de (.+)$/))) return nomes.filter((n) => comecaCom(m![2], n)).length >= (m[1] === 'Um' ? 1 : 2)
+    if (p === 'Ter um familiar') return meus.has('familiar') || null
+    if (p === 'Não ter Forma Selvagem') return !meus.has('forma-selvagem')
+    if (p === 'Devoto de um deus maior') return Boolean(e.divindade) && e.divindade !== 'Panteão'
+    if ((m = p.match(/^Devoto de (.+)$/)) && p !== 'Devoto de um deus de energia positiva') return m[1].split(/, | ou /).includes(e.divindade)
     if (p === 'Não ser humano') return e.raca ? e.raca.id !== 'humano' : null
     if (p === 'Outro poder de grupo') return outros.some((id) => poderDe(id)?.tipo === 'grupo' && id !== 'exercito-de-um-grupo-so')
     if (p === 'Devoto de um deus de energia positiva') return e.divindade ? null : false
@@ -370,11 +521,8 @@ export function requisitos(poder: Poder, e: Escolhas, lista = treinadas(e)): Req
     const minhas = e.raca ? [e.raca.id, ...Object.values(e.raca.opcoes ?? {}).flat().map((o) => `${e.raca!.id}/${o}`)] : []
     r.unshift({ texto: poder.racas.map(nomeDaRaca).join(', '), ok: poder.racas.some((x) => minhas.includes(x)) })
   }
-  return r
+  return [...daMinhaClasse(poder, e), ...r]
 }
-
-/** Habilidades de classe que servem de pré-requisito. */
-const HABILIDADES_CITADAS = ['Briga', 'Fúria', 'Abençoado', 'Devoto Fiel', 'Paladino', 'Clérigo']
 
 /** Parte da ficha que não é editada na tela: o editor grava os números e mantém isto como está. */
 export function daCriacao(s: Sheet | undefined): Omit<Sheet, 'atributos' | 'pericias' | 'oficios'> {

@@ -269,15 +269,21 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
     botões; escolhas abertas (perícias, poder, magia) vão num campo de texto. Os "+1 em dois atributos" de minauro, moreau e
     golem podem cair no atributo que a raça já aumenta, porque o livro não proíbe (no meio-orc, proíbe).
   - **Classe** (`src/lib/classes.ts`): 14 do livro base, treinador e 14 variantes do Heróis de Arton, e o frade do Deuses de Arton.
-    Uma classe só, do 1º ao 20º nível. Mostra as habilidades fixas; os **poderes de classe** não estão no site (vão no campo de texto).
+    Uma classe só, do 1º ao 20º nível. Mostra as habilidades fixas; magias, escolas e afins vão no campo de texto.
   - **Origem** (`src/lib/origens.ts`): 35 do livro base (dois benefícios da lista), 30 do Heróis de Arton (benefício único, vem
     inteiro) e "Origem própria". Golem, golem desperto e mashin não têm origem.
   - **Perícias**: as da classe, a quantidade da lista da classe, uma por ponto de Inteligência e "Outras" (raça, poder, habilidade),
     sem limite. Cada perícia conta em uma fonte só. Origem do Heróis de Arton que repete uma treinada dá outra da lista da classe.
+  - **Poderes de classe** (`src/lib/poderesClasse.ts`): 635, das 14 classes do livro base (com os do Heróis de Arton), do treinador e
+    do frade. A variante usa os da classe básica. Aparecem os da classe do personagem, mas dá para ver os de outra (Alma Livre,
+    Cavaleiro Sagrado, Paladino do Reino, vassalo): sem um acesso desses, o site avisa que falta ser da classe. Ao trocar de
+    classe, saem os poderes da antiga. A janela mostra quantos poderes a classe dá até o nível (um por nível a partir do 2º; o
+    vassalo tem os seus níveis) e quantos foram escolhidos, sem impedir de passar.
+    **Aumento de Atributo** soma +1 por escolha, cada atributo no máximo uma vez por patamar (níveis 1, 5, 11 e 17).
   - **Poderes gerais** (`src/lib/poderes.ts`): 392, de combate, destino, magia, concedidos, Tormenta, raça e grupo, do livro base, Heróis e
     Deuses de Arton. Pré-requisito que falta **só avisa**, e não há limite de quantidade: quem decide é o mestre.
   - **Cálculo** (`src/lib/personagem.ts`): PV, PM e valor das perícias (metade do nível + atributo + treino + bônus fixos). Perícia que
-    só vale treinada fica vazia sem treino. PV e PM podem ser trocados antes de criar; o personagem começa cheio.
+    só vale treinada fica vazia sem treino. Os poderes que mudam atributos (Aumento de Atributo, heranças do feiticeiro) entram antes da conta. PV e PM podem ser trocados antes de criar; o personagem começa cheio.
     **Não entram**: penalidade de armadura, tamanho, bônus condicionais, trocas de atributo, a perda de Carisma por poderes da Tormenta
     (há um aviso) e o que foi escrito em campo de texto. Depois de criado, nada recalcula: ao subir de nível, edite a ficha.
   - **Livro**: raça, classe, habilidade, origem e poder mostram de que livro e página vêm (`src/lib/livros.ts`). "Livro base" é o
@@ -741,6 +747,7 @@ src/
     classes.ts ........... classes e variantes: PV, PM, perícias e habilidades
     origens.ts ........... origens e benefícios
     poderes.ts ........... poderes gerais, pré-requisitos e deuses
+    poderesClasse.ts ..... poderes de classe
     personagem.ts ........ contas da criação: treinos, PV, PM, perícias e pré-requisitos
     livros.ts ............ livros citados e a etiqueta "livro, página"
     vitals.ts ............ PV/PM temporários: perdas e gastos saem primeiro do temporário
@@ -752,7 +759,7 @@ src/
   components/
     Home.tsx ............. escolha de personagem, botão de criar e login do mestre
     CreateCharacter.tsx .. janela de criar personagem (só mestre): atributos, raça e gravação
-    Escolher*.tsx ........ seções da janela: classe, origem, perícias e poderes gerais
+    Escolher*.tsx ........ seções da janela: classe, origem, perícias e poderes
     CriarPartes.tsx ...... peças dessas seções: lista com busca, botões de escolha e etiqueta do livro
     PersonagemResumo.tsx . raça, classe, origem e poderes na ficha
     RacaResumo.tsx ....... raça e benefícios na ficha

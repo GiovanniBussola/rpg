@@ -626,6 +626,11 @@ dialog.criar-personagem { width: min(860px, calc(100vw - 32px)); }
 .criar-poderes-lista > li, .criar-poderes-marcados > li { padding: 10px 4px; border-top: 1px solid var(--border); }
 .criar-poder-topo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .criar-poder-topo button { margin-left: auto; }
+.criar-vezes { max-width: 140px; }
+.criar-aumentos { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 20px; margin: 6px 0; }
+.criar-aumentos .criar-passo { gap: 8px; }
+.criar-aumentos .criar-passo > span { flex: 1; }
+.criar-aumentos strong { min-width: 24px; text-align: center; }
 .fonte { white-space: nowrap; font-size: 0.8rem; font-weight: 400; color: var(--muted); }
 .raca-beneficios { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; line-height: 1.45; overflow-wrap: anywhere; }
 .raca-resumo summary { cursor: pointer; }

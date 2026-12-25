@@ -16,8 +16,8 @@ import {
 } from '../lib/racas'
 import { classeDe, gruposDaClasse, type ClasseEscolhida } from '../lib/classes'
 import { origemDe, treinosDaOrigem, type OrigemEscolhida } from '../lib/origens'
-import { SEM_PERICIAS, calcular, nomeTreino, oficiosPedidos, temOrigem, treinamento, type EscolhaPericias, type Escolhas as Dados } from '../lib/personagem'
-import { DEUSES, type PoderEscolhido } from '../lib/poderes'
+import { SEM_PERICIAS, atributosDosPoderes, calcular, classeBasica, nomeTreino, oficiosPedidos, temOrigem, treinamento, type EscolhaPericias, type Escolhas as Dados } from '../lib/personagem'
+import { DEUSES, ehAumento, poderDe, quantasVezes, type PoderEscolhido } from '../lib/poderes'
 import { ATRIBUTOS, type AtributoId, type Sheet } from '../lib/sheet'
 import type { Character } from '../lib/types'
 import { Avatar } from './Avatar'
@@ -74,7 +74,7 @@ type Props = {
   onCreated: (c: Character) => void
 }
 
-/** Janela de criar personagem (só o mestre): atributos, raça, classe, origem, perícias e poderes gerais. Nada é gravado antes do botão Criar. */
+/** Janela de criar personagem (só o mestre): atributos, raça, classe, origem, perícias e poderes. Nada é gravado antes do botão Criar. */
 export function CreateCharacter({ characters, onClose, onCreated }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [name, setName] = useState('')
@@ -120,7 +120,7 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
     return digitados[i].trim() !== '' && Number.isInteger(n) && Math.abs(n) <= 99 ? n : null
   })
 
-  const dados: Dados = {
+  const semPoderes: Dados = {
     atributos: Object.fromEntries(ATRIBUTOS.map((a, i) => [a.id, (base[i] ?? 0) + (mods[a.id] ?? 0)])),
     raca: escolha,
     classe,
@@ -129,10 +129,18 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
     pericias,
     poderes,
   }
+  const ganhos = atributosDosPoderes(semPoderes)
+  const dados: Dados = { ...semPoderes, atributos: Object.fromEntries(ATRIBUTOS.map((a) => [a.id, semPoderes.atributos[a.id]! + (ganhos[a.id] ?? 0)])) }
   const calculo = calcular(dados)
   const pv = pvDigitado ?? (calculo ? String(calculo.pv) : '')
   const pm = pmDigitado ?? (calculo ? String(calculo.pm) : '')
   const daClasseOuRaca = treinamento(dados)
+
+  function marcarClasse(nova: ClasseEscolhida) {
+    // Os poderes da classe antiga saem; uma variante usa os mesmos da básica.
+    if (classe && classeBasica(classe.id) !== classeBasica(nova.id)) setPoderes((l) => l.filter((p) => poderDe(p.id)?.classe !== classeBasica(classe.id)))
+    setClasse(nova)
+  }
 
   function trocar(i: number, rolagem: number) {
     setOrdem((o) => o.map((r, j) => (j === i ? rolagem : r === rolagem ? o[i] : r)))
@@ -173,6 +181,7 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
     if (t.classe.length < t.quantasClasse) return `Perícias: escolha ${t.quantasClasse} da lista de ${c.nome.toLowerCase()} (${t.classe.length} até agora).`
     if (t.inteligencia.length < t.quantasInteligencia) return `Perícias: escolha ${t.quantasInteligencia} por Inteligência (${t.inteligencia.length} até agora).`
     if (oficiosPedidos(t).some((f) => !pericias.oficios[f]?.trim())) return 'Perícias: diga qual é o Ofício.'
+    if (poderes.some((x) => ehAumento(x.id) && quantasVezes(x) === 0)) return 'Aumento de Atributo: escolha o atributo.'
     return null
   }
 
@@ -194,7 +203,12 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
         classe: semNotaVazia({ ...classe, opcoes: Object.fromEntries(validos) }),
         ...(origem && temOrigem(escolha) ? { origem: semNotaVazia(origem) } : {}),
         ...(divindade ? { divindade } : {}),
-        poderes: poderes.map(({ id, nota }) => (nota?.trim() ? { id, nota: nota.trim() } : { id })),
+        poderes: poderes.map(({ id, nota, vezes, atributos }) => ({
+          id,
+          ...(nota?.trim() ? { nota: nota.trim() } : {}),
+          ...(vezes && vezes > 1 ? { vezes } : {}),
+          ...(atributos ? { atributos } : {}),
+        })),
         treinadas: calculo.treinadas,
       }
       const hp_max = parseMax(pv) as number | null
@@ -295,6 +309,7 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
           <div className="criar-atributos">
             {ATRIBUTOS.map((a, i) => {
               const mod = mods[a.id] ?? 0
+              const ganho = ganhos[a.id] ?? 0
               return (
                 <div key={a.id} className="criar-atributo">
                   <span className="criar-atributo-nome">{a.nome}</span>
@@ -330,8 +345,11 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
                   {metodo === 'digitar' && (
                     <input type="number" step={1} value={digitados[i]} aria-label={a.nome} onChange={(e) => setDigitados((d) => d.map((v, j) => (j === i ? e.target.value : v)))} />
                   )}
-                  <span className="muted">raça {comSinal(mod)}</span>
-                  <strong title={`${a.nome} final`}>{base[i] === null ? '?' : semZero(base[i]! + mod)}</strong>
+                  <span className="muted">
+                    raça {comSinal(mod)}
+                    {ganho !== 0 && `, poderes ${comSinal(ganho)}`}
+                  </span>
+                  <strong title={`${a.nome} final`}>{base[i] === null ? '?' : semZero(base[i]! + mod + ganho)}</strong>
                 </div>
               )
             })}
@@ -341,19 +359,19 @@ export function CreateCharacter({ characters, onClose, onCreated }: Props) {
           <EscolherRaca escolha={escolha} onChange={setEscolha} />
 
           <h3>Classe</h3>
-          <EscolherClasse escolha={classe} onChange={setClasse} />
+          <EscolherClasse escolha={classe} onChange={marcarClasse} />
 
           <h3>Origem</h3>
           {temOrigem(escolha) ? (
             <EscolherOrigem escolha={origem} jaTreinadas={[...daClasseOuRaca.fixas, ...daClasseOuRaca.raca]} onChange={setOrigem} />
           ) : (
-            <p className="muted">{raca?.nome} não tem origem: recebe um poder geral, que você marca em Poderes gerais.</p>
+            <p className="muted">{raca?.nome} não tem origem: recebe um poder geral, que você marca em Poderes.</p>
           )}
 
           <h3>Perícias</h3>
           <EscolherPericias dados={dados} onChange={setPericias} />
 
-          <h3>Poderes gerais</h3>
+          <h3>Poderes</h3>
           <label className="field criar-divindade">
             <span>Divindade (opcional)</span>
             <select value={divindade} onChange={(e) => setDivindade(e.target.value)}>

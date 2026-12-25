@@ -15,9 +15,9 @@ export type Sheet = {
   atributos?: Partial<Record<AtributoId, number>>
   pericias?: Partial<Record<PericiaId, number>>
   oficios?: Oficio[]
-  /** Raça escolhida ao criar o personagem. Os modificadores já estão somados em `atributos`. */
+  /** Raça escolhida ao criar o personagem. Os modificadores (e os aumentos dos poderes) já estão somados em `atributos`. */
   raca?: RacaEscolhida
-  /** Classe, nível, origem, divindade e poderes gerais da criação. São informativos: PV, PM e perícias já saíram calculados. */
+  /** Classe, nível, origem, divindade e poderes da criação. São informativos: PV, PM e perícias já saíram calculados. */
   classe?: ClasseEscolhida
   origem?: OrigemEscolhida
   /** Um dos deuses ou "Panteão". */

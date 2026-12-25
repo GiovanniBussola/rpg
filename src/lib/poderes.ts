@@ -1,12 +1,15 @@
 import { idDe, type Livro } from './livros'
+import { PODERES_CLASSE } from './poderesClasse'
+import type { AtributoId } from './sheet'
 
 /**
- * Poderes gerais de Tormenta20 para a criação de personagem.
+ * Poderes gerais de Tormenta20 para a criação de personagem. Os de classe ficam em `poderesClasse.ts` e entram aqui em `PODERES`.
  * Os textos são resumos próprios (o site é aberto a quem tem o link): não cole aqui o texto dos livros.
  * As fichas guardam os `id`, que saem do nome: mudar o nome de um poder perde a escolha de quem já foi criado.
  */
 
 export const TIPOS = [
+  { id: 'classe', nome: 'Classe' },
   { id: 'combate', nome: 'Combate' },
   { id: 'destino', nome: 'Destino' },
   { id: 'magia', nome: 'Magia' },
@@ -32,6 +35,14 @@ export type Poder = {
   racas?: string[]
   /** Pergunta da escolha que o poder pede. */
   pede?: string
+  /** Respostas possíveis de `pede`; sem elas, o texto é livre. */
+  opcoes?: string[]
+  /** De classe: id da classe básica. */
+  classe?: string
+  /** De classe: só para a variante com este id. */
+  so?: string
+  /** Pode ser escolhido mais de uma vez. */
+  varias?: boolean
 }
 
 type Extra = Partial<Pick<Poder, 'pre' | 'deuses' | 'racas' | 'pede'>>
@@ -523,6 +534,7 @@ export const PODERES: Poder[] = [
   ...alfabetica([...lista('tormenta', 'Livro base', TORMENTA_BASE), ...lista('tormenta', HEROIS, TORMENTA_HEROIS)]),
   ...alfabetica(deRaca(HEROIS, RACA_HEROIS)),
   ...lista('grupo', HEROIS, GRUPO_HEROIS),
+  ...PODERES_CLASSE,
 ]
 
 const POR_ID = new Map(PODERES.map((p) => [p.id, p]))
@@ -534,5 +546,14 @@ export const DEUSES = [
   'Megalokk', 'Nimb', 'Oceano', 'Sszzaas', 'Tanna-Toh', 'Tenebra', 'Thwor', 'Thyatis', 'Valkaria', 'Wynna',
 ] as const
 
-/** O que a ficha guarda (`sheet.poderes`). `nota`: a resposta de `pede`. */
-export type PoderEscolhido = { id: string; nota?: string }
+/**
+ * O que a ficha guarda (`sheet.poderes`). `nota`: a resposta de `pede`; `vezes`: quantas, se mais de uma;
+ * `atributos`: onde foi cada Aumento de Atributo.
+ */
+export type PoderEscolhido = { id: string; nota?: string; vezes?: number; atributos?: Partial<Record<AtributoId, number>> }
+
+export const ehAumento = (id: string) => id.endsWith('/aumento-de-atributo')
+
+/** Quantos poderes a escolha gasta. */
+export const quantasVezes = (p: PoderEscolhido) =>
+  ehAumento(p.id) ? Object.values(p.atributos ?? {}).reduce((s, n) => s + n, 0) : (p.vezes ?? 1)

@@ -55,7 +55,7 @@ export function EscolherOrigem({ escolha, jaTreinadas, onChange }: { escolha: Or
               )
             })}
           </ul>
-          {marcados.includes('aberto') && <p className="muted small-text">{origem.aberto}: marque em Poderes gerais.</p>}
+          {marcados.includes('aberto') && <p className="muted small-text">{origem.aberto}: marque em Poderes.</p>}
           <p className="small-text">
             <strong>Itens:</strong> {origem.itens}
           </p>

@@ -4,7 +4,7 @@ import { HabilidadesDaClasse, proficienciasTexto } from './PersonagemResumo'
 
 const resumo = (c: Classe) => `PV ${c.pv[0]} +${c.pv[1]}/nível, PM ${c.pm}/nível`
 
-/** Classe, nível e as escolhas do 1º nível. As perícias ficam na seção delas. */
+/** Classe, nível e as escolhas do 1º nível. As perícias e os poderes ficam nas seções deles. */
 export function EscolherClasse({ escolha, onChange }: { escolha: ClasseEscolhida | null; onChange: (e: ClasseEscolhida) => void }) {
   const classe = classeDe(escolha?.id)
   const base = classeDe(classe?.varianteDe)
@@ -52,7 +52,7 @@ export function EscolherClasse({ escolha, onChange }: { escolha: ClasseEscolhida
           <p className="small-text">{proficienciasTexto(classe)}</p>
           <HabilidadesDaClasse classe={classe} escolha={escolha} />
           <label className="field">
-            <span>Outras escolhas da classe (magias, escolas, poderes de classe…)</span>
+            <span>Outras escolhas da classe (magias, escolas, animal…)</span>
             <textarea rows={2} maxLength={500} value={escolha.notas ?? ''} onChange={(e) => onChange({ ...escolha, notas: e.target.value })} />
           </label>
         </>
