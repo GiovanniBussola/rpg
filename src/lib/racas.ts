@@ -650,9 +650,63 @@ const AMEACAS: Omit<Raca, 'livro'>[] = [
   },
 ]
 
+// Bestiário de Arton -----------------------------------------------------------------------------------------
+// Onde a Tabela A-1 (p. 183) diverge da descrição da raça (manotauro e vampiro), vale a descrição.
+
+const BESTIARIO: Omit<Raca, 'livro'>[] = [
+  {
+    id: 'elfo-do-gelo', nome: 'Elfo-do-gelo', pagina: 62, mods: { sab: 2, des: 1, con: -1 },
+    beneficios: [
+      ['Graça de Beluhga', 'Deslocamento de 12 m, que terreno difícil natural não reduz.'],
+      ['Herança Gélida', 'Redução de frio 10. Todo dano que causa ganha +1d4 de frio.'],
+      ['Sentidos Glaciais', '+2 em Percepção e Sobrevivência, e visão na penumbra.'],
+    ],
+  },
+  {
+    id: 'lamia', nome: 'Lâmia', pagina: 101, mods: { car: 2, sab: 1, con: -1 },
+    beneficios: [
+      ['Corpo Felino', 'Tamanho Grande e deslocamento de 12 m, mas usa armas de criatura Média.'],
+      ['Magia das Lâmias', `Lança as duas magias escolhidas (Carisma). ${REPETIDA}`],
+      ['Natureza Predadora', 'Monstro, com +2 em Enganação e Furtividade e visão no escuro.'],
+      ['Toque Psíquico', 'Arma natural (1d6, psíquico, crítico x2). Uma vez por rodada, ao agredir com outra arma, 1 PM dá um ataque extra com o toque, se tiver uma mão livre.'],
+    ],
+    grupos: [{ id: 'magias', nome: 'Magia das Lâmias', quantos: 2, opcoes: magias(['Compreensão', 'Criar Ilusão', 'Disfarce Ilusório', 'Visão Mística']) }],
+  },
+  {
+    id: 'manotauro', nome: 'Manotauro', pagina: 113, mods: { for: 2, con: 1, int: -1, sab: -2 },
+    beneficios: [
+      arma('cascos', '1d8, impacto', 'Cascos'),
+      arma('chifres', '1d8, perfuração', 'Chifres'),
+      ['Corpulento', 'Tamanho Grande e deslocamento de 12 m, mas não aproveita montarias. Levando alguém nas costas, sofre −2 em testes e lança magias em condição ruim.'],
+      MEDO_DE_ALTURA,
+    ],
+  },
+  {
+    id: 'salamandra', nome: 'Salamandra', pagina: 151, mods: { con: 2, des: 1, car: -1 },
+    beneficios: [
+      ['Calor Natural', '+2 em Ofício (ferreiro). 2 PM: seus ataques causam +1d6 de fogo até o fim da cena.'],
+      arma('cauda', '1d6, perfuração', 'Cauda'),
+      ['Cria das Chamas', 'Espírito com visão no escuro e redução de fogo 10.'],
+      ['Fraqueza Glacial', '−5 em testes contra efeitos de frio e 1 ponto de dano a mais por dado de dano de frio.'],
+    ],
+  },
+  {
+    id: 'vampiro', nome: 'Vampiro', pagina: 162, mods: { car: 1, con: -1 }, livres: { quantos: 2, valor: 1, exceto: ['con'] },
+    beneficios: [
+      ['Bênçãos Vampíricas', 'Recebe uma, que você marca em Poderes, no tipo Raça. Pode pegar outras no lugar de poderes de classe.'],
+      ['Resquícios da Outra Vida', 'Treinado em uma perícia ou um poder geral à escolha. Ou então era de outra raça, humanoide ou monstro: ganha uma habilidade dela, e o tamanho, se não for Médio.'],
+      ['Natureza Não Viva', 'Morto-vivo com visão no escuro e imunidade a cansaço, efeitos metabólicos, trevas e veneno. Não respira, e dormir à noite não recupera PV nem PM. Cura mágica de luz causa dano em você, dano de trevas recupera PV, e itens de alimentação não fazem efeito.'],
+      ['Chamado das Trevas', 'Repousa 8 horas dentro da terra, sempre em condição normal. Sem isso, −1 em perícias por bênção que tiver, até repousar.'],
+      ['Sede de Sangue', 'Precisa de uma dose de sangue por semana, ou sofre os efeitos de fome. Cada bênção além da primeira encurta o prazo em um dia.'],
+      ['Sensibilidade ao Sol', 'Sob luz solar direta, fica ofuscado e perde 1d6 PV por rodada para cada bênção que tiver.'],
+    ],
+  },
+]
+
 export const RACAS: Raca[] = [
   ...BASE.map((r): Raca => ({ ...r, livro: 'Livro base' })),
   ...AMEACAS.map((r): Raca => ({ ...r, livro: 'Ameaças de Arton' })),
+  ...BESTIARIO.map((r): Raca => ({ ...r, livro: 'Bestiário de Arton' })),
 ]
 
 export const racaDe = (id: string | undefined): Raca | undefined => RACAS.find((r) => r.id === id)

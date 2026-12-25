@@ -264,7 +264,9 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
   - **Atributos** (livro base, p. 17), em três modos: **Pontos** (10 pontos; −1 devolve 1, e 1, 2, 3 e 4 custam 1, 2, 4 e 7),
     **Rolagem** (4d6 sem o menor, seis vezes; enquanto a soma dos atributos for menor que 6, o menor é rolado de novo; os valores
     são distribuídos livremente) e **Digitar** (valores prontos, antes da raça). Sobrar pontos não impede criar.
-  - **Raça** (`src/lib/racas.ts`): 17 do livro base e as 29 da Tabela A-1 do Ameaças de Arton (p. 416). Os modificadores são
+  - **Raça** (`src/lib/racas.ts`): 17 do livro base, as 29 da Tabela A-1 do Ameaças de Arton (p. 416) e as 5 do
+    Bestiário de Arton (elfo-do-gelo, lâmia, manotauro, salamandra e vampiro; onde a Tabela A-1 dele, p. 183, diverge da descrição
+    da raça, vale a descrição). As Bênçãos Vampíricas são poderes do tipo Raça. Os modificadores são
     somados aos atributos e a ficha recebe o **total**. Bônus à escolha e opções fechadas (herança, chassi, bênçãos…) são
     botões; escolhas abertas (perícias, poder, magia) vão num campo de texto. Os "+1 em dois atributos" de minauro, moreau e
     golem podem cair no atributo que a raça já aumenta, porque o livro não proíbe (no meio-orc, proíbe).
@@ -280,14 +282,14 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
     classe, saem os poderes da antiga. A janela mostra quantos poderes a classe dá até o nível (um por nível a partir do 2º; o
     vassalo tem os seus níveis) e quantos foram escolhidos, sem impedir de passar.
     **Aumento de Atributo** soma +1 por escolha, cada atributo no máximo uma vez por patamar (níveis 1, 5, 11 e 17).
-  - **Poderes gerais** (`src/lib/poderes.ts`): 392, de combate, destino, magia, concedidos, Tormenta, raça e grupo, do livro base, Heróis e
-    Deuses de Arton. Pré-requisito que falta **só avisa**, e não há limite de quantidade: quem decide é o mestre.
+  - **Poderes gerais** (`src/lib/poderes.ts`): 404, de combate, destino, magia, concedidos, Tormenta, raça e grupo, do livro base, Heróis,
+    Deuses e Bestiário de Arton. Pré-requisito que falta **só avisa**, e não há limite de quantidade: quem decide é o mestre.
   - **Cálculo** (`src/lib/personagem.ts`): PV, PM e valor das perícias (metade do nível + atributo + treino + bônus fixos). Perícia que
     só vale treinada fica vazia sem treino. Os poderes que mudam atributos (Aumento de Atributo, heranças do feiticeiro) entram antes da conta. PV e PM podem ser trocados antes de criar; o personagem começa cheio.
     **Não entram**: penalidade de armadura, tamanho, bônus condicionais, trocas de atributo, a perda de Carisma por poderes da Tormenta
     (há um aviso) e o que foi escrito em campo de texto. Depois de criado, nada recalcula: ao subir de nível, edite a ficha.
   - **Livro**: raça, classe, habilidade, origem e poder mostram de que livro e página vêm (`src/lib/livros.ts`). "Livro base" é o
-    Tormenta20 Edição Jogo do Ano. O Ameaças de Arton só traz raças. Habilidade que a variante herda cita o livro base.
+    Tormenta20 Edição Jogo do Ano. O Ameaças de Arton só traz raças; o Bestiário, raças e poderes delas. Habilidade que a variante herda cita o livro base.
   - Os textos são resumos próprios, porque o site é aberto a quem tem o link: não cole o texto dos livros.
 - Apagar um personagem apaga os tokens dele em todas as cenas; as rolagens antigas ficam, sem vínculo.
 - **PV e PM** (colunas `hp_max`/`mp_max` para os máximos e `hp`/`mp` para os atuais; nulo = não preenchido):

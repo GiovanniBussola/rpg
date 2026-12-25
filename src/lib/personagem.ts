@@ -181,6 +181,9 @@ const BONUS_RACA: Record<string, (c: Contexto) => Bonus> = {
   'trog-anao': ({ nivel }) => ({ pv: nivel }),
   velocis: de(2, 'sobrevivencia'),
   voracis: de(2, 'atletismo', 'sobrevivencia'),
+  'elfo-do-gelo': de(2, 'percepcao', 'sobrevivencia'),
+  lamia: de(2, 'enganacao', 'furtividade'),
+  salamandra: () => ({ pericias: { 'oficio:ferreiro': 2 } }),
 }
 
 /** Familiar e Familiar Aprimorado: só os que mudam a ficha. */
@@ -233,6 +236,7 @@ const BONUS_PODER: Record<string, (c: Contexto) => Bonus> = {
   'articulacoes-flexiveis': ({ tormenta }) => em(tormenta, 'acrobacia', 'furtividade', 'reflexos'),
   'maos-membranosas': ({ tormenta }) => em(tormenta, 'atletismo', 'fortitude'),
   'olhos-vermelhos': ({ tormenta }) => em(tormenta, 'intimidacao'),
+  'predador-sorrateiro': de(5, 'furtividade'),
   // De classe
   'arcanista/familiar': familiar('arcanista/familiar'),
   'arcanista/familiar-aprimorado': familiar('arcanista/familiar-aprimorado'),

@@ -523,6 +523,22 @@ const GRUPO_HEROIS: Linha[] = [
   ['Uma Mão Lava a Outra', 95, 'Fora de combate, 1 PM para refazer um teste de perícia, tantas vezes por cena quantos tiverem este poder.', pre('Mão Amiga')],
 ]
 
+/** Bênçãos Vampíricas (p. 162) e o poder de raça da salamandra. */
+const RACA_BESTIARIO: DeRaca[] = [
+  ['Alma da Fornalha', 151, 'salamandra', 'Imune a fogo. Calor Natural pode custar +2 PM para causar +2d6.', pre('7º nível')],
+  ['Cura Acelerada', 162, 'vampiro', 'Uma vez por turno, 1 PM recupera 5 PV, ou 10 PV a partir do 11º nível.'],
+  ['Dominação Vampírica', 162, 'vampiro', 'Ação completa e 3 PM: um humanoide em alcance curto fica confuso, enfeitiçado ou fascinado, ou esquece a última hora. Vontade evita.', pre('Presença Majestosa')],
+  ['Drenar Sangue', 162, 'vampiro', 'Ação padrão contra quem está agarrando: 2d6 de dano por patamar, e recupera o mesmo em PV.'],
+  ['Forma de Lobo', 162, 'vampiro', 'Ação padrão e 3 PM: vira um lobo, como a Forma Selvagem Feroz, com +3m de deslocamento e mordida de 1d6.'],
+  ['Forma de Morcego', 162, 'vampiro', 'Ação padrão e 3 PM: vira um morcego Minúsculo com voo de 12m. Acaba se atacar, lançar magia ou sofrer dano.'],
+  ['Garras', 162, 'vampiro', 'Duas armas naturais (1d6 cada, corte). Uma vez por rodada, 1 PM por um ataque extra com uma garra livre. Servem de arma secundária.'],
+  ['Manto das Sombras', 162, 'vampiro', `Lança Invisibilidade só em si. ${REPETIDA}`, pre('5º nível')],
+  ['Passo Vampírico', 162, 'vampiro', '+3m de deslocamento, e escala na mesma velocidade.'],
+  ['Predador Sorrateiro', 162, 'vampiro', '+5 em Furtividade, sem penalidade de armadura nela.'],
+  ['Presença Majestosa', 162, 'vampiro', 'Recebe Presença Aristocrática, do nobre. Se já tem, ela custa −1 PM e a CD sobe 2.'],
+  ['Resiliência Sombria', 162, 'vampiro', 'Redução de dano 5, menos contra luz.', pre('Presença Majestosa', '5º nível')],
+]
+
 const HEROIS = 'Heróis de Arton'
 const alfabetica = (l: Poder[]) => l.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
 
@@ -532,7 +548,7 @@ export const PODERES: Poder[] = [
   ...alfabetica([...lista('magia', 'Livro base', MAGIA_BASE), ...lista('magia', HEROIS, MAGIA_HEROIS)]),
   ...alfabetica([...concedidos('Livro base', CONCEDIDOS_BASE), ...concedidos('Deuses de Arton', CONCEDIDOS_DEUSES)]),
   ...alfabetica([...lista('tormenta', 'Livro base', TORMENTA_BASE), ...lista('tormenta', HEROIS, TORMENTA_HEROIS)]),
-  ...alfabetica(deRaca(HEROIS, RACA_HEROIS)),
+  ...alfabetica([...deRaca(HEROIS, RACA_HEROIS), ...deRaca('Bestiário de Arton', RACA_BESTIARIO)]),
   ...lista('grupo', HEROIS, GRUPO_HEROIS),
   ...PODERES_CLASSE,
 ]
