@@ -265,8 +265,8 @@ Arquivo: aba **Personagens** em `src/components/GmPanel.tsx` (`CharactersTab`).
     **Rolagem** (4d6 sem o menor, seis vezes; enquanto a soma dos atributos for menor que 6, o menor é rolado de novo; os valores
     são distribuídos livremente) e **Digitar** (valores prontos, antes da raça). Sobrar pontos não impede criar.
   - **Raça** (`src/lib/racas.ts`): 17 do livro base, as 29 da Tabela A-1 do Ameaças de Arton (p. 416) e as 5 do
-    Bestiário de Arton (elfo-do-gelo, lâmia, manotauro, salamandra e vampiro; onde a Tabela A-1 dele, p. 183, diverge da descrição
-    da raça, vale a descrição). As Bênçãos Vampíricas são poderes do tipo Raça. Os modificadores são
+    Bestiário de Arton (elfo-do-gelo, lâmia, manotauro, salamandra e vampiro; o livro se contradiz em duas, e o mestre
+    decidiu: manotauro com Sab −1, da Tabela A-1, p. 183, e vampiro com +1 em dois atributos, da descrição, p. 162). As Bênçãos Vampíricas são poderes do tipo Raça. Os modificadores são
     somados aos atributos e a ficha recebe o **total**. Bônus à escolha e opções fechadas (herança, chassi, bênçãos…) são
     botões; escolhas abertas (perícias, poder, magia) vão num campo de texto. Os "+1 em dois atributos" de minauro, moreau e
     golem podem cair no atributo que a raça já aumenta, porque o livro não proíbe (no meio-orc, proíbe).

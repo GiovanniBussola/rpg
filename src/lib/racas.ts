@@ -651,7 +651,7 @@ const AMEACAS: Omit<Raca, 'livro'>[] = [
 ]
 
 // Bestiário de Arton -----------------------------------------------------------------------------------------
-// Onde a Tabela A-1 (p. 183) diverge da descrição da raça (manotauro e vampiro), vale a descrição.
+// A Tabela A-1 (p. 183) diverge da descrição em duas raças. Decisão do mestre: manotauro com Sab −1 (tabela) e vampiro com +1 em dois atributos (descrição).
 
 const BESTIARIO: Omit<Raca, 'livro'>[] = [
   {
@@ -673,7 +673,7 @@ const BESTIARIO: Omit<Raca, 'livro'>[] = [
     grupos: [{ id: 'magias', nome: 'Magia das Lâmias', quantos: 2, opcoes: magias(['Compreensão', 'Criar Ilusão', 'Disfarce Ilusório', 'Visão Mística']) }],
   },
   {
-    id: 'manotauro', nome: 'Manotauro', pagina: 113, mods: { for: 2, con: 1, int: -1, sab: -2 },
+    id: 'manotauro', nome: 'Manotauro', pagina: 113, mods: { for: 2, con: 1, int: -1, sab: -1 },
     beneficios: [
       arma('cascos', '1d8, impacto', 'Cascos'),
       arma('chifres', '1d8, perfuração', 'Chifres'),
